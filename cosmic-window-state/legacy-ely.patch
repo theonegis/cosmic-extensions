@@ -1,0 +1,134 @@
+--- a/src/shell/mod.rs
++++ b/src/shell/mod.rs
+@@ -103,6 +103,7 @@
+ pub mod layout;
+ mod seats;
+ mod workspace;
++mod ely_state;
+ pub mod zoom;
+ pub use self::element::{CosmicMapped, CosmicMappedRenderElement, CosmicSurface};
+ pub use self::seats::*;
+@@ -3163,6 +3164,10 @@
+             mapped.set_debug(self.debug_active);
+         }
+ 
++        let restore_maximized = !is_dialog
++            && !workspace.tiling_enabled
++            && modal_anchor.is_none()
++            && ely_state::restore(&window, &mapped, &workspace_output).unwrap_or(false);
+         let workspace_empty = workspace.mapped().next().is_none();
+         if is_dialog || floating_exception || !workspace.tiling_enabled {
+             if let Some(anchor) = modal_anchor {
+@@ -3192,8 +3197,16 @@
+             self.toggle_sticky(&seat, &mapped);
+         }
+ 
+-        if should_be_maximized {
++        if should_be_maximized || restore_maximized {
++            // The client has not acknowledged our first resize yet. Keep its saved
++            // floating size for unmaximize instead of the initial buffer size.
++            let original = restore_maximized.then(|| *mapped.last_geometry.lock().unwrap()).flatten();
+             self.maximize_request(&mapped, &seat, false, loop_handle, ModalBehavior::Ignore);
++            if let Some(geo) = original
++                && let Some(state) = mapped.maximized_state.lock().unwrap().as_mut()
++            {
++                state.original_geometry = geo;
++            }
+         }
+ 
+         if should_be_minimized {
+@@ -3329,7 +3342,12 @@
+             } else if let Some((surface, _)) = set
+                 .workspaces
+                 .iter_mut()
+-                .find_map(|w| w.unmap_surface(surface))
++                .find_map(|w| {
++                    if let Some(mapped) = w.element_for_surface(surface) {
++                        ely_state::save(w, mapped);
++                    }
++                    w.unmap_surface(surface)
++                })
+             {
+                 Some(surface)
+             } else {
+--- /dev/null
++++ b/src/shell/ely_state.rs
+@@ -0,0 +1,78 @@
++// Remember only normal floating windows. Never use an arbitrary app ID as a path.
++use super::*;
++use std::{env, fs, path::PathBuf};
++
++struct StatePath(PathBuf);
++
++pub(super) fn restore(
++    window: &CosmicSurface,
++    mapped: &CosmicMapped,
++    output: &Output,
++) -> Option<bool> {
++    let id = window.app_id();
++    if !matches!(
++        id.as_str(),
++        "ely-doc" | "ely-table" | "ely-show" | "ely-pdf"
++    ) {
++        return None;
++    }
++    let base = env::var_os("XDG_STATE_HOME")
++        .map(PathBuf::from)
++        .filter(|p| p.is_absolute())
++        .or_else(|| env::var_os("HOME").map(|p| PathBuf::from(p).join(".local/state")))?;
++    let path = base.join("cosmic-ely-windows").join(id);
++    window
++        .user_data()
++        .insert_if_missing_threadsafe(|| StatePath(path.clone()));
++    let text = fs::read_to_string(path).ok()?;
++    let mut words = text.split_whitespace();
++    let mut next = || words.next()?.parse::<i32>().ok();
++    let (x, y, w, h, max) = (next()?, next()?, next()?, next()?, next()?);
++    let area = layer_map_for_output(output).non_exclusive_zone();
++    if w < 100 || h < 100 || !matches!(max, 0 | 1) || area.size.w < 100 || area.size.h < 100 {
++        return None;
++    }
++    let w = w.min(area.size.w);
++    let h = h.min(area.size.h);
++    let x = x.clamp(area.loc.x, area.loc.x + area.size.w - w);
++    let y = y.clamp(area.loc.y, area.loc.y + area.size.h - h);
++    *mapped.last_geometry.lock().unwrap() = Some(Rectangle::new((x, y).into(), (w, h).into()));
++    Some(max == 1)
++}
++
++pub(super) fn save(workspace: &Workspace, mapped: &CosmicMapped) {
++    if mapped.stack_ref().is_some() {
++        return;
++    }
++    let window = mapped.active_window();
++    let Some(StatePath(path)) = window.user_data().get::<StatePath>() else {
++        return;
++    };
++    let Some(current) = workspace.floating_layer.element_geometry(mapped) else {
++        return;
++    };
++    let original = mapped
++        .maximized_state
++        .lock()
++        .unwrap()
++        .as_ref()
++        .map(|s| s.original_geometry);
++    let geo = original.unwrap_or(current);
++    if geo.size.w < 100 || geo.size.h < 100 {
++        return;
++    }
++    let text = format!(
++        "{} {} {} {} {}\n",
++        geo.loc.x,
++        geo.loc.y,
++        geo.size.w,
++        geo.size.h,
++        i32::from(original.is_some())
++    );
++    let tmp = path.with_extension("tmp");
++    if let Some(dir) = path.parent() {
++        if fs::create_dir_all(dir).is_ok() && fs::write(&tmp, text).is_ok() {
++            let _ = fs::rename(tmp, path);
++        }
++    }
++}

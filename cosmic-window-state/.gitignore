@@ -1,0 +1,9 @@
+# Local compositor binaries, source trees and downloaded packages
+/cosmic-comp
+/cosmic-comp-*/
+/vendor/
+*.tar
+*.tar.*
+*.zip
+*.deb
+*.dsc
