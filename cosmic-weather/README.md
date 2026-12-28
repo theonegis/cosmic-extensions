@@ -21,7 +21,7 @@ make install PROFILE=debug
 
 ## 中文输入
 
-在城市搜索框中按 Fcitx5 的切换快捷键（本机为 Ctrl + 空格），输入拼音后用空格或数字键选词。小程序通过会话 D-Bus 连接 Fcitx5，仅在搜索框获得焦点时处理该输入框的按键，候选词直接显示在下方。没有 Fcitx5 时仍可输入英文、拼音或粘贴城市名。
+安装 [cosmic-panel-ime](../cosmic-panel-ime/) 后，在管理城市的搜索框内按 Fcitx5 切换快捷键（本机为 Ctrl + 空格），用空格或数字键选词。候选窗由系统输入法绘制，沿用 WowType 主题。小程序不再接管按键或自行绘制候选词。若面板没有提供 Wayland text-input-v3，可直接输入拼音、英文或粘贴中文。
 
 ## 数据和网络
 

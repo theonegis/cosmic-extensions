@@ -1,4 +1,3 @@
-mod ime;
 use cosmic::{
     Element,
     app::{Core, Task},
@@ -129,9 +128,6 @@ enum Msg {
     Manage(bool),
     Name(bool),
     Input(String),
-    Focus(bool),
-    Connected(ime::Input),
-    Candidates(String),
     Search,
     Found(u64, Result<Vec<City>, String>),
     Select(City),
@@ -146,9 +142,6 @@ struct App {
     config: Config,
     manage: bool,
     query: String,
-    focused: bool,
-    ime: Option<ime::Input>,
-    candidates: String,
     results: Vec<City>,
     searching: bool,
     search_id: u64,
@@ -187,11 +180,6 @@ impl App {
             cosmic::Action::App(Msg::Weather(id, query("forecast", arg).await))
         })
     }
-    fn clear_ime(&mut self) {
-        self.focused = false;
-        self.ime = None;
-        self.candidates.clear();
-    }
     fn reset_search(&mut self) {
         self.search_id += 1;
         self.searching = false;
@@ -226,9 +214,6 @@ impl cosmic::Application for App {
             config: loaded.unwrap_or_default(),
             manage: false,
             query: String::new(),
-            focused: false,
-            ime: None,
-            candidates: String::new(),
             results: vec![],
             searching: false,
             search_id: 0,
@@ -243,12 +228,7 @@ impl cosmic::Application for App {
         (app, task)
     }
     fn subscription(&self) -> Subscription<Msg> {
-        let timer = cosmic::iced::time::every(Duration::from_secs(900)).map(|_| Msg::Tick);
-        if self.focused {
-            Subscription::batch([timer, ime::subscription()])
-        } else {
-            timer
-        }
+        cosmic::iced::time::every(Duration::from_secs(900)).map(|_| Msg::Tick)
     }
     fn on_close_requested(&self, id: Id) -> Option<Msg> {
         Some(Msg::Close(id))
@@ -263,19 +243,13 @@ impl cosmic::Application for App {
             Msg::Close(id) => {
                 if self.popup == Some(id) {
                     self.popup = None;
-                    self.clear_ime();
                 }
             }
             Msg::Name(value) => {
                 self.config.show_name = value;
                 self.persist();
             }
-            Msg::Focus(true) => self.focused = true,
-            Msg::Focus(false) => self.clear_ime(),
-            Msg::Connected(input) if self.focused => self.ime = Some(input),
-            Msg::Candidates(line) if self.focused => self.candidates = line,
             Msg::Manage(on) => {
-                self.clear_ime();
                 self.manage = on;
                 self.reset_search();
                 self.query.clear();
@@ -311,7 +285,6 @@ impl cosmic::Application for App {
                 }
             }
             Msg::Select(city) => {
-                self.clear_ime();
                 self.config.select(city);
                 self.manage = false;
                 self.reset_search();
@@ -438,7 +411,11 @@ impl App {
                 w::row([])
                     .spacing(8)
                     .align_y(Alignment::Center)
-                    .push(ime::field(&self.query, self.ime.as_ref()))
+                    .push(
+                        w::text_input("", &self.query)
+                            .on_input(Msg::Input)
+                            .on_submit(|_| Msg::Search),
+                    )
                     .push(
                         button::suggested(if self.searching {
                             "搜索中"
@@ -448,8 +425,8 @@ impl App {
                         .on_press(Msg::Search),
                     ),
             );
-            if !self.candidates.is_empty() {
-                body = body.push(text(&self.candidates).size(15));
+            if self.query.is_empty() && self.search_note.is_empty() {
+                body = body.push(text::caption("输入城市名或拼音"));
             }
             if !self.search_note.is_empty() {
                 body = body.push(text(&self.search_note).size(13))
@@ -613,9 +590,6 @@ mod tests {
             config: Config::default(),
             manage: false,
             query: String::new(),
-            focused: false,
-            ime: None,
-            candidates: String::new(),
             results: vec![],
             searching: false,
             search_id: 0,
