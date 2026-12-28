@@ -1,0 +1,84 @@
+--- a/src/shell/layout/mod.rs
++++ b/src/shell/layout/mod.rs
+@@ -25,7 +25,29 @@
+     (progress * 2.0).min(1.0)
+ }
+ 
++// Some Wayland WeChat builds expose the forwarding picker as an independent
++// toplevel. Its 770x610 logical geometry includes transparent shadow margins.
++pub(crate) struct WechatDialogFrame;
++
++impl CosmicSurface {
++    pub(crate) fn wechat_frame(&self) -> bool {
++        self.user_data().get::<WechatDialogFrame>().is_some()
++    }
++
++    pub(crate) fn is_wechat(&self) -> bool {
++        matches!(self.app_id().to_ascii_lowercase().as_str(),
++            "wechat" | "com.tencent.wechat" | "weixin")
++    }
++}
++
+ pub fn is_dialog(window: &CosmicSurface) -> bool {
++    use smithay::desktop::space::SpaceElement;
++    if window.is_wechat()
++        && window.geometry().size == (770, 610).into()
++        && !matches!(window.title().as_str(), "微信" | "WeChat")
++    {
++        return true;
++    }
+     // Check "window type"
+     match window.0.underlying_surface() {
+         WindowSurface::Wayland(toplevel) => {
+--- a/src/shell/layout/floating/mod.rs
++++ b/src/shell/layout/floating/mod.rs
+@@ -1676,7 +1676,7 @@
+                     );
+                 }
+ 
+-                if indicator_thickness > 0 {
++                if indicator_thickness > 0 && !elem.active_window().wechat_frame() {
+                     let element = IndicatorShader::focus_element(
+                         renderer,
+                         Key::Window(Usage::FocusIndicator, elem.key()),
+--- a/src/shell/element/window.rs
++++ b/src/shell/element/window.rs
+@@ -189,6 +189,9 @@
+         let window = window.into();
+         let width = window.geometry().size.w;
+         let last_title = window.title();
++        if window.is_wechat() && crate::shell::layout::is_dialog(&window) {
++            window.user_data().insert_if_missing_threadsafe(|| crate::shell::layout::WechatDialogFrame);
++        }
+         theme.transparent = theme.cosmic().frosted_windows;
+ 
+         if appearance.clip_floating_windows {
+@@ -405,7 +408,7 @@
+             let is_tiled = p.is_tiled();
+             let activated = p.window.is_activated(false);
+ 
+-            if p.window.is_maximized(false) {
++            if p.window.is_maximized(false) || p.window.wechat_frame() {
+                 return None;
+             }
+ 
+@@ -537,7 +540,7 @@
+             geo.size = geo.size.clamp(Size::default(), max_size.to_f64());
+         }
+ 
+-        if (has_ssd || clip) && !is_maximized {
++        if (has_ssd || clip) && !is_maximized && !self.0.with_program(|p| p.window.wechat_frame()) {
+             let window_key =
+                 CosmicMappedKey(CosmicMappedKeyInner::Window(Arc::downgrade(&self.0.0)));
+ 
+--- a/src/shell/grabs/moving.rs
++++ b/src/shell/grabs/moving.rs
+@@ -152,7 +152,7 @@
+             .element()
+             .corner_radius(window_geo.size, self.indicator_thickness);
+ 
+-        if self.indicator_thickness > 0 {
++        if self.indicator_thickness > 0 && !self.window().wechat_frame() {
+             push(
+                 IndicatorShader::focus_element(
+                     renderer,

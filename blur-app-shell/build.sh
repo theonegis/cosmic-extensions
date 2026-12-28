@@ -46,6 +46,9 @@ fi
 if ! patch --force --dry-run -R -p1 < ../../title-font.patch >/dev/null; then
     patch --batch --forward -p1 < ../../title-font.patch
 fi
+if ! patch --force --dry-run -R -p1 < ../../wechat-dialog.patch >/dev/null; then
+    patch --batch --forward -p1 < ../../wechat-dialog.patch
+fi
 export RUSTUP_TOOLCHAIN=stable CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_OPT_LEVEL=2
 cargo build --release --frozen -j "${JOBS:-5}"
 target/release/cosmic-comp --version
