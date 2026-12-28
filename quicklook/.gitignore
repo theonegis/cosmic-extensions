@@ -1,0 +1,17 @@
+# Downloaded sources, package contents and local comparison trees
+/files/
+/peek/
+/pkg/
+/base/
+/before-unified/
+/assets.html
+*.tar
+*.tar.*
+*.dsc
+*.deb
+*.zip
+
+# Local test output
+/files*.png
+/native*.png
+*.log
