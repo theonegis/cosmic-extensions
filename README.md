@@ -1,15 +1,39 @@
-# 个人自用的Cosmic桌面扩展
+# 个人自用的 COSMIC 桌面扩展
 
-在 Pop!_OS 和 COSMIC 桌面上使用的扩展。每个项目单独构建和安装，点击项目名称查看依赖、配置及卸载说明。
+这些扩展用于 Pop!_OS 26.04 上的 COSMIC 桌面。点击项目名称可查看依赖、安装步骤和回退方法。
+
+## 项目一览
 
 | 项目 | 功能 |
 | --- | --- |
-| [Blur App Shell](blur-app-shell/) | 按应用设置窗口背景模糊和不透明度，包含中文设置界面和特定版本的合成器补丁。 |
-| [COSMIC Switcher](cosmic-switcher/) | 使用 Super + Tab 切换应用，使用 Alt + Tab 切换窗口并查看缩略图。 |
-| [COSMIC Weather](cosmic-weather/) | 在顶栏显示天气，支持多个城市、中文搜索、逐小时和五日预报。 |
-| [COSMIC Panel IME](cosmic-panel-ime/) | 给面板小程序转发 Wayland 文字输入协议，支持 WowType 原生候选窗。 |
-| [COSMIC Window State](cosmic-window-state/) | 按应用记住浮动窗口的位置、大小和最大化状态，下次打开时自动恢复。支持 Wayland 和 XWayland。 |
-| [Quicklook](quicklook/) | 在 COSMIC Files 中选中文件后，按空格键即可通过 Peek 预览图片、文本、PDF 和压缩包。 |
-| [Unite App Icons](unite-app-icons/) | 配合 Colloid 图标主题和 Desktop Appearance Manager 统一应用图标的视觉尺寸。 |
+| [Blur App Shell](blur-app-shell/) | 在「应用背景模糊」中按应用调整磨砂强度和不透明度。合成器补丁还支持主题标题栏字体和自绘边框识别。 |
+| [COSMIC Switcher](cosmic-switcher/) | 用 `Super + Tab` 按应用切换，或用 `Alt + Tab` 跨显示器和工作区查看窗口标题与实时缩略图。 |
+| [COSMIC Window State](cosmic-window-state/) | 按应用记住浮动窗口的位置、大小和最大化状态，支持 Wayland 和 XWayland。 |
+| [COSMIC Weather](cosmic-weather/) | 在顶栏显示天气，支持多城市收藏、中文和拼音搜索、未来 5 小时及最多 5 天的预报。 |
+| [COSMIC Panel IME](cosmic-panel-ime/) | 为面板小程序转发 Wayland `text-input-v3` 协议，让支持该协议的小程序使用系统输入法候选窗。 |
+| [Quicklook](quicklook/) | 在 COSMIC Files 中选中文件，按空格键用 Peek 预览图片、文本、PDF 或压缩包。按 `Ctrl + 空格` 仍可打开详情侧栏。 |
+| [Unite App Icons](unite-app-icons/) | 配合 Colloid 图标主题和 Desktop Appearance Manager 统一应用图标的视觉尺寸，保留原始图标和启动命令。 |
 
-面板和合成器补丁依赖具体系统版本。安装前请查看对应项目的兼容性和回退说明。各项目的许可证和上游来源见相应目录。
+## 近期更新
+
+### 窗口切换和实时预览
+
+- 修复连续捕获窗口缩略图时的预览问题。只捕获当前可见的条目，捕获失败时显示应用图标，关闭切换器后释放预览。
+- 在支持 `ALT_HOLD` 的 Desktop Appearance Manager（DAM）和 input-remapper 配置下，按住左 Alt 时，焦点变化不会再让预览提前关闭。松开左 Alt 确认窗口选择，松开 Super 确认应用选择，两者互不干扰。
+- 在任一模式下，加按 Shift 可反向切换，按 Esc 可取消。切换器不占用 `Ctrl + Tab`。
+
+### 窗口外观和状态恢复
+
+- **减少重复描边和阴影。** 对普通浮动窗口，COSMIC 根据 Wayland 窗口几何、输入区域或 XWayland 的 `_GTK_FRAME_EXTENTS` 判断应用是否自绘外框。识别成功后保留应用自己的圆角和阴影，跳过系统边线、焦点外框及额外阴影。应用未准确上报边距时仍可能误判。
+- **微信弹窗。** 针对「发送给」等弹窗保留兼容规则，避免在透明留白外再画一圈边框。微信主窗口仍保留系统焦点提示。
+- **记住上次关闭时的布局。** 同一应用的多个窗口共用最后关闭的普通浮动窗口记录。重新打开最大化窗口后，取消最大化可还原之前的尺寸。切换显示器后，窗口会限制在当前屏幕的可用区域内。对话框、全屏演示和自动平铺窗口不参与恢复。
+
+### 顶栏天气和中文输入
+
+安装 COSMIC Panel IME 后，在天气小程序的「管理城市」搜索框切换到中文输入法，即可使用 Fcitx5 的原生候选窗和 WowType 主题。中国大陆城市优先使用 UApi，失败时回退到 Open-Meteo。其他地区默认使用 Open-Meteo。
+
+## 安装与升级
+
+- **窗口记忆与磨砂效果共用合成器。** COSMIC Window State 复用 Blur App Shell 的构建目录和启动器。先按 [Blur App Shell 的说明](blur-app-shell/) 安装启动器，再按 [窗口记忆的说明](cosmic-window-state/) 构建并安装组合补丁。替换合成器后需要注销并重新登录。
+- **天气小程序需要手动添加到顶栏。** 安装后打开「COSMIC 设置 → 桌面 → 面板 → 配置面板小程序」，添加「天气」。原生中文候选窗还需要面板提供文字输入协议。
+- **升级系统前请核对版本。** 合成器、面板和文件管理器补丁分别针对特定版本的 `cosmic-comp`、`cosmic-panel` 和 `cosmic-files`。版本不匹配时，用户级启动器会回退到系统程序。各项目的适配版本和回退步骤见对应目录。
