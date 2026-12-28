@@ -1,0 +1,6 @@
+#!/bin/sh
+patched="$HOME/.local/lib/cosmic-quicklook/cosmic-files-applet"
+if [ ! -e "$HOME/.config/disable-cosmic-quicklook" ] && [ -x "$patched" ] && [ "$(dpkg-query -W -f='${Version}' cosmic-files 2>/dev/null)" = "1.12.0~1797976563~26.04~667f859" ]; then
+    exec "$patched" "$@"
+fi
+exec /usr/bin/cosmic-files-applet "$@"

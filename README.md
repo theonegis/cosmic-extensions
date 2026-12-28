@@ -13,10 +13,16 @@
 | [COSMIC Window State](cosmic-window-state/) | 按应用记住浮动窗口的位置、大小和最大化状态，支持 Wayland 和 XWayland。 |
 | [COSMIC Weather](cosmic-weather/) | 在顶栏显示天气，支持多城市收藏、中文和拼音搜索、未来 5 小时及最多 5 天的预报。 |
 | [COSMIC Panel IME](cosmic-panel-ime/) | 为面板小程序转发 Wayland `text-input-v3` 协议，让支持该协议的小程序使用系统输入法候选窗。 |
-| [Quicklook](quicklook/) | 在 COSMIC Files 中选中文件，按空格键用 Peek 预览图片、文本、PDF 或压缩包。按 `Ctrl + 空格` 仍可打开详情侧栏。 |
+| [Quicklook](quicklook/) | 在 COSMIC Files 或桌面双击文件时使用系统默认应用。在文件管理器中按空格键用 Peek 预览，按 `Ctrl + 空格` 打开详情侧栏。 |
 | [Unite App Icons](unite-app-icons/) | 配合 Colloid 图标主题和 Desktop Appearance Manager 统一应用图标的视觉尺寸，保留原始图标和启动命令。 |
 
 ## 近期更新
+
+### 文件打开与预览
+
+双击文件、按回车或选择“打开”时，文件管理器和桌面图标都会按文件类型向 GIO 查询当前默认应用。这样可以避免把 Word 文档、表格等误交给按名称排在前面的其他程序。没有可用的处理程序或启动失败时，会弹出“打开方式”供你选择。
+
+压缩包也遵循默认应用设置，仍可通过右键菜单解压。补丁保留现有文件关联，文件夹、桌面启动项和可执行文件的行为不变。详见 [Quicklook 安装和验证说明](quicklook/README.md)。
 
 ### 窗口切换和实时预览
 
