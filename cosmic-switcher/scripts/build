@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+# On minimal Pop!_OS installs the runtime libraries may lack linker names.
+# These bindings use pregenerated Rust declarations, no C headers required.
+lib="$PWD/target/native"
+mkdir -p "$lib"
+for pair in udev:1 gbm:1 input:10 drm:2; do
+    name=lib${pair%:*}.so
+    soname=$name.${pair#*:}
+    path=$(cc -print-file-name="$soname")
+    if test -f "$path"; then ln -sf "$path" "$lib/$name"; fi
+done
+if ! pkg-config --exists libudev && test -f "$lib/libudev.so"; then
+    printf 'Name: libudev\nDescription: local libudev runtime\nVersion: 1\nLibs: -ludev\n' > "$lib/libudev.pc"
+    export PKG_CONFIG_PATH="$lib${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+fi
+export LIBRARY_PATH="$lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
+exec cargo "$@"

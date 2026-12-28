@@ -1,0 +1,79 @@
+--- a/src/shell/element/stack.rs
++++ b/src/shell/element/stack.rs
+@@ -1292,6 +1292,7 @@
+                         Tab::new(
+                             w.title(),
+                             w.app_id(),
++                            cosmic::font::from_config(&stack.theme.cosmic().font),
+                             user_data.get::<Id>().unwrap().clone(),
+                         )
+                         .on_press(Message::PotentialTabDragStart(i))
+--- a/src/shell/element/stack/tab.rs
++++ b/src/shell/element/stack/tab.rs
+@@ -137,12 +137,12 @@
+ }
+ 
+ impl<Message: TabMessage + 'static> Tab<Message> {
+-    pub fn new(title: impl Into<String>, app_id: impl Into<String>, id: Id) -> Self {
++    pub fn new(title: impl Into<String>, app_id: impl Into<String>, font: Font, id: Id) -> Self {
+         Tab {
+             id,
+             app_icon: from_name(app_id.into()).size(16).icon(),
+             title: title.into(),
+-            font: cosmic::font::default(),
++            font,
+             close_message: None,
+             press_message: None,
+             right_click_message: None,
+@@ -167,11 +167,6 @@
+         self
+     }
+ 
+-    pub(super) fn font(mut self, font: Font) -> Self {
+-        self.font = font;
+-        self
+-    }
+-
+     pub(super) fn rule_style(mut self, theme: TabRuleTheme) -> Self {
+         self.rule_theme = theme;
+         self
+@@ -188,6 +183,7 @@
+     }
+ 
+     pub(super) fn active(mut self) -> Self {
++        self.font.weight = cosmic::iced::core::font::Weight::Semibold;
+         self.active = true;
+         self
+     }
+--- a/src/shell/element/stack/tabs.rs
++++ b/src/shell/element/stack/tabs.rs
+@@ -151,7 +151,6 @@
+                     } else {
+                         TabBackgroundTheme::ActiveDeactivated
+                     })
+-                    .font(cosmic::font::semibold())
+                     .active()
+             } else if i.checked_sub(1) == Some(active) {
+                 tab.rule_style(rule).non_active()
+--- a/src/shell/element/window.rs
++++ b/src/shell/element/window.rs
+@@ -873,8 +873,18 @@
+         let sharp_corners = win.window.is_maximized(false)
+             || (win.is_tiled() && !win.appearance_conf.clip_tiled_windows);
+ 
++        use cosmic::iced::core::text::{Ellipsize, EllipsizeHeightLimit, Wrapping};
++
++        // The compositor maintains its own theme outside libcosmic's app runtime.
++        let mut title_font = cosmic::font::from_config(&win.theme.cosmic().font);
++        title_font.weight = cosmic::iced::core::font::Weight::Bold;
+         let mut header = cosmic::widget::header_bar()
+-            .title(win.last_title.clone())
++            .center(
++                cosmic::widget::text::heading(win.last_title.clone())
++                    .font(title_font)
++                    .wrapping(Wrapping::None)
++                    .ellipsize(Ellipsize::End(EllipsizeHeightLimit::Lines(1))),
++            )
+             .on_drag(Message::DragStart)
+             .on_close(Message::Close)
+             .focused(win.window.is_activated(false))

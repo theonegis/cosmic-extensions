@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=COSMIC Weather
+Name[zh_CN]=天气
+Comment=Current conditions and forecasts for saved cities
+Comment[zh_CN]=在顶栏显示天气，管理多个城市并查看逐小时及五日预报
+Exec=cosmic-weather
+Icon=weather-few-clouds-symbolic
+Categories=Utility;
+Keywords=Weather;Forecast;COSMIC;天气;预报;
+NoDisplay=true
+X-CosmicApplet=true

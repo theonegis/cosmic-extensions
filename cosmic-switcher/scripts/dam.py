@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Install into this machine's existing Desktop Appearance Manager. User files only."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+HOME = Path.home()
+DAM = HOME / '.local/lib/desktop-appearance-manager'
+sys.path.insert(0, str(DAM))
+from dam import shortcuts, caps
+from dam.engine import put
+
+STATE = HOME / '.local/state/cosmic-switcher'
+ACTIVE = STATE / 'active.json'
+UNIT = 'cosmic-switcher.service'
+BINARY = HOME / '.local/bin/cosmic-switcher'
+SERVICE = HOME / '.config/systemd/user' / UNIT
+PROFILE = HOME / shortcuts.PROFILE
+CUSTOM = HOME / '.config/cosmic' / shortcuts.ENTRY
+TEMPLATE = DAM / 'policy/dam-window-picker'
+WRAPPER = HOME / '.local/bin/dam-window-picker'
+
+
+def control(*args):
+    subprocess.run(['systemctl', '--user', *args], check=True)
+
+
+def verify():
+    routes = []
+    caps.window_keys(HOME, routes, caps.ORIGIN)
+    outputs = {r['output_symbol'] for r in routes}
+    if not {caps.ALT_TAB, caps.SUPER_TAB, caps.SUPER_HOLD} <= outputs:
+        raise RuntimeError('DAM did not validate the keyboard aliases')
+    if shortcuts.load(HOME)[-1] != 0 or TEMPLATE.read_bytes() != WRAPPER.read_bytes():
+        raise RuntimeError('DAM policy differs from live configuration')
+    control('is-active', UNIT)
+    control('is-enabled', UNIT)
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def restore():
+    backup = Path(json.loads(ACTIVE.read_text())['backup'])
+    files = json.loads((backup / 'manifest.json').read_text())
+    for name, expected in files.items():
+        path = HOME / name
+        old = backup / name
+        if path.is_symlink() or (path.exists() and digest(path.read_bytes()) != expected
+                and not (old.exists() and old.read_bytes() == path.read_bytes())):
+            raise RuntimeError(f'File changed since installation: {path}. Backup: {backup}')
+    for path in (PROFILE, CUSTOM, TEMPLATE, WRAPPER):
+        old = backup / path.relative_to(HOME)
+        put(path, old.read_bytes(), old.stat().st_mode & 0o777)
+    if SERVICE.exists():
+        control('disable', '--now', UNIT)
+    for path in (SERVICE, BINARY):
+        path.unlink(missing_ok=True)
+    control('daemon-reload')
+    ACTIVE.unlink()
+    print('Restored from', backup)
+
+
+def install(binary):
+    if ACTIVE.exists() or BINARY.exists() or SERVICE.exists():
+        raise RuntimeError('Existing installation detected. Restore it first.')
+    if not os.access(binary, os.X_OK):
+        raise RuntimeError('Build cosmic-switcher before installing')
+    policy = (ROOT / 'data/dam-alt.ron').read_text()
+    wrapper = (ROOT / 'data/dam-window-picker').read_bytes()
+    changes = {
+        BINARY: (binary.read_bytes(), 0o755),
+        SERVICE: ((ROOT / 'data' / UNIT).read_bytes(), 0o644),
+        TEMPLATE: (wrapper, 0o755), WRAPPER: (wrapper, 0o755),
+    }
+    for path, text in [(PROFILE, policy), (CUSTOM, policy.replace('@HOME@', str(HOME)))]:
+        merged = shortcuts.merge(path.read_text(), text)[0]
+        changes[path] = (merged.encode(), path.stat().st_mode & 0o777)
+    if any(p.is_symlink() for p in changes) or TEMPLATE.read_bytes() != WRAPPER.read_bytes():
+        raise RuntimeError('Expected regular files and matching DAM wrappers')
+    backup = STATE / time.strftime('backup-%Y%m%d-%H%M%S')
+    backup.mkdir(mode=0o700, parents=True)
+    manifest = {}
+    for path, (data, _) in changes.items():
+        rel = path.relative_to(HOME)
+        manifest[str(rel)] = digest(data)
+        if path.exists():
+            (backup / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, backup / rel)
+    put(backup / 'manifest.json', json.dumps(manifest, indent=2).encode())
+    put(ACTIVE, json.dumps({'backup':str(backup)}).encode())
+    print('Backup:', backup, flush=True)
+    try:
+        for path, (data, mode) in changes.items():
+            put(path, data, mode)
+            if path == SERVICE:
+                control('daemon-reload')
+                control('enable', '--now', UNIT)
+                control('is-active', UNIT)
+        verify()
+    except BaseException:
+        restore()
+        raise
+
+
+if __name__ == '__main__':
+    if sys.argv[1:] == ['restore']:
+        restore()
+    elif sys.argv[1:] == ['verify']:
+        verify()
+    elif len(sys.argv) == 3 and sys.argv[1] == 'install':
+        install(Path(sys.argv[2]))
+    else:
+        sys.exit('Usage: dam.py install BINARY | verify | restore')

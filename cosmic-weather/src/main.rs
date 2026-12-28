@@ -1,0 +1,650 @@
+mod ime;
+use cosmic::{
+    Element,
+    app::{Core, Task},
+    iced::{Alignment, Length, Rectangle, Subscription, window::Id},
+    surface::action::{app_popup, destroy_popup},
+    widget::{self as w, button, icon, text},
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs,
+    path::PathBuf,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+const INTERVAL: u64 = 90 * 60;
+const PROVIDER: &str = include_str!("weather.py");
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+struct City {
+    name: String,
+    area: String,
+    province: String,
+    country: String,
+    lat: f64,
+    lon: f64,
+    zone: String,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Hour {
+    time: String,
+    icon: String,
+    temp: i32,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Day {
+    date: String,
+    icon: String,
+    desc: String,
+    low: i32,
+    high: i32,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Forecast {
+    temp: i32,
+    desc: String,
+    icon: String,
+    metrics: String,
+    stamp: String,
+    source: String,
+    fetched: u64,
+    hours: Vec<Hour>,
+    days: Vec<Day>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Saved {
+    city: City,
+    weather: Option<Forecast>,
+}
+#[derive(Default, Serialize, Deserialize)]
+struct Config {
+    cities: Vec<Saved>,
+    show_name: bool,
+}
+impl Config {
+    fn path() -> PathBuf {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .unwrap_or_else(|| {
+                PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config")
+            })
+            .join("cosmic-weather/cities.json")
+    }
+    fn load() -> std::io::Result<Self> {
+        match fs::read(Self::path()) {
+            Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(e) => Err(e),
+        }
+    }
+    fn save(&self) -> std::io::Result<()> {
+        let path = Self::path();
+        fs::create_dir_all(path.parent().unwrap())?;
+        let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
+        fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
+        fs::rename(tmp, path)
+    }
+    fn select(&mut self, city: City) {
+        let saved = self
+            .cities
+            .iter()
+            .position(|s| s.city == city)
+            .map(|i| self.cities.remove(i))
+            .unwrap_or(Saved {
+                city,
+                weather: None,
+            });
+        self.cities.insert(0, saved);
+    }
+}
+async fn query<T: serde::de::DeserializeOwned>(op: &str, arg: String) -> Result<T, String> {
+    let mut cmd = tokio::process::Command::new("/usr/bin/python3");
+    cmd.args(["-I", "-c", PROVIDER, op, &arg])
+        .kill_on_drop(true);
+    let out = tokio::time::timeout(Duration::from_secs(45), cmd.output())
+        .await
+        .map_err(|_| "请求超时")?
+        .map_err(|_| "无法启动 Python 3")?;
+    if !out.stderr.is_empty() {
+        eprintln!("{}", String::from_utf8_lossy(&out.stderr));
+    }
+    if !out.status.success() {
+        return Err("网络或天气服务不可用".into());
+    }
+    serde_json::from_slice(&out.stdout).map_err(|_| "天气服务返回了无法识别的数据".into())
+}
+
+#[derive(Clone, Debug)]
+enum Msg {
+    Close(Id),
+    Surface(cosmic::surface::Action),
+    Manage(bool),
+    Name(bool),
+    Input(String),
+    Focus(bool),
+    Connected(ime::Input),
+    Candidates(String),
+    Search,
+    Found(u64, Result<Vec<City>, String>),
+    Select(City),
+    Remove(usize),
+    Refresh,
+    Tick,
+    Weather(u64, Result<Forecast, String>),
+}
+struct App {
+    core: Core,
+    popup: Option<Id>,
+    config: Config,
+    manage: bool,
+    query: String,
+    focused: bool,
+    ime: Option<ime::Input>,
+    candidates: String,
+    results: Vec<City>,
+    searching: bool,
+    search_id: u64,
+    search_note: String,
+    request_id: u64,
+    busy: bool,
+    failed: Option<String>,
+    write_error: bool,
+    invalid: bool,
+}
+impl App {
+    fn persist(&mut self) {
+        self.write_error = self.invalid || self.config.save().is_err();
+    }
+    fn active(&self) -> Option<&Saved> {
+        self.config.cities.first()
+    }
+    fn refresh(&mut self, force: bool) -> Task<Msg> {
+        let Some(saved) = self.active() else {
+            return Task::none();
+        };
+        if self.busy
+            || (!force
+                && saved
+                    .weather
+                    .as_ref()
+                    .is_some_and(|f| now().saturating_sub(f.fetched) < INTERVAL))
+        {
+            return Task::none();
+        }
+        let arg = serde_json::to_string(&saved.city).unwrap();
+        self.busy = true;
+        self.request_id += 1;
+        let id = self.request_id;
+        cosmic::task::future(async move {
+            cosmic::Action::App(Msg::Weather(id, query("forecast", arg).await))
+        })
+    }
+    fn clear_ime(&mut self) {
+        self.focused = false;
+        self.ime = None;
+        self.candidates.clear();
+    }
+    fn reset_search(&mut self) {
+        self.search_id += 1;
+        self.searching = false;
+        self.results.clear();
+        self.search_note.clear();
+    }
+    fn changed(&mut self) -> Task<Msg> {
+        self.request_id += 1;
+        self.busy = false;
+        self.failed = None;
+        self.persist();
+        self.refresh(false)
+    }
+}
+impl cosmic::Application for App {
+    type Executor = cosmic::SingleThreadExecutor;
+    type Flags = ();
+    type Message = Msg;
+    const APP_ID: &'static str = "io.github.CosmicWeather";
+    fn core(&self) -> &Core {
+        &self.core
+    }
+    fn core_mut(&mut self) -> &mut Core {
+        &mut self.core
+    }
+    fn init(core: Core, _: ()) -> (Self, Task<Msg>) {
+        let loaded = Config::load();
+        let invalid = loaded.is_err();
+        let mut app = Self {
+            core,
+            popup: None,
+            config: loaded.unwrap_or_default(),
+            manage: false,
+            query: String::new(),
+            focused: false,
+            ime: None,
+            candidates: String::new(),
+            results: vec![],
+            searching: false,
+            search_id: 0,
+            search_note: String::new(),
+            request_id: 0,
+            busy: false,
+            failed: None,
+            write_error: invalid,
+            invalid,
+        };
+        let task = app.refresh(false);
+        (app, task)
+    }
+    fn subscription(&self) -> Subscription<Msg> {
+        let timer = cosmic::iced::time::every(Duration::from_secs(900)).map(|_| Msg::Tick);
+        if self.focused {
+            Subscription::batch([timer, ime::subscription()])
+        } else {
+            timer
+        }
+    }
+    fn on_close_requested(&self, id: Id) -> Option<Msg> {
+        Some(Msg::Close(id))
+    }
+    fn update(&mut self, msg: Msg) -> Task<Msg> {
+        match msg {
+            Msg::Surface(a) => {
+                return cosmic::task::message(cosmic::Action::Cosmic(
+                    cosmic::app::Action::Surface(a),
+                ));
+            }
+            Msg::Close(id) => {
+                if self.popup == Some(id) {
+                    self.popup = None;
+                    self.clear_ime();
+                }
+            }
+            Msg::Name(value) => {
+                self.config.show_name = value;
+                self.persist();
+            }
+            Msg::Focus(true) => self.focused = true,
+            Msg::Focus(false) => self.clear_ime(),
+            Msg::Connected(input) if self.focused => self.ime = Some(input),
+            Msg::Candidates(line) if self.focused => self.candidates = line,
+            Msg::Manage(on) => {
+                self.clear_ime();
+                self.manage = on;
+                self.reset_search();
+                self.query.clear();
+            }
+            Msg::Input(q) => {
+                self.reset_search();
+                self.query = q;
+            }
+            Msg::Search => {
+                let q = self.query.trim().to_owned();
+                if q.is_empty() || self.searching {
+                    return Task::none();
+                }
+                self.reset_search();
+                if q.chars().count() > 80 {
+                    self.search_note = "城市名称过长".into();
+                    return Task::none();
+                }
+                self.searching = true;
+                let id = self.search_id;
+                return cosmic::task::future(async move {
+                    cosmic::Action::App(Msg::Found(id, query("search", q).await))
+                });
+            }
+            Msg::Found(id, r) if id == self.search_id => {
+                self.searching = false;
+                match r {
+                    Ok(cities) if cities.is_empty() => {
+                        self.search_note = "没有找到城市，请尝试其他名称或拼音".into()
+                    }
+                    Ok(cities) => self.results = cities,
+                    Err(e) => self.search_note = e,
+                }
+            }
+            Msg::Select(city) => {
+                self.clear_ime();
+                self.config.select(city);
+                self.manage = false;
+                self.reset_search();
+                self.query.clear();
+                return self.changed();
+            }
+            Msg::Remove(i) if i < self.config.cities.len() => {
+                self.config.cities.remove(i);
+                if i == 0 {
+                    return self.changed();
+                }
+                self.persist()
+            }
+            Msg::Refresh => return self.refresh(true),
+            Msg::Tick => return self.refresh(false),
+            Msg::Weather(id, r) if id == self.request_id => {
+                self.busy = false;
+                match r {
+                    Ok(f) => {
+                        self.failed = None;
+                        if let Some(s) = self.config.cities.first_mut() {
+                            s.weather = Some(f);
+                            self.persist()
+                        }
+                    }
+                    Err(e) => self.failed = Some(e),
+                }
+            }
+            _ => {}
+        }
+        Task::none()
+    }
+    fn view(&self) -> Element<'_, Msg> {
+        let ctx = &self.core.applet;
+        let city = self.active();
+        let f = city.and_then(|s| s.weather.as_ref());
+        let (size, _) = ctx.suggested_size(true);
+        let (px, py) = ctx.suggested_padding(true);
+        let mut row = w::row([])
+            .spacing(5)
+            .align_y(Alignment::Center)
+            .push(symbol(f.map_or("few-clouds", |f| &f.icon), size));
+        if ctx.is_horizontal() {
+            if let Some(s) = city {
+                if self.config.show_name {
+                    row = row.push(ctx.text(s.city.name.clone()))
+                }
+                row = row.push(ctx.text(f.map_or_else(|| "—".into(), |f| format!("{}°", f.temp))));
+                if self.failed.is_some() {
+                    row = row.push(ctx.text("!"))
+                }
+            } else {
+                row = row.push(ctx.text("天气"))
+            }
+        }
+        let popup = self.popup;
+        let btn =
+            button::custom(w::layer_container(row).center_y(Length::Fixed((size + 2 * py) as f32)))
+                .padding([0, px])
+                .class(cosmic::theme::Button::AppletIcon)
+                .on_press_with_rectangle(move |offset, bounds| {
+                    if let Some(id) = popup {
+                        return Msg::Surface(destroy_popup(id));
+                    }
+                    Msg::Surface(app_popup::<App>(
+                        |_| Default::default(),
+                        move |app| {
+                            let id = Id::unique();
+                            app.popup = Some(id);
+                            let mut settings = app.core.applet.get_popup_settings(
+                                app.core.main_window_id().unwrap(),
+                                id,
+                                None,
+                                None,
+                                None,
+                            );
+                            settings.positioner.anchor_rect = Rectangle {
+                                x: (bounds.x - offset.x) as i32,
+                                y: (bounds.y - offset.y) as i32,
+                                width: bounds.width as i32,
+                                height: bounds.height as i32,
+                            };
+                            settings
+                        },
+                        Some(Box::new(|app| {
+                            Element::from(app.core.applet.popup_container(app.content()))
+                                .map(cosmic::Action::App)
+                        })),
+                    ))
+                });
+        ctx.autosize_window(btn).into()
+    }
+    fn view_window(&self, _: Id) -> Element<'_, Msg> {
+        self.content()
+    }
+    fn style(&self) -> Option<cosmic::iced::theme::Style> {
+        Some(cosmic::applet::style())
+    }
+}
+fn symbol(name: &str, size: u16) -> w::Icon {
+    icon::from_name(format!("weather-{name}-symbolic"))
+        .size(size)
+        .into()
+}
+fn main() -> cosmic::iced::Result {
+    cosmic::applet::run::<App>(())
+}
+
+impl App {
+    fn content(&self) -> Element<'_, Msg> {
+        let mut body = w::column([]).spacing(12).padding(16).width(360);
+        if self.write_error {
+            body = body.push(text("无法保存，请检查 cities.json 文件。").size(13))
+        }
+        if self.manage || self.active().is_none() {
+            let mut header = w::row([])
+                .align_y(Alignment::Center)
+                .push(text::title3("管理城市"))
+                .push(w::space::horizontal());
+            if self.active().is_some() {
+                header = header.push(button::text("返回天气").on_press(Msg::Manage(false)))
+            }
+            body = body.push(header).push(
+                w::row([])
+                    .spacing(8)
+                    .align_y(Alignment::Center)
+                    .push(ime::field(&self.query, self.ime.as_ref()))
+                    .push(
+                        button::suggested(if self.searching {
+                            "搜索中"
+                        } else {
+                            "搜索"
+                        })
+                        .on_press(Msg::Search),
+                    ),
+            );
+            if !self.candidates.is_empty() {
+                body = body.push(text(&self.candidates).size(15));
+            }
+            if !self.search_note.is_empty() {
+                body = body.push(text(&self.search_note).size(13))
+            }
+            if !self.results.is_empty() {
+                let mut results = w::column([]).spacing(4);
+                for city in &self.results {
+                    results = results.push(
+                        button::standard(format!("{}  ·  {}", city.name, city.area))
+                            .width(Length::Fill)
+                            .on_press(Msg::Select(city.clone())),
+                    );
+                }
+                body = body
+                    .push(text::caption("选择搜索结果以添加"))
+                    .push(w::scrollable(results).height(150));
+            }
+            if self.active().is_some() {
+                body = body
+                    .push(w::divider::horizontal::light())
+                    .push(text::caption("已收藏 · 点击城市切换"));
+                let mut saved = w::column([]).spacing(4);
+                for (i, s) in self.config.cities.iter().enumerate() {
+                    let label = format!(
+                        "{}{}  {}",
+                        if i == 0 { "✓ " } else { "" },
+                        s.city.name,
+                        s.city.area
+                    );
+                    saved = saved.push(
+                        w::row([])
+                            .spacing(4)
+                            .align_y(Alignment::Center)
+                            .push(
+                                button::text(label)
+                                    .width(Length::Fill)
+                                    .on_press(Msg::Select(s.city.clone())),
+                            )
+                            .push(
+                                button::icon(icon::from_name("edit-delete-symbolic"))
+                                    .tooltip("移除城市")
+                                    .on_press(Msg::Remove(i)),
+                            ),
+                    );
+                }
+                body = body.push(
+                    w::scrollable(saved).height((self.config.cities.len().min(4) * 44) as f32),
+                );
+            } else {
+                body = body.push(text("搜索并选择一个城市，天气将显示在顶栏。"))
+            }
+            body = body
+                .push(w::settings::item(
+                    "顶栏显示城市名",
+                    w::toggler(self.config.show_name).on_toggle(Msg::Name),
+                ))
+                .push(text::caption("城市搜索由 Open-Meteo / GeoNames 提供"));
+        } else if let Some(s) = self.active() {
+            body = body.push(
+                w::row([])
+                    .spacing(4)
+                    .align_y(Alignment::Center)
+                    .push(text::title3(&s.city.name).width(Length::Fill))
+                    .push(button::text("切换城市").on_press(Msg::Manage(true)))
+                    .push(
+                        button::icon(icon::from_name("view-refresh-symbolic"))
+                            .tooltip("刷新")
+                            .on_press(Msg::Refresh),
+                    ),
+            );
+            if self.busy {
+                body = body.push(text::caption("正在更新天气…"))
+            }
+            if let Some(e) = &self.failed {
+                body = body.push(text(format!("{e}，请稍后刷新。")).size(13))
+            }
+            if let Some(f) = &s.weather {
+                body = body
+                    .push(
+                        w::row([])
+                            .spacing(12)
+                            .align_y(Alignment::Center)
+                            .push(symbol(&f.icon, 48))
+                            .push(text(format!("{}°", f.temp)).size(44))
+                            .push(text::title3(&f.desc)),
+                    )
+                    .push(text(&f.metrics).size(14));
+                if !f.hours.is_empty() {
+                    let mut hours = w::row([]).spacing(4);
+                    for h in &f.hours {
+                        hours = hours.push(
+                            w::column([])
+                                .spacing(5)
+                                .width(Length::Fill)
+                                .align_x(Alignment::Center)
+                                .push(text::caption(&h.time))
+                                .push(symbol(&h.icon, 24))
+                                .push(text(format!("{}°", h.temp))),
+                        );
+                    }
+                    body = body.push(w::divider::horizontal::light()).push(hours);
+                }
+                if !f.days.is_empty() {
+                    body = body.push(w::divider::horizontal::light());
+                    for d in &f.days {
+                        body = body.push(
+                            w::row([])
+                                .spacing(12)
+                                .align_y(Alignment::Center)
+                                .push(text(&d.date).width(60))
+                                .push(symbol(&d.icon, 20))
+                                .push(text(&d.desc).width(Length::Fill))
+                                .push(text(format!("{}°  /  {}°", d.low, d.high))),
+                        );
+                    }
+                }
+                body = body.push(text::caption(format!(
+                    "{}  ·  {}  当地时间",
+                    f.source, f.stamp
+                )));
+            }
+        }
+        body.into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn city(name: &str) -> City {
+        City {
+            name: name.into(),
+            area: "中国".into(),
+            province: name.into(),
+            country: "CN".into(),
+            lat: 30.,
+            lon: 120.,
+            zone: "Asia/Shanghai".into(),
+        }
+    }
+
+    #[test]
+    fn switching_deduplicates_and_survives_restart() {
+        let mut settings = Config::default();
+        settings.select(city("北京"));
+        settings.select(city("上海"));
+        settings.select(city("北京"));
+        let saved = serde_json::to_vec(&settings).unwrap();
+        let restored: Config = serde_json::from_slice(&saved).unwrap();
+        assert_eq!(restored.cities.len(), 2);
+        assert_eq!(restored.cities[0].city.name, "北京");
+        assert_eq!(restored.cities[1].city.name, "上海");
+    }
+
+    #[test]
+    fn stale_and_failed_responses_preserve_the_last_reading() {
+        use cosmic::Application;
+        let mut app = App {
+            core: Core::default(),
+            popup: None,
+            config: Config::default(),
+            manage: false,
+            query: String::new(),
+            focused: false,
+            ime: None,
+            candidates: String::new(),
+            results: vec![],
+            searching: false,
+            search_id: 0,
+            search_note: String::new(),
+            request_id: 3,
+            busy: true,
+            failed: None,
+            write_error: false,
+            invalid: true,
+        };
+        app.config.select(city("北京"));
+        let mut f = Forecast {
+            temp: 8,
+            desc: "晴".into(),
+            icon: "clear".into(),
+            metrics: String::new(),
+            stamp: String::new(),
+            source: "UApi".into(),
+            fetched: now(),
+            hours: vec![],
+            days: vec![],
+        };
+        app.config.cities[0].weather = Some(f.clone());
+        f.temp = 33;
+        let _ = app.update(Msg::Weather(2, Ok(f)));
+        assert!(app.busy);
+        let _ = app.update(Msg::Weather(3, Err("offline".into())));
+        assert_eq!(app.active().unwrap().weather.as_ref().unwrap().temp, 8);
+        assert!(app.failed.is_some());
+        assert!(!app.busy);
+    }
+}

@@ -1,0 +1,51 @@
+[package]
+name = "cosmic-switcher"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.93"
+description = "Application and window switcher with live thumbnails for the COSMIC desktop"
+license = "GPL-3.0-only"
+readme = "README.md"
+
+[[bin]]
+name = "cosmic-switcher"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1.0.102"
+calloop = { version = "0.14.4", features = ["executor"] }
+clap = { version = "4", features = ["derive"] }
+env_logger = "0.11.9"
+gbm = "0.18.0"
+libcosmic = { git = "https://github.com/pop-os/libcosmic", default-features = false, features = [
+    "tokio",
+    "wayland",
+    "single-instance",
+    "desktop",
+    "multi-window",
+    "winit",
+] }
+freedesktop-icons = { package = "cosmic-freedesktop-icons", git = "https://github.com/pop-os/freedesktop-icons" }
+
+memmap2 = "0.9.10"
+tokio = "1.49.0"
+wayland-protocols = "0.32.10"
+log = "0.4.29"
+rustix = { version = "1.1.3", features = ["fs", "shm"] }
+calloop-wayland-source = "0.4.1"
+ash = { version = "0.38.0", features = ["loaded"] }
+bytemuck = "1.25.0"
+
+
+[features]
+default = ["wgpu"]
+wgpu = ["libcosmic/wgpu"]
+# Debugging features
+force-shm-screencopy = []
+no-subsurfaces = ["force-shm-screencopy"]
+
+[profile.dev]
+debug = 0
+
+[profile.dev.package.cosmic-switcher]
+opt-level = 2
