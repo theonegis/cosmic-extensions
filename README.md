@@ -7,6 +7,7 @@
 | 项目 | 功能 |
 | --- | --- |
 | [Blur App Shell](blur-app-shell/) | 在「应用背景模糊」中按应用调整磨砂强度和不透明度。合成器补丁还支持主题标题栏字体和自绘边框识别。 |
+| [COSMIC Search Light](cosmic-search-light/) | 按 `Super + Space` 搜索应用、设置和文件，计算或运行命令。单按 Super 保留系统搜索。 |
 | [COSMIC Icon Fix](cosmic-icon-fix/) | 修复工作区预览、应用切换与窗口切换中误显示通用齿轮的问题，兼容 Unite App Icons。 |
 | [COSMIC Switcher](cosmic-switcher/) | 用 `Super + Tab` 按应用切换，或用 `Alt + Tab` 跨显示器和工作区查看窗口标题与实时缩略图。 |
 | [COSMIC Window State](cosmic-window-state/) | 按应用记住浮动窗口的位置、大小和最大化状态，支持 Wayland 和 XWayland。 |

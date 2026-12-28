@@ -1,0 +1,45 @@
+# COSMIC Search Light
+
+为 COSMIC 桌面做的独立 Wayland 搜索浮层。交互参考 [Search Light 的 Spotlight 分支布局](https://github.com/theonegis/gnome-extensions/tree/main/search-light)。使用 GTK 3 和 gtk-layer-shell，从 COSMIC 当前主题读取明暗模式、强调色、字体和图标。面板使用合成器提供的实时背景模糊，内容和图标保持清晰。
+
+单按 **Super** 保留系统 Launcher。按 **Super+Space** 打开或收起 Search Light。浮层关闭后退出，不需要额外的常驻服务。搜索在本机完成，不保存查询记录。
+
+![应用搜索](preview.png)
+
+## 操作
+
+| 输入 | 功能 |
+| --- | --- |
+| 微信、weixin、jianpan | 按应用名称、别名、拼音或首字母搜索，也包含 COSMIC 设置子页。稍后追加文件名搜索结果 |
+| `a firefox` | 只看应用 |
+| `f *.pdf ~/Documents` | 在指定目录下递归查找文件，默认从家目录开始。支持 `f "Project Brief" "Documents/Team Notes"`、`glob:` 和 `re:`。遵守 fd 默认隐藏文件和忽略规则，最多返回 12 项 |
+| `=(18+6)*7` | 显示 168，回车复制。支持括号、四则、乘方和取余，也可直接输入算式 |
+| `r cosmic-settings keyboard` | 回车或点击后直接启动程序，支持引号分组。命令模式不搜索文件，不自动解析管道和重定向 |
+
+- 点击左侧图标或按 Tab 打开范围选择，使用 ↑ ↓ 和回车选择。输入临时前缀时会覆盖所选范围，删除前缀后恢复。
+- ↑ ↓ 循环选择，回车或单击打开。Esc 退出范围菜单、清空输入或关闭空搜索框。点击面板外也会关闭。
+
+## 实时磨砂
+
+通过 Wayland 的 `ext-background-effect-v1` 请求与 Blur App Shell 共用的 COSMIC 模糊渲染。沿用磨砂预设的 82% 背景不透明度，模糊强度由合成器读取 COSMIC 主题。这里是 layer-shell 浮层，不使用普通窗口的逐应用规则。面板的 16 像素圆角区域随结果列表和显示尺寸变化更新，面板外只保留原有轻微暗色遮罩。程序不抓取屏幕，也不需要替换合成器。
+
+缺少组件或合成器不支持模糊时，自动沿用 98.5% 不透明度的原样式。可执行 `COSMIC_SEARCH_LIGHT_BLUR=0 cosmic-search-light` 单次关闭效果进行对比，注意先关闭已有浮层。
+
+## 安装与恢复
+
+针对本机 Pop!_OS 26.04 的用户级 DAM 配置。需要系统 Python 3、PyGObject、GTK 3、libgtk-layer-shell0、fd-find 和 wl-clipboard。拼音检索另用 icu-devtools 中的 uconv。构建磨砂组件需要 C 编译器、pkg-config、libgtk-3-dev、libwayland-dev、wayland-scanner 和包含 ext-background-effect-v1 的 wayland-protocols。安装脚本自动编译组件。
+
+```sh
+./build-frost && ./light.py  # 试用，不改快捷键
+./install.py install      # 首次安装或更新
+./install.py verify       # 检查入口、DAM 和 COSMIC 绑定
+./install.py restore      # 将 Super+Space 恢复为系统 Launcher
+/usr/bin/python3 -B -m unittest
+```
+
+安装器把程序放在 `~/.local/lib/cosmic-search-light`，入口为 `~/.local/bin/cosmic-search-light`。更新前将快捷键文件备份到 `~/.local/state/cosmic-search-light/`。只合并 DAM 个人清单和 COSMIC 自定义映射中的 Super+Space。恢复时同样只改这一个组合，保留其他快捷键。安装器遇到第三方自定义操作会停止。
+
+
+## 渲染验证
+
+执行 `./build-frost && tests/render.sh`，使用相邻 blur-app-shell 项目构建的合成器、独立 HOME、Xvfb 和私有 D-Bus。验证条纹背景变色时面板同步更新、面板外保持清晰、收起后下方恢复、禁用时回退。另需 xvfb、xauth、dbus-run-session、ImageMagick、python3-gi-cairo 和 Pillow。测试只在虚拟屏幕采样。
