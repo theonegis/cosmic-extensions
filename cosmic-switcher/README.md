@@ -15,7 +15,7 @@ COSMIC Wayland 桌面的应用和窗口切换器。两个模式共用一个进�
 
 ## 本机 DAM 接入
 
-当前机器使用 Desktop Appearance Manager 和 input-remapper。安装前需已有匹配的 DAM 配置和启动脚本。下列命令在项目根目录执行。
+当前机器使用支持 ALT_HOLD 的 Desktop Appearance Manager 和 input-remapper。安装前需已有匹配的 DAM 配置和启动脚本。下列命令在项目根目录执行。
 
 - `make build` 构建本地版，`make release` 构建全量优化版。
 - `make test` 运行 Rust 测试。`python3 -B scripts/test_dam.py` 在临时目录测试本机配置的合并和恢复。
@@ -25,7 +25,11 @@ COSMIC Wayland 桌面的应用和窗口切换器。两个模式共用一个进�
 
 备份保存在 `~/.local/state/cosmic-switcher/backup-*`。程序在 `~/.local/bin/cosmic-switcher`，服务名为 `cosmic-switcher.service`。排查时使用 `journalctl --user -b -u cosmic-switcher.service`。
 
-保留 DAM 要求的 dam-window-picker 路径，更新已安装的模板和启动脚本。F18 / XF86Launch9 循环应用，F16 / XF86Launch7 在 Super 松开时确认，F17 / XF86Launch8 走窗口模式。普通组合键也可用。原 dam-window.service 继续供手势使用。未修改 input-remapper 预设或 linux-config-tweak 仓库。重新部署旧版 DAM 可能覆盖接入文件，届时请核对配置。
+保留 DAM 要求的 dam-window-picker 路径，更新已安装的模板和启动脚本。F18 / XF86Launch9 循环应用，F16 / XF86Launch7 在 Super 松开时确认，F17 / XF86Launch8 进入或轮换窗口预览，F15 / XF86Launch6 在左 Alt 实际松开时确认。两种模式的确认信号互相独立。按住左 Alt 时，即使焦点变化导致 Wayland 报告 Alt 未按下，预览也会保持打开。普通组合键也可用。原 dam-window.service 继续供手势使用。DAM 会同步内置键盘预设和受管理的外接键盘映射。右 Alt 保留原用途。重新部署旧版 DAM 可能覆盖接入文件，届时请核对配置。
+
+### 回归测试
+
+在打开至少两个窗口的 COSMIC 会话中运行 `python3 scripts/test_alt.py target/debug/cosmic-switcher data`，测试 Alt 状态为空时预览保持、反向切换与独立确认。运行 `python3 scripts/test_preview.py target/debug/cosmic-switcher 10` 反复检查预览帧。两项测试使用私有 D-Bus，会短暂显示浮层。
 
 ## 独立使用
 

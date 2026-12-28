@@ -1,8 +1,12 @@
 {
     (modifiers: [Alt], key: "Tab"): Spawn("@HOME@/.local/bin/dam-window-picker windows"),
     (modifiers: [Alt, Shift], key: "Tab"): Spawn("@HOME@/.local/bin/dam-window-picker windows-prev"),
-    (modifiers: [], key: "XF86Launch8"): Spawn("@HOME@/.local/bin/dam-window-picker windows"),
-    (modifiers: [Alt], key: "XF86Launch8"): Spawn("@HOME@/.local/bin/dam-window-picker windows"),
-    (modifiers: [Shift], key: "XF86Launch8"): Spawn("@HOME@/.local/bin/dam-window-picker windows-prev"),
-    (modifiers: [Alt, Shift], key: "XF86Launch8"): Spawn("@HOME@/.local/bin/dam-window-picker windows-prev"),
+    (modifiers: [], key: "XF86Launch8"): Spawn("@HOME@/.local/bin/dam-window-picker mapped-windows"),
+    (modifiers: [Alt], key: "XF86Launch8"): Spawn("@HOME@/.local/bin/dam-window-picker mapped-windows"),
+    (modifiers: [Shift], key: "XF86Launch8"): Spawn("@HOME@/.local/bin/dam-window-picker mapped-windows-prev"),
+    (modifiers: [Alt, Shift], key: "XF86Launch8"): Spawn("@HOME@/.local/bin/dam-window-picker mapped-windows-prev"),
+    (modifiers: [], key: "XF86Launch6"): Spawn("@HOME@/.local/bin/dam-window-picker windows-commit"),
+    (modifiers: [Alt], key: "XF86Launch6"): Spawn("@HOME@/.local/bin/dam-window-picker windows-commit"),
+    (modifiers: [Shift], key: "XF86Launch6"): Spawn("@HOME@/.local/bin/dam-window-picker windows-commit"),
+    (modifiers: [Alt, Shift], key: "XF86Launch6"): Spawn("@HOME@/.local/bin/dam-window-picker windows-commit"),
 }

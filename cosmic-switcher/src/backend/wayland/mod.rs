@@ -2,7 +2,7 @@
 // subscription.
 
 use calloop_wayland_source::WaylandSource;
-use cctk::screencopy::{CaptureSource, ScreencopyState};
+use cctk::screencopy::{CaptureSession, CaptureSource, ScreencopyState};
 use cctk::sctk::dmabuf::{DmabufFeedback, DmabufState};
 use cctk::sctk::registry::{ProvidesRegistryState, RegistryState};
 use cctk::sctk::seat::{SeatHandler, SeatState};
@@ -73,6 +73,7 @@ pub struct AppData {
     dmabuf_feedback: Option<DmabufFeedback>,
     gbm_devices: GbmDevices,
     thread_pool: ThreadPool,
+    next_frame: calloop::channel::Sender<CaptureSession>,
     vulkan: Option<vulkan::Vulkan>,
 }
 
@@ -203,7 +204,9 @@ fn start(conn: Connection) -> mpsc::Receiver<Event> {
         }
 
         let registry_state = RegistryState::new(&globals);
+        let (next_frame, frames) = calloop::channel::channel();
         let mut app_data = AppData {
+            next_frame,
             qh: qh.clone(),
             dmabuf_state,
             workspace_state: WorkspaceState::new(&registry_state, &qh), // Create before toplevel info state
@@ -240,6 +243,17 @@ fn start(conn: Connection) -> mpsc::Receiver<Event> {
             .insert_source(cmd_channel, |event, _, app_data| {
                 if let calloop::channel::Event::Msg(msg) = event {
                     app_data.handle_cmd(msg)
+                }
+            })
+            .unwrap();
+
+        // CCTK destroys a frame only after ready/failed returns. Dispatch the
+        // next capture on this same thread, never from the buffer waiter.
+        event_loop
+            .handle()
+            .insert_source(frames, |event, _, state: &mut AppData| {
+                if let calloop::channel::Event::Msg(session) = event {
+                    state.request_frame(session);
                 }
             })
             .unwrap();

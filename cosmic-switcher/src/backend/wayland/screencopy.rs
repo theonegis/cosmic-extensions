@@ -50,29 +50,13 @@ impl ScreencopySession {
         }
     }
 
-    fn attach_buffer_and_commit(
-        &mut self,
-        capture: &Arc<Capture>,
-        conn: &Connection,
-        qh: &QueueHandle<AppData>,
-    ) {
+    fn attach_buffer_and_commit(&mut self, qh: &QueueHandle<AppData>) {
         let Some(back) = self.buffers.as_ref().map(|x| &x[1]) else {
             return;
         };
 
-        // TODO
-        // let node = back.node().and_then(|x| x.to_str().map(|x| x.to_string()));
-
-        self.session.capture(
-            &back.buffer,
-            &back.buffer_damage,
-            qh,
-            FrameData {
-                frame_data: Default::default(),
-                capture: Arc::downgrade(capture),
-            },
-        );
-        conn.flush().unwrap();
+        self.session
+            .capture(&back.buffer, &back.buffer_damage, qh, FrameData::default());
     }
 }
 
@@ -89,14 +73,27 @@ impl ScreencopySessionDataExt for SessionData {
     }
 }
 
+#[derive(Default)]
 struct FrameData {
     frame_data: ScreencopyFrameData,
-    capture: Weak<Capture>,
 }
 
 impl ScreencopyFrameDataExt for FrameData {
     fn screencopy_frame_data(&self) -> &ScreencopyFrameData {
         &self.frame_data
+    }
+}
+
+impl AppData {
+    pub(super) fn request_frame(&self, origin: CaptureSession) {
+        let Some(capture) = Capture::for_session(&origin) else {
+            return;
+        };
+        let mut current = capture.session.lock().unwrap();
+        // A delayed release may belong to a previously closed overlay.
+        if let Some(active) = current.as_mut().filter(|s| s.session == origin) {
+            active.attach_buffer_and_commit(&self.qh);
+        }
     }
 }
 
@@ -107,7 +104,7 @@ impl ScreencopyHandler for AppData {
 
     fn init_done(
         &mut self,
-        conn: &Connection,
+        _conn: &Connection,
         _qh: &QueueHandle<Self>,
         session: &CaptureSession,
         formats: &Formats,
@@ -115,8 +112,8 @@ impl ScreencopyHandler for AppData {
         let Some(capture) = Capture::for_session(session) else {
             return;
         };
-        let mut session = capture.session.lock().unwrap();
-        let Some(session) = session.as_mut() else {
+        let mut current = capture.session.lock().unwrap();
+        let Some(session) = current.as_mut().filter(|s| &s.session == session) else {
             return;
         };
 
@@ -125,23 +122,25 @@ impl ScreencopyHandler for AppData {
         // Create new buffer if none, then start capturing
         if session.buffers.is_none() {
             session.buffers = Some(array::from_fn(|_| self.create_buffer(formats)));
-            session.attach_buffer_and_commit(&capture, conn, &self.qh);
+            session.attach_buffer_and_commit(&self.qh);
         }
     }
 
     fn ready(
         &mut self,
-        conn: &Connection,
-        qh: &QueueHandle<Self>,
+        _conn: &Connection,
+        _qh: &QueueHandle<Self>,
         capture_frame: &CaptureFrame,
         frame: Frame,
     ) {
-        let capture = &capture_frame.data::<FrameData>().unwrap().capture;
-        let Some(capture) = capture.upgrade() else {
+        let Some(origin) = capture_frame.session::<FrameData>() else {
             return;
         };
-        let mut session = capture.session.lock().unwrap();
-        let Some(session) = session.as_mut() else {
+        let Some(capture) = Capture::for_session(&origin) else {
+            return;
+        };
+        let mut current = capture.session.lock().unwrap();
+        let Some(session) = current.as_mut().filter(|s| s.session == origin) else {
             return;
         };
 
@@ -153,21 +152,15 @@ impl ScreencopyHandler for AppData {
         // swap buffers
         session.buffers.as_mut().unwrap().rotate_left(1);
 
-        // Capture again on damage
-        let capture_clone = capture.clone();
-        let conn = conn.clone();
+        // Waiting can finish immediately, before the current Wayland callback
+        // returns. Only signal the event loop here, even for the first frame.
+        let next_frame = self.next_frame.clone();
         let release = session.release.take();
-        let qh = qh.clone();
         self.thread_pool.spawn_ok(async move {
             if let Some(release) = release {
-                // Wait for buffer to be released by server
                 release.await;
             }
-            let mut session = capture_clone.session.lock().unwrap();
-            let Some(session) = session.as_mut() else {
-                return;
-            };
-            session.attach_buffer_and_commit(&capture_clone, &conn, &qh);
+            let _ = next_frame.send(origin);
         });
 
         // Clear `buffer_damage` for front buffer; accumulate for other buffers.
@@ -212,26 +205,28 @@ impl ScreencopyHandler for AppData {
 
     fn failed(
         &mut self,
-        conn: &Connection,
+        _conn: &Connection,
         _qh: &QueueHandle<Self>,
         capture_frame: &CaptureFrame,
         reason: WEnum<FailureReason>,
     ) {
-        let capture = &capture_frame.data::<FrameData>().unwrap().capture;
-        let Some(capture) = capture.upgrade() else {
+        let Some(origin) = capture_frame.session::<FrameData>() else {
+            return;
+        };
+        let Some(capture) = Capture::for_session(&origin) else {
+            return;
+        };
+        let mut current = capture.session.lock().unwrap();
+        let Some(session) = current.as_mut().filter(|s| s.session == origin) else {
             return;
         };
         if reason == WEnum::Value(FailureReason::BufferConstraints) {
             // Re-allocate buffers, then trigger another capture
             log::info!("buffer constraint failure; re-allocating");
-            let mut session = capture.session.lock().unwrap();
-            let Some(session) = session.as_mut() else {
-                return;
-            };
             if let Some(formats) = &session.formats {
                 session.buffers = Some(array::from_fn(|_| self.create_buffer(formats)));
             }
-            session.attach_buffer_and_commit(&capture, conn, &self.qh);
+            let _ = self.next_frame.send(origin);
         } else {
             // TODO
             if reason == WEnum::Value(FailureReason::Stopped) {
@@ -239,14 +234,17 @@ impl ScreencopyHandler for AppData {
             } else {
                 log::error!("Screencopy failed: {:?}", reason);
             }
-            capture.stop();
+            current.take();
         }
     }
 
     fn stopped(&mut self, _conn: &Connection, _qh: &QueueHandle<Self>, session: &CaptureSession) {
-        // TODO
         if let Some(capture) = Capture::for_session(session) {
-            capture.stop();
+            capture
+                .session
+                .lock()
+                .unwrap()
+                .take_if(|s| &s.session == session);
         }
     }
 }

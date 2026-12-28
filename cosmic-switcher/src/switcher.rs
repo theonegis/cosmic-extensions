@@ -8,13 +8,20 @@ pub enum Mode {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Release {
+    Modifier,
+    Explicit,
+    Manual,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Cycle {
         mode: Mode,
         reverse: bool,
-        mapped: bool,
+        release: Release,
     },
-    Commit,
+    Commit(Mode),
     Cancel,
     Daemon,
 }
@@ -26,8 +33,9 @@ impl Action {
             .map_or((name, false), |base| (base, true));
         let mode = match base {
             "apps" | "mapped" => Mode::Apps,
-            "windows" | "manual" => Mode::Windows,
-            "commit" if !reverse => return Some(Self::Commit),
+            "windows" | "manual" | "mapped-windows" => Mode::Windows,
+            "commit" if !reverse => return Some(Self::Commit(Mode::Apps)),
+            "windows-commit" if !reverse => return Some(Self::Commit(Mode::Windows)),
             "cancel" if !reverse => return Some(Self::Cancel),
             "daemon" if !reverse => return Some(Self::Daemon),
             _ => return None,
@@ -35,7 +43,11 @@ impl Action {
         Some(Self::Cycle {
             mode,
             reverse,
-            mapped: matches!(base, "mapped" | "manual"),
+            release: match base {
+                "mapped" | "mapped-windows" => Release::Explicit,
+                "manual" => Release::Manual,
+                _ => Release::Modifier,
+            },
         })
     }
 }
@@ -109,7 +121,7 @@ mod tests {
             Some(Action::Cycle {
                 mode: Mode::Apps,
                 reverse: true,
-                mapped: true
+                release: Release::Explicit
             })
         );
         assert_eq!(
@@ -117,9 +129,30 @@ mod tests {
             Some(Action::Cycle {
                 mode: Mode::Windows,
                 reverse: false,
-                mapped: false
+                release: Release::Modifier
             })
         );
         assert_eq!(Action::parse("commit-prev"), None);
+        assert_eq!(
+            Action::parse("windows-commit"),
+            Some(Action::Commit(Mode::Windows))
+        );
+        assert_eq!(Action::parse("commit"), Some(Action::Commit(Mode::Apps)));
+        assert_eq!(
+            Action::parse("mapped-windows-prev"),
+            Some(Action::Cycle {
+                mode: Mode::Windows,
+                reverse: true,
+                release: Release::Explicit
+            })
+        );
+        assert_eq!(
+            Action::parse("manual"),
+            Some(Action::Cycle {
+                mode: Mode::Windows,
+                reverse: false,
+                release: Release::Manual
+            })
+        );
     }
 }

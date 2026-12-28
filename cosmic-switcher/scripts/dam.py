@@ -35,7 +35,7 @@ def verify():
     routes = []
     caps.window_keys(HOME, routes, caps.ORIGIN)
     outputs = {r['output_symbol'] for r in routes}
-    if not {caps.ALT_TAB, caps.SUPER_TAB, caps.SUPER_HOLD} <= outputs:
+    if not {caps.ALT_MAPPED, caps.ALT_HOLD, caps.SUPER_TAB, caps.SUPER_HOLD} <= outputs:
         raise RuntimeError('DAM did not validate the keyboard aliases')
     if shortcuts.load(HOME)[-1] != 0 or TEMPLATE.read_bytes() != WRAPPER.read_bytes():
         raise RuntimeError('DAM policy differs from live configuration')
@@ -59,6 +59,7 @@ def restore():
     for path in (PROFILE, CUSTOM, TEMPLATE, WRAPPER):
         old = backup / path.relative_to(HOME)
         put(path, old.read_bytes(), old.stat().st_mode & 0o777)
+    control('start', 'dam-caps.service', 'dam-keyboards.service')
     if SERVICE.exists():
         control('disable', '--now', UNIT)
     for path in (SERVICE, BINARY):
@@ -69,6 +70,8 @@ def restore():
 
 
 def install(binary):
+    if not hasattr(caps, 'ALT_HOLD'):
+        raise RuntimeError('Install the DAM version supporting explicit Alt release first')
     if ACTIVE.exists() or BINARY.exists() or SERVICE.exists():
         raise RuntimeError('Existing installation detected. Restore it first.')
     if not os.access(binary, os.X_OK):
@@ -104,6 +107,7 @@ def install(binary):
                 control('daemon-reload')
                 control('enable', '--now', UNIT)
                 control('is-active', UNIT)
+        control('start', 'dam-caps.service', 'dam-keyboards.service')
         verify()
     except BaseException:
         restore()

@@ -5,7 +5,7 @@ case "${1:-}" in
     reverse) action=apps-prev ;;
     mapped-next) action=mapped ;;
     mapped-prev) action=mapped-prev ;;
-    windows|windows-prev|commit|cancel) action=$1 ;;
+    windows|windows-prev|mapped-windows|mapped-windows-prev|windows-commit|commit|cancel) action=$1 ;;
     *) exit 2 ;;
 esac
 send() {

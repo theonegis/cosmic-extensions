@@ -23,7 +23,7 @@ use cosmic::iced::runtime::platform_specific::wayland::layer_surface::{
 use cosmic::iced::{self, Subscription, Task, window::Id};
 use desktop_info::DesktopInfo;
 use std::collections::HashMap;
-use switcher::{Action, Mode};
+use switcher::{Action, Mode, Release};
 
 #[derive(Parser)]
 #[command(version, about, group(clap::ArgGroup::new("command").args(["apps","windows","commit","cancel"])))]
@@ -88,7 +88,7 @@ enum Msg {
     Icon(String, DesktopInfo),
     Modifiers(Id, Modifiers),
     CheckRelease(Id),
-    MappedCommit,
+    MappedCommit(Mode),
     Ready,
     Step(bool),
     Select(Handle),
@@ -107,7 +107,7 @@ struct Session {
     held: bool,
     output: WlOutput,
     mode: Mode,
-    mapped: bool,
+    release: Release,
     order: Vec<Handle>,
     selected: usize,
     width: i32,
@@ -166,7 +166,7 @@ impl App {
         let Some(session) = self.session.take() else {
             return Task::none();
         };
-        log::debug!("Dismissed {:?}", session.mode);
+        log::info!("Dismissed {:?}", session.mode);
         self.captures();
         destroy_layer_surface(session.surface)
     }
@@ -174,7 +174,7 @@ impl App {
     fn step(&mut self, reverse: bool) {
         if let Some(s) = &mut self.session {
             s.selected = switcher::cycle(s.selected, s.order.len(), reverse);
-            log::debug!("Selected index {}", s.selected);
+            log::info!("Selected index {}", s.selected);
             self.captures();
         }
     }
@@ -196,19 +196,20 @@ impl App {
             self.pending.push(action);
             return Task::none();
         }
-        let (mode, reverse, mapped) = match action {
+        let (mode, reverse, release) = match action {
             Action::Cycle {
                 mode,
                 reverse,
-                mapped,
-            } => (mode, reverse, mapped),
+                release,
+            } => (mode, reverse, release),
             Action::Cancel => return self.hide(),
-            Action::Commit
+            Action::Commit(mode)
                 if self
                     .session
                     .as_ref()
-                    .is_some_and(|s| s.mapped && s.mode == Mode::Apps) =>
+                    .is_some_and(|s| s.release == Release::Explicit && s.mode == mode) =>
             {
+                log::info!("Confirmed {mode:?} on mapped release");
                 return self.update(Msg::Confirm);
             }
             _ => return Task::none(),
@@ -234,14 +235,17 @@ impl App {
         let order = self.order(mode);
         let selected = switcher::cycle(0, order.len(), reverse);
         let id = Id::unique();
-        log::info!("Opening {mode:?} with {} entries", order.len());
+        log::info!(
+            "Opening {mode:?} ({release:?}) with {} entries",
+            order.len()
+        );
         self.session = Some(Session {
             surface: id,
             held: false,
             output: output.clone(),
             width,
             mode,
-            mapped,
+            release,
             order,
             selected,
         });
@@ -417,12 +421,12 @@ impl Application for App {
             Msg::Icon(id, path) => {
                 self.icons.insert(id, path);
             }
-            Msg::MappedCommit => return self.request(Action::Commit),
+            Msg::MappedCommit(mode) => return self.request(Action::Commit(mode)),
             Msg::Modifiers(id, mods) => {
                 let Some(s) = &mut self.session else {
                     return Task::none();
                 };
-                if s.surface != id || s.mapped {
+                if s.surface != id || s.release != Release::Modifier {
                     return Task::none();
                 }
                 let held = match s.mode {
@@ -448,7 +452,7 @@ impl Application for App {
                 if self
                     .session
                     .as_ref()
-                    .is_some_and(|s| s.surface == id && !s.held)
+                    .is_some_and(|s| s.surface == id && s.release == Release::Modifier && !s.held)
                 {
                     return self.update(Msg::Confirm);
                 }
@@ -482,15 +486,16 @@ impl Application for App {
                 ..
             }) if matches!(
                 code,
-                iced::keyboard::key::Code::F16
+                iced::keyboard::key::Code::F15
+                    | iced::keyboard::key::Code::F16
                     | iced::keyboard::key::Code::F17
                     | iced::keyboard::key::Code::F18
             ) =>
             {
-                Some(if code == iced::keyboard::key::Code::F16 {
-                    Msg::MappedCommit
-                } else {
-                    Msg::Step(modifiers.shift())
+                Some(match code {
+                    iced::keyboard::key::Code::F15 => Msg::MappedCommit(Mode::Windows),
+                    iced::keyboard::key::Code::F16 => Msg::MappedCommit(Mode::Apps),
+                    _ => Msg::Step(modifiers.shift()),
                 })
             }
             iced::Event::Keyboard(Keyboard::KeyPressed {
@@ -500,6 +505,8 @@ impl Application for App {
             }) => match key {
                 Named::ArrowLeft | Named::ArrowUp => Some(Msg::Step(true)),
                 Named::ArrowRight | Named::ArrowDown => Some(Msg::Step(false)),
+                Named::F15 => Some(Msg::MappedCommit(Mode::Windows)),
+                Named::F16 => Some(Msg::MappedCommit(Mode::Apps)),
                 Named::Tab => Some(Msg::Step(modifiers.shift())),
                 Named::Escape => Some(Msg::Cancel),
                 Named::Enter => Some(Msg::Confirm),
