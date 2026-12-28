@@ -1,0 +1,121 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -109,7 +109,7 @@
+     CompConfig(Box<CosmicCompConfig>),
+     Config(CosmicWorkspacesConfig),
+     BgConfig(cosmic_bg_config::state::State),
+-    UpdateToplevelIcon(String, Option<PathBuf>),
++    UpdateIcons(u64, HashMap<String, PathBuf>),
+     OnScroll(wl_output::WlOutput, ScrollDelta),
+     TogglePinned(ExtWorkspaceHandleV1),
+     EnteredWorkspaceSidebarEntry(ExtWorkspaceHandleV1, bool),
+@@ -196,6 +196,7 @@
+     outputs: Vec<Output>,
+     workspaces: Workspaces,
+     toplevels: Toplevels,
++    icon_generation: u64,
+     toplevel_capabilities:
+         Vec<zcosmic_toplevel_manager_v1::ZcosmicToplelevelManagementCapabilitiesV1>,
+     conn: Option<Connection>,
+@@ -293,6 +294,25 @@
+         }
+     }
+ 
++    fn refresh_icons(&mut self) -> Task<cosmic::Action<Msg>> {
++        self.icon_generation = self.icon_generation.wrapping_add(1);
++        let generation = self.icon_generation;
++        let ids: HashSet<_> = self.toplevels.0.iter().map(|t| t.info.app_id.clone()).collect();
++        if ids.is_empty() {
++            return Task::none();
++        }
++        let theme = cosmic::icon_theme::default();
++        Task::perform(
++            async move {
++                tokio::task::spawn_blocking(move || desktop_info::icons(ids, &theme))
++                    .await
++                    .unwrap_or_default()
++            },
++            move |icons| Msg::UpdateIcons(generation, icons),
++        )
++        .map(cosmic::Action::App)
++    }
++
+     fn show(&mut self) -> Task<cosmic::Action<Msg>> {
+         if !self.visible {
+             self.visible = true;
+@@ -311,7 +331,7 @@
+                 });
+             }
+ 
+-            cmd
++            Task::batch([cmd, self.refresh_icons()])
+         } else {
+             Task::none()
+         }
+@@ -669,12 +689,6 @@
+                     }
+                     backend::Event::NewToplevel(handle, info) => {
+                         log::debug!("New toplevel: {info:?}");
+-                        let app_id = info.app_id.clone();
+-                        let icon_task = iced::Task::perform(
+-                            desktop_info::icon_for_app_id(app_id.clone()),
+-                            move |path| Msg::UpdateToplevelIcon(app_id.clone(), path),
+-                        )
+-                        .map(cosmic::Action::App);
+                         self.toplevels.0.push(Toplevel {
+                             icon: None,
+                             handle,
+@@ -685,22 +699,17 @@
+                         // Close workspaces view if a window spawns while open
+                         #[cfg(not(feature = "mock-backend"))]
+                         if self.visible {
+-                            return Task::batch([icon_task, self.hide()]);
++                            return self.hide();
+                         }
+-                        return icon_task;
++                        return Task::none();
+                     }
+                     backend::Event::UpdateToplevel(handle, info) => {
+                         let mut t_w = None;
+                         let mut tasks = Vec::new();
+                         if let Some(toplevel) = self.toplevels.for_handle_mut(&handle) {
+-                            let mut task = Task::none();
+-                            if toplevel.info.app_id != info.app_id {
+-                                let app_id = info.app_id.clone();
+-                                task = iced::Task::perform(
+-                                    desktop_info::icon_for_app_id(app_id.clone()),
+-                                    move |path| Msg::UpdateToplevelIcon(app_id.clone(), path),
+-                                )
+-                                .map(cosmic::Action::App);
++                            let changed = toplevel.info.app_id != info.app_id;
++                            if changed {
++                                toplevel.icon = None;
+                             }
+                             // XX must clean up rectangles after the window has moved
+                             t_w = Some((handle.id(), info.workspace.clone()));
+@@ -714,7 +723,9 @@
+                             }
+                             toplevel.info = info;
+ 
+-                            tasks.push(task);
++                            if changed && self.visible {
++                                tasks.push(self.refresh_icons());
++                            }
+                         }
+                         if let Some((t, w)) = t_w {
+                             for w in w {
+@@ -944,10 +955,10 @@
+             Msg::BgConfig(c) => {
+                 self.conf.bg = c;
+             }
+-            Msg::UpdateToplevelIcon(app_id, path) => {
+-                for toplevel in self.toplevels.0.iter_mut() {
+-                    if toplevel.info.app_id == app_id {
+-                        toplevel.icon = path.clone();
++            Msg::UpdateIcons(generation, icons) => {
++                if generation == self.icon_generation {
++                    for toplevel in &mut self.toplevels.0 {
++                        toplevel.icon = icons.get(&toplevel.info.app_id).cloned();
+                     }
+                 }
+             }

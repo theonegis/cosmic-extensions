@@ -21,6 +21,7 @@ use cosmic::iced::runtime::platform_specific::wayland::layer_surface::{
     IcedOutput, SctkLayerSurfaceSettings,
 };
 use cosmic::iced::{self, Subscription, Task, window::Id};
+use cosmic::widget::rectangle_tracker::{self, RectangleTracker, RectangleUpdate};
 use desktop_info::DesktopInfo;
 use std::collections::HashMap;
 use switcher::{Action, Mode, Release};
@@ -84,8 +85,9 @@ impl CosmicFlags for Request {
 #[derive(Debug, Clone)]
 enum Msg {
     Platform(WaylandEvent),
+    Panel(Id, RectangleUpdate<()>),
     Backend(Event),
-    Icon(String, DesktopInfo),
+    Icons(u64, HashMap<String, DesktopInfo>),
     Modifiers(Id, Modifiers),
     CheckRelease(Id),
     MappedCommit(Mode),
@@ -104,6 +106,7 @@ struct Window {
 
 struct Session {
     surface: Id,
+    tracker: Option<RectangleTracker<()>>,
     held: bool,
     output: WlOutput,
     mode: Mode,
@@ -127,6 +130,7 @@ struct App {
     outputs: Vec<(WlOutput, i32)>,
     sender: Option<calloop::channel::Sender<Cmd>>,
     windows: Vec<Window>, // MRU first, independent of the visible session snapshot
+    icon_generation: u64,
     icons: HashMap<String, DesktopInfo>,
     session: Option<Session>,
     capturing: Vec<Handle>,
@@ -188,6 +192,22 @@ impl App {
         )
     }
 
+    fn refresh_icons(&mut self) -> Effect {
+        self.icon_generation += 1;
+        let generation = self.icon_generation;
+        let ids = self.windows.iter().map(|w| w.info.app_id.clone()).collect();
+        let theme = cosmic::icon_theme::default();
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || {
+                    desktop_info::lookup(ids, &desktop_info::current_theme(theme))
+                })
+                .await
+            },
+            move |result| cosmic::Action::App(Msg::Icons(generation, result.unwrap_or_default())),
+        )
+    }
+
     fn request(&mut self, action: Action) -> Effect {
         if action == Action::Daemon {
             return Task::none();
@@ -241,6 +261,7 @@ impl App {
         );
         self.session = Some(Session {
             surface: id,
+            tracker: None,
             held: false,
             output: output.clone(),
             width,
@@ -250,24 +271,27 @@ impl App {
             selected,
         });
         self.captures();
-        cosmic::surface::surface_task::<Msg>(cosmic::surface::action::simple_layer_shell::<Msg>(
-            || cosmic::surface::action::LiveSettings {
-                padding: Some(Default::default()),
-                corners: Some(Default::default()),
-                blur: Some(false),
-            },
-            move || SctkLayerSurfaceSettings {
-                id,
-                keyboard_interactivity: KeyboardInteractivity::Exclusive,
-                namespace: "cosmic-switcher".into(),
-                layer: Layer::Overlay,
-                size: Some((None, None)),
-                output: IcedOutput::Output(output.clone()),
-                anchor: Anchor::all(),
-                ..Default::default()
-            },
-            None::<fn() -> cosmic::Element<'static, cosmic::Action<Msg>>>,
-        ))
+        let show = cosmic::surface::surface_task::<Msg>(
+            cosmic::surface::action::simple_layer_shell::<Msg>(
+                || cosmic::surface::action::LiveSettings {
+                    padding: Some(Default::default()),
+                    corners: Some(Default::default()),
+                    blur: None,
+                },
+                move || SctkLayerSurfaceSettings {
+                    id,
+                    keyboard_interactivity: KeyboardInteractivity::Exclusive,
+                    namespace: "cosmic-switcher".into(),
+                    layer: Layer::Overlay,
+                    size: Some((None, None)),
+                    output: IcedOutput::Output(output.clone()),
+                    anchor: Anchor::all(),
+                    ..Default::default()
+                },
+                None::<fn() -> cosmic::Element<'static, cosmic::Action<Msg>>>,
+            ),
+        );
+        Task::batch([show, self.refresh_icons()])
     }
 
     fn backend(&mut self, event: Event) -> Effect {
@@ -300,9 +324,7 @@ impl App {
                 );
                 if !self.icons.contains_key(&app_id) {
                     self.icons.insert(app_id.clone(), DesktopInfo::default());
-                    return Task::perform(desktop_info::lookup(app_id.clone()), move |path| {
-                        cosmic::Action::App(Msg::Icon(app_id.clone(), path))
-                    });
+                    return self.refresh_icons();
                 }
             }
             Event::CloseToplevel(handle) => {
@@ -344,6 +366,8 @@ impl Application for App {
 
     fn init(mut core: cosmic::app::Core, flags: Request) -> (Self, Effect) {
         core.set_app_type(cosmic::core::AppType::System);
+        // Our layer spans the output. Only blur the measured panel below.
+        core.set_auto_blur(Default::default());
         let mut app = Self {
             core,
             ..Default::default()
@@ -370,6 +394,21 @@ impl Application for App {
     }
     fn update(&mut self, msg: Msg) -> Effect {
         match msg {
+            Msg::Panel(id, update) => {
+                let Some(s) = self.session.as_mut().filter(|s| s.surface == id) else {
+                    return Task::none();
+                };
+                match update {
+                    RectangleUpdate::Init(tracker) => s.tracker = Some(tracker),
+                    RectangleUpdate::Rectangle(((), bounds)) => {
+                        return iced::platform_specific::shell::commands::blur::blur(
+                            id,
+                            Some(view::frost_region(bounds)),
+                        )
+                        .discard();
+                    }
+                }
+            }
             Msg::Platform(WaylandEvent::Output(event, out)) => {
                 if self.conn.is_none()
                     && let Some(backend) = out.backend().upgrade()
@@ -418,8 +457,10 @@ impl Application for App {
                 );
             }
             Msg::Backend(evt) => return self.backend(evt),
-            Msg::Icon(id, path) => {
-                self.icons.insert(id, path);
+            Msg::Icons(generation, icons) => {
+                if generation == self.icon_generation {
+                    self.icons = icons;
+                }
             }
             Msg::MappedCommit(mode) => return self.request(Action::Commit(mode)),
             Msg::Modifiers(id, mods) => {
@@ -515,6 +556,14 @@ impl Application for App {
             iced::Event::Keyboard(Keyboard::ModifiersChanged(m)) => Some(Msg::Modifiers(id, m)),
             _ => None,
         });
+        let events = if let Some(session) = &self.session {
+            // Scope deduplication to this overlay, even for identical consecutive layouts.
+            let bounds = rectangle_tracker::subscription(session.surface)
+                .map(|(id, update)| Msg::Panel(id, update));
+            Subscription::batch([events, bounds])
+        } else {
+            events
+        };
         if let Some(conn) = &self.conn {
             Subscription::batch([
                 events,

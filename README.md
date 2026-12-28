@@ -7,6 +7,7 @@
 | 项目 | 功能 |
 | --- | --- |
 | [Blur App Shell](blur-app-shell/) | 在「应用背景模糊」中按应用调整磨砂强度和不透明度。合成器补丁还支持主题标题栏字体和自绘边框识别。 |
+| [COSMIC Icon Fix](cosmic-icon-fix/) | 修复工作区预览、应用切换与窗口切换中误显示通用齿轮的问题，兼容 Unite App Icons。 |
 | [COSMIC Switcher](cosmic-switcher/) | 用 `Super + Tab` 按应用切换，或用 `Alt + Tab` 跨显示器和工作区查看窗口标题与实时缩略图。 |
 | [COSMIC Window State](cosmic-window-state/) | 按应用记住浮动窗口的位置、大小和最大化状态，支持 Wayland 和 XWayland。 |
 | [COSMIC Weather](cosmic-weather/) | 在顶栏显示天气，支持多城市收藏、中文和拼音搜索、未来 5 小时及最多 5 天的预报。 |
@@ -18,6 +19,7 @@
 
 ### 窗口切换和实时预览
 
+- [COSMIC Icon Fix](cosmic-icon-fix/) 与切换器共用图标解析逻辑。每次打开预览或切换列表时读取当前主题和用户启动项，按应用 ID、StartupWMClass 和图标名匹配微信等应用。
 - 修复连续捕获窗口缩略图时的预览问题。只捕获当前可见的条目，捕获失败时显示应用图标，关闭切换器后释放预览。
 - 在支持 `ALT_HOLD` 的 Desktop Appearance Manager（DAM）和 input-remapper 配置下，按住左 Alt 时，焦点变化不会再让预览提前关闭。松开左 Alt 确认窗口选择，松开 Super 确认应用选择，两者互不干扰。
 - 在任一模式下，加按 Shift 可反向切换，按 Esc 可取消。切换器不占用 `Ctrl + Tab`。
@@ -36,4 +38,4 @@
 
 - **窗口记忆与磨砂效果共用合成器。** COSMIC Window State 复用 Blur App Shell 的构建目录和启动器。先按 [Blur App Shell 的说明](blur-app-shell/) 安装启动器，再按 [窗口记忆的说明](cosmic-window-state/) 构建并安装组合补丁。替换合成器后需要注销并重新登录。
 - **天气小程序需要手动添加到顶栏。** 安装后打开「COSMIC 设置 → 桌面 → 面板 → 配置面板小程序」，添加「天气」。原生中文候选窗还需要面板提供文字输入协议。
-- **升级系统前请核对版本。** 合成器、面板和文件管理器补丁分别针对特定版本的 `cosmic-comp`、`cosmic-panel` 和 `cosmic-files`。版本不匹配时，用户级启动器会回退到系统程序。各项目的适配版本和回退步骤见对应目录。
+- **升级系统前请核对版本。** 合成器、面板、文件管理器和工作区补丁分别针对特定版本的 `cosmic-comp`、`cosmic-panel`、`cosmic-files` 和 `cosmic-workspaces`。版本不匹配时，用户级启动器会回退到系统程序。各项目的适配版本和回退步骤见对应目录。

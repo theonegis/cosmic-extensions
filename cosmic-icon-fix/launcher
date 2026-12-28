@@ -1,0 +1,9 @@
+#!/bin/sh
+# cosmic-icon-fix: user override, scoped to the tested package version.
+base="$HOME/.local/lib/cosmic-icon-fix"
+if [ -x "$base/cosmic-workspaces" ] && [ -r "$base/version" ] &&
+   [ ! -e "${XDG_CONFIG_HOME:-$HOME/.config}/disable-cosmic-icon-fix" ] &&
+   [ "$(dpkg-query -W -f='${Version}' cosmic-workspaces 2>/dev/null)" = "$(cat "$base/version")" ]; then
+    exec "$base/cosmic-workspaces" "$@"
+fi
+exec /usr/bin/cosmic-workspaces "$@"
