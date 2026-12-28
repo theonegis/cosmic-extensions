@@ -1,0 +1,127 @@
+--- a/src/shell/element/surface.rs
++++ b/src/shell/element/surface.rs
+@@ -350,6 +350,54 @@
+         }
+     }
+ 
++    // Client-side decoration alone does not imply a shadow. Require actual
++    // margins on the root surface, not the bounding box of subsurfaces.
++    pub(crate) fn client_frame(&self) -> bool {
++        use smithay::wayland::compositor::{RectangleKind, SurfaceAttributes};
++        if self.wechat_frame() {
++            return true;
++        }
++        if !self.is_decorated(false) {
++            return false;
++        }
++        match self.0.underlying_surface() {
++            WindowSurface::X11(window) => {
++                let e = window.frame_extents();
++                e.left > 0 && e.right > 0 && (e.top > 0 || e.bottom > 0)
++            }
++            WindowSurface::Wayland(toplevel) => with_states(toplevel.wl_surface(), |data| {
++                let Some(renderer) = data.data_map.get::<RendererSurfaceStateUserData>() else {
++                    return false;
++                };
++                let Some(size) = renderer.lock().unwrap().surface_size() else {
++                    return false;
++                };
++                let inset = |rect: Rectangle<i32, Logical>, min: i32| {
++                    let left = rect.loc.x;
++                    let top = rect.loc.y;
++                    let right = size.w.saturating_sub(left).saturating_sub(rect.size.w);
++                    let bottom = size.h.saturating_sub(top).saturating_sub(rect.size.h);
++                    left >= min && right >= min && top >= 0 && bottom >= 0
++                        && (top >= min || bottom >= min)
++                        && rect.size.w > size.w / 2 && rect.size.h > size.h / 2
++                };
++                // xdg_surface.set_window_geometry excludes drop shadows.
++                let geo = data.cached_state.get::<SurfaceCachedState>().current().geometry;
++                if geo.is_some_and(|r| inset(r, 1)) {
++                    return true;
++                }
++                // Some frameless clients include the shadow in their geometry
++                // but explicitly exclude it from a single rectangular hit area.
++                let mut attrs = data.cached_state.get::<SurfaceAttributes>();
++                let Some(region) = &attrs.current().input_region else { return false };
++                let [(RectangleKind::Add, rect)] = region.rects.as_slice() else { return false };
++                inset(*rect, 4) && rect.loc.y >= 4
++                    && size.h - rect.loc.y - rect.size.h >= 4
++                    && renderer.lock().unwrap().buffer().is_some_and(|buf| buffer_has_alpha(buf) == Some(true))
++            }),
++        }
++    }
++
+     pub fn is_decorated(&self, pending: bool) -> bool {
+         match self.0.underlying_surface() {
+             WindowSurface::Wayland(toplevel) => {
+--- a/src/shell/element/window.rs
++++ b/src/shell/element/window.rs
+@@ -194,7 +194,7 @@
+         }
+         theme.transparent = theme.cosmic().frosted_windows;
+ 
+-        if appearance.clip_floating_windows {
++        if appearance.clip_floating_windows && !window.client_frame() {
+             window.set_tiled(true);
+         }
+ 
+@@ -408,7 +408,7 @@
+             let is_tiled = p.is_tiled();
+             let activated = p.window.is_activated(false);
+ 
+-            if p.window.is_maximized(false) || p.window.wechat_frame() {
++            if p.window.is_maximized(false) || (!is_tiled && p.window.client_frame()) {
+                 return None;
+             }
+ 
+@@ -506,7 +506,8 @@
+             return;
+         }
+ 
+-        let clip = ((!is_tiled && appearance.clip_floating_windows)
++        let client_frame = !is_tiled && self.0.with_program(|p| p.window.client_frame());
++        let clip = ((!is_tiled && !client_frame && appearance.clip_floating_windows)
+             || (is_tiled && appearance.clip_tiled_windows))
+             && !is_maximized;
+         if has_ssd && !clip {
+@@ -540,7 +541,7 @@
+             geo.size = geo.size.clamp(Size::default(), max_size.to_f64());
+         }
+ 
+-        if (has_ssd || clip) && !is_maximized && !self.0.with_program(|p| p.window.wechat_frame()) {
++        if (has_ssd || clip) && !is_maximized && !client_frame {
+             let window_key =
+                 CosmicMappedKey(CosmicMappedKeyInner::Window(Arc::downgrade(&self.0.0)));
+ 
+@@ -619,7 +620,7 @@
+         self.0.with_program(|p| {
+             if p.appearance_conf != *appearance {
+                 p.appearance_conf = *appearance;
+-                if appearance.clip_floating_windows {
++                if appearance.clip_floating_windows && !p.window.client_frame() {
+                     p.window.set_tiled(true);
+                 } else if !p.tiled {
+                     p.window.set_tiled(false);
+--- a/src/shell/layout/floating/mod.rs
++++ b/src/shell/layout/floating/mod.rs
+@@ -1676,7 +1676,7 @@
+                     );
+                 }
+ 
+-                if indicator_thickness > 0 && !elem.active_window().wechat_frame() {
++                if indicator_thickness > 0 && (elem.is_stack() || !elem.active_window().client_frame()) {
+                     let element = IndicatorShader::focus_element(
+                         renderer,
+                         Key::Window(Usage::FocusIndicator, elem.key()),
+--- a/src/shell/grabs/moving.rs
++++ b/src/shell/grabs/moving.rs
+@@ -152,7 +152,7 @@
+             .element()
+             .corner_radius(window_geo.size, self.indicator_thickness);
+ 
+-        if self.indicator_thickness > 0 && !self.window().wechat_frame() {
++        if self.indicator_thickness > 0 && (self.window.is_stack() || !self.window().client_frame()) {
+             push(
+                 IndicatorShader::focus_element(
+                     renderer,

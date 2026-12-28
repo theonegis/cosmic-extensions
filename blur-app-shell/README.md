@@ -59,3 +59,11 @@ touch ~/.config/disable-blur-app-shell
 构建脚本同时应用 `title-font.patch`。合成器绘制的普通窗口标题和堆叠标签使用窗口当前 COSMIC 主题中的界面字体，保留普通标题粗体、活动标签半粗体和原有字号。应用自绘的标题栏由应用控制。首次安装或替换二进制后需要重新登录。之后切换主题字体会触发重绘。
 
 运行 `bash tests/title-font.sh` 可在 Xvfb 中启动独立的合成器和 XWayland 测试窗口，验证切换字体再还原后的渲染结果。需要 Xvfb、Xwayland、xmessage、ImageMagick、Pillow、OPPO Sans 和 DejaVu Serif。
+
+## 应用自绘边框和阴影
+
+构建脚本依次应用 `wechat-dialog.patch` 和 `client-frames.patch`。普通浮动窗口使用客户端装饰时，合成器检查 Wayland 主表面的窗口几何留白、带透明通道的矩形输入区域留白，或 XWayland 的 `_GTK_FRAME_EXTENTS`。识别到自绘外框后，保留应用原有阴影和圆角，跳过系统边线、焦点外框和额外阴影。不会读取窗口截图。微信的特殊弹窗继续使用兼容规则。
+
+这是一种基于窗口属性的判断。没有声明边距的应用可能仍会出现重复边框，透明且输入区内缩的窗口也可能被当作自绘窗口。系统装饰、堆叠和自动平铺窗口沿用原有策略。
+
+运行 `tests/client-frames.sh` 可在隔离桌面测试 Wayland 和 XWayland，另需 C 编译器、Wayland 和 X11 开发库、wayland-protocols、XWayland 及 Pillow。运行 `tests/wechat.sh` 验证微信弹窗、主窗口和其他应用的模拟窗口。
