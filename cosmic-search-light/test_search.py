@@ -5,10 +5,24 @@ from pathlib import Path
 from unittest.mock import patch
 
 import install
+from appearance import panel_opacity
 from search import calculate, command, file_command, file_results, parse
 
 
 class SearchTest(unittest.TestCase):
+    def test_panel_opacity(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / 'rules.json'
+            for text, expected in [
+                ('invalid', 0.82),
+                ('{"layer:cosmic-switcher":{"enabled":false}}', 0.82),
+                ('{"layer:cosmic-search-light":{"enabled":false}}', None),
+                ('{"layer:cosmic-search-light":{"enabled":true,"opacity":2}}', 0.82),
+                ('{"layer:cosmic-search-light":{"enabled":true,"opacity":63}}', 0.63),
+            ]:
+                path.write_text(text)
+                self.assertEqual(panel_opacity(path), expected)
+
     def test_modes(self):
         self.assertEqual(parse('a firefox', 'files'), ('apps', 'firefox'))
         self.assertEqual(parse('abc', 'files'), ('files', 'abc'))

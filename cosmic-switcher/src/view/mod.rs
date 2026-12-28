@@ -8,7 +8,6 @@ use iced::widget::{column, row};
 use iced::{Alignment, Border, Length, Rectangle};
 
 const RADIUS: f32 = 20.;
-const PANEL_OPACITY: f32 = 0.88;
 
 // Wayland blur regions are unions of integer rectangles in surface coordinates.
 pub(super) fn frost_region(bounds: Rectangle) -> Vec<Rectangle> {
@@ -143,13 +142,14 @@ pub fn strip<'a>(app: &'a App, s: &Session) -> Element<'a, Msg> {
     let content = column![row(tiles).spacing(12).align_y(Alignment::Center), caption]
         .spacing(12)
         .align_x(Alignment::Center);
+    let opacity = s.panel_opacity.unwrap_or(1.0);
     let panel = widget::container(content)
         .padding(16)
-        .class(cosmic::theme::Container::custom(|theme| {
+        .class(cosmic::theme::Container::custom(move |theme| {
             iced::widget::container::Style {
                 background: Some(
                     iced::Color {
-                        a: PANEL_OPACITY,
+                        a: opacity,
                         ..iced::Color::from(theme.cosmic().background(false).base)
                     }
                     .into(),

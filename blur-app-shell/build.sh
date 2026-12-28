@@ -52,6 +52,9 @@ if ! patch --force --dry-run -R -p1 < ../../client-frames.patch >/dev/null; then
     fi
     patch --batch --forward -p1 < ../../client-frames.patch
 fi
+if ! patch --force --dry-run -R -p1 < ../../panel-blur.patch >/dev/null; then
+    patch --batch --forward -F0 -p1 < ../../panel-blur.patch
+fi
 export RUSTUP_TOOLCHAIN=stable CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_OPT_LEVEL=2
 cargo build --release --frozen -j "${JOBS:-5}"
 target/release/cosmic-comp --version

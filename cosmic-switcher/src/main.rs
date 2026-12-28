@@ -3,6 +3,7 @@
 
 mod backend;
 mod desktop_info;
+mod panel;
 mod switcher;
 mod utils;
 mod view;
@@ -107,6 +108,7 @@ struct Window {
 struct Session {
     surface: Id,
     tracker: Option<RectangleTracker<()>>,
+    panel_opacity: Option<f32>,
     held: bool,
     output: WlOutput,
     mode: Mode,
@@ -262,6 +264,7 @@ impl App {
         self.session = Some(Session {
             surface: id,
             tracker: None,
+            panel_opacity: panel::opacity(),
             held: false,
             output: output.clone(),
             width,
@@ -556,7 +559,9 @@ impl Application for App {
             iced::Event::Keyboard(Keyboard::ModifiersChanged(m)) => Some(Msg::Modifiers(id, m)),
             _ => None,
         });
-        let events = if let Some(session) = &self.session {
+        let events = if let Some(session) = &self.session
+            && session.panel_opacity.is_some()
+        {
             // Scope deduplication to this overlay, even for identical consecutive layouts.
             let bounds = rectangle_tracker::subscription(session.surface)
                 .map(|(id, update)| Msg::Panel(id, update));

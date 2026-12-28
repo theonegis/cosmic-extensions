@@ -6,7 +6,8 @@
 
 | 项目 | 功能 |
 | --- | --- |
-| [Blur App Shell](blur-app-shell/) | 在「应用背景模糊」中按应用调整磨砂强度和不透明度。合成器补丁还支持主题标题栏字体和自绘边框识别。 |
+| [Blur App Shell](blur-app-shell/) | 在「应用背景模糊」中分别调整 Search Light、Switcher 和普通应用的磨砂强度与不透明度。合成器补丁还支持主题标题栏字体和自绘边框识别。 |
+| [COSMIC Auto Build](cosmic-auto-build/) | 在系统升级后自动重建并校验合成器、文件管理器和桌面图标进程，保留系统原版作为回退入口。 |
 | [COSMIC Search Light](cosmic-search-light/) | 按 `Super + Space` 搜索应用、设置和文件，计算或运行命令。单按 Super 保留系统搜索。 |
 | [COSMIC Icon Fix](cosmic-icon-fix/) | 修复工作区预览、应用切换与窗口切换中误显示通用齿轮的问题，兼容 Unite App Icons。 |
 | [COSMIC Switcher](cosmic-switcher/) | 用 `Super + Tab` 按应用切换，或用 `Alt + Tab` 跨显示器和工作区查看窗口标题与实时缩略图。 |
@@ -17,6 +18,12 @@
 | [Unite App Icons](unite-app-icons/) | 配合 Colloid 图标主题和 Desktop Appearance Manager 统一应用图标的视觉尺寸，保留原始图标和启动命令。 |
 
 ## 近期更新
+
+### 搜索与切换浮层的磨砂效果
+
+打开「应用背景模糊 → COSMIC 浮层」，可以分别设置 Search Light 和 Switcher 的磨砂开关、强度和底板不透明度。Search Light 默认不透明度为 82%，Switcher 为 88%。应用切换和窗口切换共用 Switcher 设置，文字、图标和窗口预览保持清晰。
+
+独立调节强度需要带有 [浮层磨砂补丁](blur-app-shell/panel-blur.patch) 的合成器。首次安装后重新登录，之后调整设置，重新打开浮层即可生效。
 
 ### 文件打开与预览
 
@@ -42,6 +49,10 @@
 安装 COSMIC Panel IME 后，在天气小程序的「管理城市」搜索框切换到中文输入法，即可使用 Fcitx5 的原生候选窗和 WowType 主题。中国大陆城市优先使用 UApi，失败时回退到 Open-Meteo。其他地区默认使用 Open-Meteo。
 
 ## 安装与升级
+
+已安装 Blur App Shell、COSMIC Window State 和 Quicklook，并使用 Desktop Appearance Manager（DAM）时，可以按 [COSMIC Auto Build 安装说明](cosmic-auto-build/) 启用自动维护。系统包变更、登录和每六小时的定时检查都会触发校验。更新仓库中的补丁后，需重新运行 `python3 -B cosmic-auto-build/install.py` 同步到用户目录。
+
+构建期间或校验失败时，新启动的程序使用系统原版。自动维护不会关闭当前会话。重建完成后，重新打开文件管理器窗口即可加载更新，重新登录可让合成器和桌面图标进程一并更新。
 
 - **窗口记忆与磨砂效果共用合成器。** COSMIC Window State 复用 Blur App Shell 的构建目录和启动器。先按 [Blur App Shell 的说明](blur-app-shell/) 安装启动器，再按 [窗口记忆的说明](cosmic-window-state/) 构建并安装组合补丁。替换合成器后需要注销并重新登录。
 - **天气小程序需要手动添加到顶栏。** 安装后打开「COSMIC 设置 → 桌面 → 面板 → 配置面板小程序」，添加「天气」。原生中文候选窗还需要面板提供文字输入协议。

@@ -1,15 +1,34 @@
 """Read COSMIC's generated theme at each opening. No edits to the desktop."""
+import json
 from pathlib import Path
 import re
 
 import gi
 gi.require_version('Gtk', '3.0')
-from gi.repository import Gtk, Gdk
+from gi.repository import Gtk, Gdk, GLib
 
 
 PANEL_RADIUS = 16
 # Same panel opacity as Blur App Shell's 磨砂效果 preset.
 FROST_OPACITY = 0.82
+
+
+def panel_opacity(path=None):
+    """Return None when the panel effect is explicitly turned off."""
+    if path is None:
+        path = Path(GLib.get_user_config_dir()) / 'blur-app-shell/rules.json'
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 1024 * 1024:
+            return FROST_OPACITY
+        rule = json.loads(path.read_bytes())['layer:cosmic-search-light']
+        if rule['enabled'] is False:
+            return None
+        value = rule['opacity']
+        if rule['enabled'] is True and type(value) is int and 20 <= value <= 100:
+            return value / 100
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        pass
+    return FROST_OPACITY
 
 
 def setting(group, key):
@@ -22,6 +41,7 @@ def setting(group, key):
 
 
 def style(dark=None):
+    opacity = panel_opacity()
     if dark is None:
         dark = setting('Mode/v1', 'is_dark') == 'true'
     group = ('Dark' if dark else 'Light') + '/v2'
@@ -48,11 +68,11 @@ def style(dark=None):
         color: @ink; text-shadow: none; -gtk-icon-shadow: none;
     }}
     #panel {{
-        background: alpha(@surface,0.985); border: 1px solid alpha(@ink,0.16);
+        background: alpha(@surface,{0.985 if opacity is not None else 1.0}); border: 1px solid alpha(@ink,0.16);
         border-radius: {PANEL_RADIUS}px; padding: 8px;
         box-shadow: 0 12px 34px rgba(0,0,0,0.19), 0 3px 9px rgba(0,0,0,0.08);
     }}
-    #panel.frosted {{ background-color: alpha(@surface,{FROST_OPACITY}); }}
+    #panel.frosted {{ background-color: alpha(@surface,{opacity or 1.0}); }}
     #panel #head {{ padding: 0 10px 0 3px; min-height: 52px; }}
     #panel entry, #panel button, #panel list, #panel row, #panel viewport, #panel scrolledwindow {{
         border: 0; outline: none; background: transparent; box-shadow: none;
@@ -83,3 +103,4 @@ def style(dark=None):
     provider = Gtk.CssProvider()
     provider.load_from_data(css.encode())
     Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, 800)
+    return opacity is not None

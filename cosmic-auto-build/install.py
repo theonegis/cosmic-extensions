@@ -1,0 +1,66 @@
+"""Deploy recipes on top of existing blur-app-shell and quicklook installations."""
+from pathlib import Path
+import fcntl
+import runpy
+import subprocess
+from maintain import ROOT, LIB, PATCHES, atomic
+
+HOME = Path.home()
+BASE = LIB / "cosmic-auto-build"
+UNITS = HOME / ".config/systemd/user"
+
+
+def launchers():
+    blur = runpy.run_path(str(ROOT.parent / "blur-app-shell/install.py"))
+    comp = HOME / ".local/bin/cosmic-comp"
+    files = HOME / ".local/bin/cosmic-files"
+    if comp.is_symlink() or files.is_symlink():
+        raise ValueError("请检查启动器符号链接")
+    script = comp.read_text()
+    block = (ROOT / "comp.block").read_text() + blur["SYSTEM"]
+    if script.count(blur["BLOCK"]) == 1:
+        script = script.replace(blur["BLOCK"], block)
+    if script.count(block) != 1 or script.count("# BEGIN blur-app-shell") != 1:
+        raise ValueError("无法识别 cosmic-comp 启动器")
+    launcher = (ROOT / "files.launcher").read_bytes()
+    if files.read_bytes() not in (launcher, (ROOT.parent / "quicklook/cosmic-files").read_bytes()):
+        raise ValueError("无法识别 cosmic-files 启动器")
+    applet = files.with_name("cosmic-files-applet")
+    desktop = launcher.replace(b"/cosmic-files", b"/cosmic-files-applet")
+    if applet.is_symlink() or (applet.exists() and applet.read_bytes() not in
+            (desktop, (ROOT.parent / "quicklook/cosmic-files-applet").read_bytes())):
+        raise ValueError("无法识别 cosmic-files-applet 启动器")
+    return {comp: script.encode(), files: launcher, applet: desktop}
+
+
+def deploy():
+    scripts = launchers()
+    BASE.mkdir(parents=True, exist_ok=True)
+    with (BASE / "build.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        for name in ("maintain.py", "compile.sh"):
+            atomic(BASE / name, (ROOT / name).read_bytes())
+        for kind, patches in PATCHES.items():
+            for patch in patches:
+                atomic(BASE / Path(patch).name, (ROOT.parent / patch).read_bytes())
+            unit = UNITS / f"cosmic-local-build@{kind}.service.d/auto.conf"
+            atomic(unit, (ROOT / "auto.conf").read_bytes())
+        for path, data in scripts.items():
+            backup = BASE / "previous" / path.name
+            if path.exists() and not backup.exists():
+                atomic(backup, path.read_bytes(), 0o755)
+            atomic(path, data, 0o755)
+
+
+def enable():
+    ctl = ["systemctl", "--user"]
+    subprocess.run(ctl + ["daemon-reload"], check=True)
+    names = ["cosmic-local-build@" + k for k in PATCHES]
+    subprocess.run(ctl + ["enable", "--now"] + [n + ext for n in names
+                   for ext in (".timer", ".path")], check=True)
+    subprocess.run(ctl + ["start", "--no-block"] + [n + ".service" for n in names], check=True)
+
+
+if __name__ == "__main__":
+    deploy()
+    enable()

@@ -37,9 +37,9 @@ def backdrop():
 def foreground():
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from light import Light, style
-    style(False)
+    frost = style(False)
     win = Gtk.Window()
-    ui = Light(win)
+    ui = Light(win, frost=frost)
     win.connect('destroy', Gtk.main_quit)
     win.show()
     last = None

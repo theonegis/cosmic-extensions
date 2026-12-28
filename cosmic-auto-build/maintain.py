@@ -1,0 +1,173 @@
+"""User-local maintenance of the patched COSMIC compositor and file manager."""
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import tomllib
+
+ROOT = Path(__file__).resolve().parent
+LIB = Path.home() / ".local/lib"
+DEST = {"comp": "blur-app-shell", "files": "cosmic-quicklook"}
+PATCHES = {
+    "comp": ["blur-app-shell/" + name + ".patch" for name in
+             ("cosmic-comp", "title-font", "wechat-dialog", "client-frames", "panel-blur")]
+            + ["cosmic-window-state/window-state.patch"],
+    "files": ["quicklook/preview.patch", "quicklook/unified.patch", "quicklook/default-open.patch"],
+}
+
+
+def atomic(path, data, mode=0o600):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+        tmp = Path(f.name)
+        try:
+            f.write(data)
+            f.close()
+            tmp.chmod(mode)
+            tmp.replace(path)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
+def digest(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def stamp(path):
+    st = path.stat()
+    return [st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns]
+
+
+def apply_patches(src, patches):
+    for patch in patches:
+        data = patch.read_bytes()
+        if patch.name == "preview.patch":
+            deps = tomllib.loads((src / "Cargo.lock").read_text())["package"]
+            versions = [d["version"] for d in deps if d["name"] == "zbus"]
+            version, = [v for v in versions if v.startswith("6.")]
+            name = "zbus " + version if len(versions) > 1 else "zbus"
+            data = data.replace(b'"zbus 6.5.0"', json.dumps(name).encode())
+        print("应用", patch.name, flush=True)
+        subprocess.run(["patch", "--batch", "--forward", "-F0", "-p1"],
+                       cwd=src, input=data, check=True)
+
+
+class Task:
+    def __init__(self, kind):
+        self.kind = kind
+        self.name = "cosmic-" + kind
+        self.binary = LIB / DEST[kind] / self.name
+        self.applet = self.binary.with_name("cosmic-files-applet") if kind == "files" else None
+        self.ready = ROOT / (kind + ".json")
+        self.patches = [ROOT / Path(p).name for p in PATCHES[kind]]
+
+    def inputs(self):
+        state, binary, source, version = subprocess.check_output([
+            "/usr/bin/dpkg-query", "-W",
+            "-f=${db:Status-Status} ${Version} ${source:Package} ${source:Version}",
+            self.name], text=True).split()
+        if state != "installed" or source != self.name:
+            raise ValueError("系统包未配置完成或源码包已变化")
+        recipe = [ROOT / "maintain.py", ROOT / "compile.sh", *self.patches]
+        return [binary, version, {p.name: digest(p) for p in recipe}]
+
+    def valid(self, full=False):
+        try:
+            data = json.loads(self.ready.read_text())
+            if self.applet and (not os.access(self.applet, os.X_OK)
+                    or data["applet_stamp"] != stamp(self.applet)
+                    or (full and data["applet_sha256"] != digest(self.applet))):
+                return False
+            return (data["inputs"] == self.inputs() and os.access(self.binary, os.X_OK)
+                    and data["stamp"] == stamp(self.binary)
+                    and (not full or data["sha256"] == digest(self.binary)))
+        except (OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError):
+            return False
+
+    def verify(self, path):
+        libs = subprocess.check_output(["ldd", "-r", path], text=True, stderr=subprocess.STDOUT)
+        if "not found" in libs or "undefined symbol" in libs:
+            raise ValueError(libs)
+        if self.kind == "comp":
+            subprocess.run([path, "--version"], check=True, timeout=10)
+        elif path.name == self.name:
+            subprocess.run(["grep", "-aFq", "org.gnome.NautilusPreviewer2", path], check=True)
+
+    def build(self, work, version):
+        subprocess.run(["apt-get", "-o", "Acquire::Retries=2", "-o", "Acquire::http::Timeout=45",
+                        "source", "--only-source", "--download-only", self.name + "=" + version],
+                       cwd=work, check=True)
+        archive, = work.glob(self.name + "_*.tar.xz")
+        src = work / "src"
+        src.mkdir()
+        subprocess.run(["tar", "xf", archive, "--strip-components=1"], cwd=src, check=True)
+        for field, expected in (("Version", version), ("Source", self.name)):
+            if subprocess.check_output(["dpkg-parsechangelog", "-S", field],
+                                       cwd=src, text=True).strip() != expected:
+                raise ValueError("源码包不匹配")
+        apply_patches(src, self.patches)
+        subprocess.run(["bash", ROOT / "compile.sh", self.name], cwd=src, check=True)
+        return src / "target/release" / self.name
+
+    def publish(self, candidate, inputs):
+        self.verify(candidate)
+        checksum = digest(candidate)
+        if self.applet:
+            applet = candidate.with_name(self.applet.name)
+            self.verify(applet)
+            applet_hash = digest(applet)
+        if self.inputs() != inputs:
+            raise ValueError("构建期间系统包或补丁已变更")
+        if candidate != self.binary:
+            atomic(self.binary, candidate.read_bytes(), 0o755)
+        if self.kind == "comp":
+            atomic(self.binary.parent / "installed", inputs[0].encode())
+        record = dict(inputs=inputs, stamp=stamp(self.binary), sha256=checksum)
+        if self.applet:
+            if applet != self.applet:
+                atomic(self.applet, applet.read_bytes(), 0o755)
+            record.update(applet_stamp=stamp(self.applet), applet_sha256=applet_hash)
+        atomic(self.ready, json.dumps(record).encode())
+        if not self.valid(full=True):
+            raise ValueError("发布后校验失败")
+
+    def maintain(self):
+        if self.valid(full=True):
+            self.verify(self.binary)
+            print(self.name, "已校验，无需重建")
+            return
+        self.ready.unlink(missing_ok=True)
+        inputs = self.inputs()
+        print(self.name, "重建", inputs[:2], flush=True)
+        cache = Path.home() / ".cache/cosmic-auto-build"
+        cache.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=cache) as work:
+            self.publish(self.build(Path(work), inputs[1]), inputs)
+        print(self.name, "安装完成，下次启动生效")
+
+
+def main():
+    task = Task(sys.argv[1])
+    if sys.argv[2:] == ["--valid"]:
+        return 0 if task.valid() else 1
+    if sys.argv[2:]:
+        return 2
+    os.environ.update(PATH=str(Path.home() / ".cargo/bin") + ":/usr/bin:/bin", LC_ALL="C.UTF-8")
+    with (ROOT / "build.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            task.maintain()
+        except Exception as exc:
+            task.ready.unlink(missing_ok=True)
+            print(task.name, "维护失败，下次启动使用系统原版", exc, file=sys.stderr)
+            return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

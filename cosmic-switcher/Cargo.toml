@@ -12,6 +12,7 @@ name = "cosmic-switcher"
 path = "src/main.rs"
 
 [dependencies]
+serde_json = "1"
 anyhow = "1.0.102"
 calloop = { version = "0.14.4", features = ["executor"] }
 clap = { version = "4", features = ["derive"] }

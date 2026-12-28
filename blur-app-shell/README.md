@@ -18,6 +18,21 @@
 
 安装只作用于当前用户。安装器将合成器放在 `~/.local/lib/blur-app-shell/`，在 `~/.local/bin/cosmic-comp` 的系统启动命令前插入版本检查和启动分支，保留已有手势与光标设置。它还写入 `~/.local/bin/blur-app-shell` 和用户级桌面入口。系统的 `/usr/bin/cosmic-comp` 保持原样。登录环境须优先从 `~/.local/bin` 查找命令。系统包版本变化后会回退到系统合成器。
 
+### COSMIC 浮层
+
+左侧顶部固定列出 Search Light 和 Switcher，支持按名称、快捷键或中文关键词搜索。两项各自保存开关、预设、磨砂厚度和玻璃不透明度。Switcher 的两种切换模式共用一项设置。
+
+| 浮层 | 快捷键 | 初始不透明度 | 配置键 |
+| --- | --- | --- | --- |
+| Search Light | Super+Space | 82% | `layer:cosmic-search-light` |
+| Switcher | Super+Tab、Alt+Tab | 88% | `layer:cosmic-switcher` |
+
+两项设置只影响底板，文字、图标和实时预览保持清晰。关闭开关后使用不透明底板。两个客户端每次打开浮层时读取 `rules.json`，合成器通过 `panel-blur.patch` 对指定的 layer-shell 名称应用强度。尚未保存规则时强度沿用系统主题，本机 High 对应第 9 档。
+
+更新客户端后，下次打开浮层即可看到不透明度和开关变化。独立磨砂强度需要安装新版合成器并重新登录一次，之后调整无需再注销。保留窗口记忆时使用 `../cosmic-window-state/build.sh` 构建组合版本。运行 `tests/panels.sh` 可在独立桌面验证两项设置，需先构建两个客户端及合成器。
+
+### 普通应用
+
 - 默认列出当前桌面应用菜单可见的 GUI 启动项，包括已导出桌面入口的 Flatpak。隐藏项、纯终端项和没有桌面入口的程序不列出。运行 `./blur_app_shell.py --list` 查看 ID 与名称。
 - 左侧开关独立生效。关闭开关会恢复应用和系统原有行为，因此系统原生模糊可能仍然可见。
 - 预设“磨砂效果”为 10 档、82%，「玻璃效果」为 4 档、68%。手动调整会记住自定义值。厚度范围为 1–14，不透明度为 20%–100%。示意图不读取桌面内容。
@@ -44,7 +59,7 @@ touch ~/.config/disable-blur-app-shell
 ./build.sh
 ```
 
-构建脚本校验源包 SHA-256，应用 `cosmic-comp.patch`，从随包提供的 vendor.tar 离线编译 Rust 依赖。可通过 `JOBS=2 ./build.sh` 限制并行度。更换补丁后请使用干净构建目录。升级系统合成器后需要审查新源码并移植补丁及版本检查。
+构建脚本校验源包 SHA-256，应用 `cosmic-comp.patch`，从随包提供的 vendor.tar 离线编译 Rust 依赖。可通过 `JOBS=2 ./build.sh` 限制并行度。更换补丁后请使用干净构建目录。接入 [DAM 自动维护](../cosmic-auto-build/) 后，系统升级会触发重建，失败时下次登录使用系统版。独立安装仍需手动移植。
 
 ## 验证
 

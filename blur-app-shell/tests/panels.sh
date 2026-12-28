@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Exercise both real clients against the patched compositor on a private display.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [[ ${1:-} != --inside ]]; then
+    export PATH="$PWD/build/deps/usr/bin:$PATH" LD_LIBRARY_PATH="$PWD/build/deps/usr/lib/x86_64-linux-gnu"
+    unset WAYLAND_DISPLAY COSMIC_SESSION_SOCK DBUS_SESSION_BUS_ADDRESS COSMIC_SEARCH_LIGHT_BLUR
+    export HOME="$(mktemp -d /tmp/cosmic-panels.XXXXXXXX)"
+    echo "Test images in $HOME"
+    export XDG_RUNTIME_DIR="$HOME/run" GDK_BACKEND=x11 COSMIC_BACKEND=winit LIBGL_ALWAYS_SOFTWARE=1
+    export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache" XDG_DATA_HOME="$HOME/.local/share"
+    export GDK_DEBUG=no-portals GTK_A11Y=none XDG_CURRENT_DESKTOP=Test NO_AT_BRIDGE=1 GIO_USE_VFS=local
+    mkdir -m700 "$XDG_RUNTIME_DIR"
+    if [[ -f /usr/share/vulkan/icd.d/lvp_icd.json ]]; then
+        export VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json
+    fi
+    exec xvfb-run -a -s '-screen 0 1280x900x24' dbus-run-session -- bash tests/panels.sh --inside
+fi
+[[ $HOME == /tmp/cosmic-panels.* && $XDG_RUNTIME_DIR == "$HOME/run" ]]
+export GDK_BACKEND=wayland
+build/cosmic-comp --no-xwayland >"$HOME/render.log" 2>&1 & comp=$!
+trap 'kill ${light:-} ${switcher:-} ${bg:-} "$comp" 2>/dev/null || true' EXIT
+sleep 2
+socket=$(find "$XDG_RUNTIME_DIR" -type s -name 'wayland-*' -print -quit)
+[[ -n $socket ]]
+export WAYLAND_DISPLAY="${socket##*/}"
+echo init > "$HOME/phase"
+scene=../cosmic-search-light/tests/scene.py
+python3 "$scene" backdrop & bg=$!
+sleep 1
+RUST_LOG=cosmic_switcher=debug ../cosmic-switcher/target/debug/cosmic-switcher 2>"$HOME/switch.log" & switcher=$!
+send() {
+    busctl --user --timeout=3 call local.cosmic.Switcher /local/cosmic/Switcher org.freedesktop.DbusActivation ActivateAction 'sasa{sv}' "$1" 0 0
+}
+for pair in '1 14' '14 1'; do
+    read -r a b <<< "$pair"
+    GDK_BACKEND=x11 python3 - "$a" "$b" <<'PY'
+import sys
+import blur_app_shell as ui
+app = ui.Gtk.Application(application_id="org.example.PanelControls")
+app.register()
+win = ui.Settings(app, ui.read_rules(ui.CONFIG))
+for row, strength in zip(win.rows, sys.argv[1:]):
+    assert row.is_panel
+    win.apps.select_row(row)
+    win.values['opacity'][0].set_value(50)
+    win.values['strength'][0].set_value(int(strength))
+win.destroy()
+PY
+    sleep 0.6
+    send mapped
+    sleep 3
+    import -window root "$HOME/switch-$b.png"
+    send cancel
+    sleep 0.6
+    echo init > "$HOME/phase"
+    python3 "$scene" panel & light=$!
+    sleep 2
+    import -window root "$HOME/search-$a.png"
+    echo stop > "$HOME/phase"
+    wait "$light"
+    unset light
+    sleep 0.5
+done
+python3 - <<'PY'
+from pathlib import Path
+from PIL import Image, ImageStat
+for name, area in [('search', (680, 257, 872, 289)), ('switch', (606, 322, 670, 331))]:
+    def stats(strength):
+        im = Image.open(Path.home() / f'{name}-{strength}.png').convert('L')
+        assert ImageStat.Stat(im.crop((94, 258, 250, 289))).stddev[0] > 95
+        return ImageStat.Stat(im.crop(area))
+    low, high = stats(1), stats(14)
+    print(name, 'contrast', low.stddev[0], high.stddev[0], 'high mean', high.mean[0])
+    assert low.stddev[0] > 15 and high.stddev[0] < 4
+    # Both panel backgrounds should be halfway between the theme base and gray.
+    assert (177 < high.mean[0] < 201) if name == 'search' else (62 < high.mean[0] < 93)
+PY

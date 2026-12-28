@@ -1,0 +1,13 @@
+# COSMIC 合成器和文件管理器自动维护
+
+在已有 blur-app-shell、cosmic-window-state、quicklook 与 DAM 的用户环境中运行 `python3 -B install.py`。安装器只接受已知启动器，保留光标、手势和系统回退入口。原启动器首次备份在 `~/.local/lib/cosmic-auto-build/previous/`。项目中的补丁有变动时重新运行安装器以同步到用户目录。日常运行不依赖本仓库。
+
+文件管理器任务同时构建、校验和发布 `cosmic-files` 和 `cosmic-files-applet`。两者共用 Quick Look 和默认应用补丁，任一程序校验失败时两个入口都回退。桌面图标进程需在重新登录或重启该进程后加载新版本。
+
+复用 cosmic-local-build@ 的 dpkg 状态监听、登录检查和六小时定时器。两个实例用同一把文件锁串行构建。需要 APT 源码索引、可用的同版本原生 tar.xz 源包、Rust stable 和原项目构建依赖。合成器缺少的开发库按原项目方法解到临时目录。补丁禁止模糊匹配，文件管理器按锁文件选择已有的 zbus 6，Cargo 用随包的 vendor.tar 和 --frozen 离线编译。
+
+启动器核对包版本、补丁、构建脚本和二进制文件元数据。维护任务还会检查 SHA-256 和动态链接。重建开始前移除就绪记录，构建后复查源码版本和补丁，再原子替换程序并写入就绪记录。下载、打补丁、编译或验证失败时下次启动使用 /usr/bin 原版，后续触发会重试。已运行的进程保持不变，合成器下次登录加载，文件管理器需重新启动进程。没有运行时崩溃监控。
+
+用 `dam tasks` 查看状态，`dam run comp` 或 `dam run files` 手动检查，`dam logs comp` 或 `dam logs files` 查看日志。暂停任务用 `dam disable comp` 或 `dam disable files`，恢复用对应的 enable。暂停不会禁用已校验的程序。创建 `~/.config/disable-blur-app-shell` 或 `~/.config/disable-cosmic-quicklook` 可让相应启动器直接使用系统版，移除标志即可恢复。卸载单项定制前先暂停对应任务。
+
+在本目录运行 `python3 -B -m unittest` 测试版本变化、构建失败、重试、安装后损坏和启动器回退。测试使用临时 HOME，不会启动真实桌面。

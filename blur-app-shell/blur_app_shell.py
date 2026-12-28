@@ -5,6 +5,7 @@ import os
 import sys
 import tempfile
 from pathlib import Path
+from typing import NamedTuple
 
 import gi
 gi.require_version("Gtk", "4.0")
@@ -17,11 +18,37 @@ PRESETS = {"磨砂效果": (10, 82), "玻璃效果": (4, 68)}
 DEFAULT = next(iter(PRESETS.values()))
 
 
+class Panel(NamedTuple):
+    namespace: str
+    title: str
+    icon: str
+    opacity: int
+    shortcut: str
+    keywords: str
+
+    def get_id(self):
+        return "layer:" + self.namespace
+
+    def get_name(self):
+        return self.title
+
+    def get_icon(self):
+        return Gio.ThemedIcon.new(self.icon)
+
+
+PANELS = (
+    Panel("cosmic-search-light", "COSMIC Search Light", "system-search-symbolic",
+          82, "Super + Space", "搜索 搜索框 聚焦"),
+    Panel("cosmic-switcher", "COSMIC Switcher", "focus-windows-symbolic",
+          88, "Alt + Tab 和 Super + Tab", "切换器 窗口预览 应用切换"),
+)
+
+
 def applications():
-    return sorted((a for a in Gio.AppInfo.get_all()
+    return [*PANELS, *sorted((a for a in Gio.AppInfo.get_all()
                    if a.get_id() and a.should_show()
                    and not a.get_boolean("Terminal")),
-                  key=lambda a: GLib.utf8_collate_key(a.get_name(), -1))
+                  key=lambda a: GLib.utf8_collate_key(a.get_name(), -1))]
 
 
 def app_id(app):
@@ -29,6 +56,9 @@ def app_id(app):
 
 
 def new_rule(app):
+    if isinstance(app, Panel):
+        return dict(enabled=True, strength=9, opacity=app.opacity, aliases=[],
+                    custom_strength=9, custom_opacity=app.opacity)
     wm = app.get_startup_wm_class()
     return dict(enabled=False, strength=DEFAULT[0], opacity=DEFAULT[1],
                 aliases=[wm] if wm and wm.lower() != app_id(app).lower() else [])
@@ -129,6 +159,7 @@ class Settings(Gtk.ApplicationWindow):
         self.count = label("", "dim-label")
         sidebar.append(self.count)
         self.apps = Gtk.ListBox(css_classes=["navigation-sidebar"])
+        self.apps.set_header_func(self.group_header)
         self.apps.set_placeholder(label("没有匹配的应用"))
         scroll = Gtk.ScrolledWindow(vexpand=True, child=self.apps,
                                    hscrollbar_policy=Gtk.PolicyType.NEVER)
@@ -137,13 +168,15 @@ class Settings(Gtk.ApplicationWindow):
         for info in applications():
             row = Gtk.ListBoxRow()
             row.info = info
+            row.is_panel = isinstance(info, Panel)
             key = app_id(info)
             row.rule = rules.get(key, new_rule(info))
             row.set_tooltip_text(key)
             body = box(margin=6)
             icon = info.get_icon() or Gio.ThemedIcon.new("application-x-executable")
             body.append(Gtk.Image(gicon=icon, pixel_size=28))
-            body.append(Gtk.Label(label=info.get_name(), xalign=0, hexpand=True,
+            name = info.get_name().removeprefix("COSMIC ") if row.is_panel else info.get_name()
+            body.append(Gtk.Label(label=name, xalign=0, hexpand=True,
                                   ellipsize=Pango.EllipsizeMode.END, max_width_chars=18))
             row.switch = Gtk.Switch(active=row.rule["enabled"], valign=Gtk.Align.CENTER)
             row.switch.connect("notify::active", self.toggle, row)
@@ -154,8 +187,10 @@ class Settings(Gtk.ApplicationWindow):
         self.detail = box(True, 16, 24)
         root.append(Gtk.ScrolledWindow(child=self.detail, hexpand=True,
                     hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_width=490))
-        if not any(is_active_backend(p) for p in Path("/proc").glob("[0-9]*/exe")):
-            self.detail.append(label("当前未检测到模糊版合成器。可以先保存设置，安装并重新登录后生效。", "dim-label"))
+        self.current_backend = any(is_active_backend(p) for p in Path("/proc").glob("[0-9]*/exe"))
+        self.notice = label("", "dim-label")
+        self.notice.set_visible(not self.current_backend)
+        self.detail.append(self.notice)
         self.title_label = label("", "title-1")
         self.detail.append(self.title_label)
         self.identity = label("", "dim-label")
@@ -191,12 +226,15 @@ class Settings(Gtk.ApplicationWindow):
             strip.append(value)
             self.detail.append(strip)
             self.values[key] = slider, value
-        self.detail.append(label("预览为示意图。降低不透明度会让整个窗口变淡，包括文字和图标。应用已有透明背景时可设为 100%。", "dim-label"))
-        self.detail.append(Gtk.Separator())
-        self.detail.append(label("额外匹配的窗口 ID"))
+        self.tip = label("", "dim-label")
+        self.detail.append(self.tip)
+        self.alias_box = box(True)
+        self.detail.append(self.alias_box)
+        self.alias_box.append(Gtk.Separator())
+        self.alias_box.append(label("额外匹配的窗口 ID"))
         self.alias = Gtk.Entry(placeholder_text="Wayland app_id 或 X11 WM_CLASS，多个用逗号分隔")
         self.alias.connect("changed", self.alias_changed)
-        self.detail.append(self.alias)
+        self.alias_box.append(self.alias)
         self.status = label("")
         self.detail.append(self.status)
         self.apps.connect("row-selected", self.select)
@@ -204,9 +242,23 @@ class Settings(Gtk.ApplicationWindow):
         self.search.connect("search-changed", self.filter_rows)
         self.filter_rows()
 
+    @staticmethod
+    def group_header(row, before):
+        if before is not None and before.is_panel == row.is_panel:
+            row.set_header(None)
+            return
+        header = label("COSMIC 浮层" if row.is_panel else "应用程序", "heading")
+        header.set_margin_top(10)
+        header.set_margin_bottom(5)
+        header.set_margin_start(8)
+        row.set_header(header)
+
     def matches(self, row):
         query = self.search.get_text().strip().casefold()
-        return query in " ".join([row.info.get_name(), app_id(row.info), *row.rule["aliases"]]).casefold()
+        terms = [row.info.get_name(), app_id(row.info), *row.rule["aliases"]]
+        if row.is_panel:
+            terms.extend([row.info.keywords, row.info.shortcut, row.info.shortcut.replace(" ", ""), "浮层"])
+        return query in " ".join(terms).casefold()
 
     def filter_rows(self, *_):
         self.apps.invalidate_filter()
@@ -216,7 +268,7 @@ class Settings(Gtk.ApplicationWindow):
         self.detail.set_visible(self.apps.get_selected_row() is not None)
 
     def update_count(self):
-        self.count.set_text(f"{sum(self.matches(r) for r in self.rows)} 个应用   ·   已开启 {sum(r.rule['enabled'] for r in self.rows)} 个")
+        self.count.set_text(f"{sum(self.matches(r) for r in self.rows)} 项   ·   已开启 {sum(r.rule['enabled'] for r in self.rows)} 个")
 
     def toggle(self, switch, _, row):
         self.apps.select_row(row)
@@ -230,7 +282,15 @@ class Settings(Gtk.ApplicationWindow):
             return
         self.loading = True
         self.title_label.set_text(row.info.get_name())
-        self.identity.set_text(app_id(row.info))
+        self.alias_box.set_visible(not row.is_panel)
+        if row.is_panel:
+            self.identity.set_text(f"{row.info.namespace}  ·  {row.info.shortcut}")
+            self.tip.set_text("只调整浮层底板，文字、图标与窗口预览保持清晰。关闭开关后使用不透明底板。下次打开浮层时应用设置。")
+            self.notice.set_text("底板不透明度可直接使用。独立磨砂强度需要加载新版合成器，安装后请注销并重新登录。")
+        else:
+            self.identity.set_text(app_id(row.info))
+            self.tip.set_text("预览为示意图。降低不透明度会让整个窗口变淡，包括文字和图标。应用已有透明背景时可设为 100%。")
+            self.notice.set_text("当前未检测到模糊版合成器。可以先保存设置，安装并重新登录后生效。")
         self.alias.set_text(", ".join(row.rule["aliases"]))
         for key, (slider, _) in self.values.items():
             slider.set_value(row.rule[key])
@@ -275,7 +335,7 @@ class Settings(Gtk.ApplicationWindow):
         self.commit()
 
     def alias_changed(self, entry):
-        if not self.loading:
+        if not self.loading and self.current and not self.current.is_panel:
             self.current.rule["aliases"] = [s.strip() for s in entry.get_text().replace("，", ",").split(",") if s.strip()]
             self.commit()
 

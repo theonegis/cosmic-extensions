@@ -77,7 +77,7 @@ def label(name, text, end=False):
 
 
 class Light:
-    def __init__(self, window, preview=False):
+    def __init__(self, window, preview=False, frost=True):
         self.window = window
         self.catalog = Catalog()
         self.selected = 'all'
@@ -139,7 +139,7 @@ class Light:
         self.rows = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, activate_on_single_click=True)
         self.rows.connect('row-activated', lambda box, row: self.activate(row.get_index()))
         self.scroll.add(self.rows)
-        if not preview:
+        if not preview and frost:
             self.frost = attach_frost(self.panel)
         outer.show_all()
         self.changed()
@@ -374,10 +374,10 @@ def activate(app):
     if current:
         current[0].destroy()
         return
-    style()
+    frost = style()
     win = Gtk.ApplicationWindow(application=app)
     try:
-        win.light = Light(win)
+        win.light = Light(win, frost=frost)
     except Exception:
         win.destroy()
         raise
