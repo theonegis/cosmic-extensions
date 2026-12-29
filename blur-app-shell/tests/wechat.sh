@@ -22,7 +22,7 @@ socket=$(find "$XDG_RUNTIME_DIR" -type s -name 'wayland-*' -print -quit)
 [[ -n "$socket" ]]
 export WAYLAND_DISPLAY="${socket##*/}"
 echo "$HOME"
-for kind in main picker control; do
+for kind in main picker picker-solid control control-shadow; do
     WAYLAND_DEBUG=client python3 tests/wechat-window.py "$kind" >"$HOME/$kind.log" 2>&1 & fg=$!
     sleep 1.4
     grep 'set_app_id' "$HOME/$kind.log" | head -1
@@ -34,14 +34,17 @@ done
 python3 - <<'PY'
 from pathlib import Path
 from PIL import Image
-for kind in ("main", "picker", "control"):
+for kind in ("main", "picker", "picker-solid", "control", "control-shadow"):
     image = Image.open(Path.home() / (kind + ".png")).convert("RGB")
     background = image.getpixel((0, 350))
     assert image.getpixel((400, 350)) == (255, 255, 255)
     edge = [image.getpixel((x, 350)) for x in range(230, 278)]
-    if kind == "picker":
+    if kind in ("picker", "control-shadow"):
         assert all(pixel == background for pixel in edge), edge
+    elif kind == "picker-solid":
+        assert all(pixel == background for pixel in edge[:25])
+        assert image.getpixel((255, 350)) == (255, 255, 255)
     else:
         assert image.getpixel((254, 350)) != background
-print("PASS: no outer frame on WeChat picker; main and control retain borders")
+print("PASS: picker and unmarked shadows keep native edges, opaque main windows retain borders")
 PY

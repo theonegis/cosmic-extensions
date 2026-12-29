@@ -28,8 +28,12 @@ wayland-scanner private-code "$xml" "$HOME/xdg-shell.c"
 dialog_xml=/usr/share/wayland-protocols/staging/xdg-dialog/xdg-dialog-v1.xml
 wayland-scanner client-header "$dialog_xml" "$HOME/xdg-dialog.h"
 wayland-scanner private-code "$dialog_xml" "$HOME/xdg-dialog.c"
-cc -I"$HOME" tests/frame-client.c "$HOME/xdg-dialog.c" "$HOME/xdg-shell.c" -lwayland-client -o "$HOME/client"
-modes=(plain geometry geometry-offset geometry-wide input modal nonmodal gtk-main modal-geometry fixed fixed-geometry)
+dec_xml=/usr/share/wayland-protocols/unstable/xdg-decoration/xdg-decoration-unstable-v1.xml
+wayland-scanner client-header "$dec_xml" "$HOME/xdg-decoration.h"
+wayland-scanner private-code "$dec_xml" "$HOME/xdg-decoration.c"
+cc -I"$HOME" tests/frame-client.c "$HOME/xdg-decoration.c" "$HOME/xdg-dialog.c" "$HOME/xdg-shell.c" -lwayland-client -o "$HOME/client"
+modes=(plain wl-csd wl-ssd wl-splash wl-welcome wl-document geometry geometry-offset geometry-wide geometry-one geometry-union geometry-hidpi
+       unhinted alpha-full input input-thin input-split input-subtract opaque-inset modal nonmodal nonmodal-geometry gtk-main modal-geometry fixed fixed-geometry)
 for mode in "${modes[@]}"; do
     "$HOME/client" "$mode" & fg=$!
     sleep 1
@@ -48,12 +52,12 @@ for mode in sys.argv[1:]:
     first=row.index((255,255,255))
     extra=sum(px!=row[0] for px in row[:first])
     print(mode,first,extra)
-    assert (extra>0)==(mode in ('plain','geometry','geometry-offset','geometry-wide','gtk-main'))
+    assert (extra>0)==(mode in ('plain','wl-csd','wl-ssd','wl-document','geometry','geometry-offset','geometry-wide','geometry-one','geometry-hidpi','geometry-union','gtk-main'))
 PY
 display=$(ps --ppid "$comp" -o args= | awk '/Xwayland /{print $2;exit}')
 [[ $display =~ ^:[0-9]+$ && $display != "$DISPLAY" ]]
 cc tests/frame-x11.c -lX11 -o "$HOME/xclient"
-modes=(xplain xmodal xnonmodal xframe xframe-offset xframe-wide xframe-dialog xfixed xtransient xutility xsplash xskip wps-main wps-doc wps-standalone wps-unmarked wps-export wps-splash wps-dialog wps-transient transerr)
+modes=(xplain xborder xno-title xtitle xall xframe-csd xargb xargb-frame xtooltip-ssd xdialog-ssd xmodal xnonmodal xframe xframe-offset xframe-wide xframe-dialog xfixed xtransient xutility xsplash xsplash-ssd xrole-splash xskip wps-main wps-doc wps-standalone wps-unmarked wps-export wps-splash wps-dialog wps-transient transerr)
 for mode in "${modes[@]}"; do
     DISPLAY="$display" "$HOME/xclient" "$mode" & fg=$!
     sleep 1.2
@@ -70,18 +74,61 @@ for mode in sys.argv[1:]:
     im=Image.open(Path.home() / (mode+'.png')).convert('RGB')
     row=[im.getpixel((x,300)) for x in range(640)]
     first=row.index((255,255,255))
-    extra=sum(px!=row[0] for px in row[:first-20])
+    margin=0 if mode in ('xplain','xborder','xno-title','xtitle','xall','wps-main','wps-doc','wps-standalone','xargb','xargb-frame') else 20
+    extra=sum(px!=row[0] for px in row[:first-margin])
     print(mode,first,extra)
-    assert (extra>0)==(mode in ('xplain','xframe','xframe-offset','xframe-wide','wps-main','wps-doc','wps-standalone'))
+    assert (extra>0)==(mode in ('xplain','xborder','xno-title','xtitle','xall','xframe-csd','xargb-frame','xframe','xframe-offset','xframe-wide','wps-main','wps-doc','wps-standalone'))
+
+# Check the full upper edge too. A detached title bar will not change
+# the horizontal midline. These fixtures should only contain client pixels.
+for mode in ('xtooltip-ssd','xsplash','xsplash-ssd','xrole-splash','wps-splash','wl-splash','wl-welcome'):
+    im=Image.open(Path.home() / (mode+'.png')).convert('RGB')
+    white=(255,255,255)
+    col=[im.getpixel((640,y)) for y in range(800)]
+    top=col.index(white)
+    margin=0 if mode.startswith('wl-') else 20
+    assert set(col[:top-margin])=={col[0]}, (mode,'unexpected title bar or shadow')
+    assert col.count(white)==390 and top>margin, (mode,'changed body')
+    assert im.getpixel((330,top))==white,(mode,'clipped corner')
+    print('bare surface:',mode)
+
+# An X11 dialog without its own controls still needs the server title bar.
+im=Image.open(Path.home() / 'xdialog-ssd.png').convert('RGB')
+col=[im.getpixel((640,y)) for y in range(800)]
+assert len(set(col[:col.index((255,255,255))-20]))>1, 'missing server title bar'
+
+# Positive control: these clients explicitly request a server title bar.
+for mode in ('wl-ssd','xtitle','xall'):
+    im=Image.open(Path.home() / (mode+'.png')).convert('RGB')
+    row=[im.getpixel((x,300)) for x in range(1280)]
+    col=[im.getpixel((640,y)) for y in range(800)]
+    white=(255,255,255)
+    focus=row[row.index(white)-2]
+    assert focus not in (row[0],white) and col.index(white)-col.index(focus)>10, mode
+    print('server title:',mode)
+
+# Reject any added decoration on all four sides, even on an edge with no margin.
+for mode in ('unhinted','alpha-full','input','input-thin','input-split','input-subtract','opaque-inset',
+             'nonmodal-geometry','xargb'):
+    im=Image.open(Path.home() / (mode+'.png')).convert('RGB')
+    white=(255,255,255)
+    expected={'input-thin':(656,427),'input-subtract':(660,419)}.get(mode,(620,390))
+    for line,width in zip(([im.getpixel((x,300)) for x in range(1280)],
+                           [im.getpixel((640,y)) for y in range(800)]),expected):
+        assert line.count(white)==width and set(line)=={white,line[0]}, (mode,width,line.count(white))
+    print('no extra frame:',mode)
 
 # Exercise symmetric and asymmetric shadow extents. From white toward the exterior
 # expect the 1px COSMIC line immediately followed by the continuous focus band.
-for mode in ('geometry','gtk-main','xframe','geometry-offset','geometry-wide','xframe-offset','xframe-wide'):
+for mode in ('plain','wl-csd','wl-document','xplain','xborder','xno-title','wps-main','wps-doc','wps-standalone',
+             'geometry','geometry-one','geometry-union','geometry-hidpi','gtk-main','xframe-csd','xargb-frame','xframe','geometry-offset','geometry-wide','xframe-offset','xframe-wide'):
     im=Image.open(Path.home() / (mode+'.png')).convert('RGB')
     white=(255,255,255)
     midlines=([im.getpixel((x,300)) for x in range(1280)],
               [im.getpixel((640,y)) for y in range(800)])
-    expected = {'offset': (618,376), 'wide': (580,388)}.get(mode.split('-')[-1], (620,390))
+    expected = {'offset': (618,376), 'wide': (580,388), 'one': (660,419)}.get(mode.split('-')[-1], (620,390))
+    if mode in ('plain','wl-csd','wl-document','xplain','xborder','xno-title','wps-main','wps-doc','wps-standalone'):
+        expected=(660,430)
     # One pixel of the content on each side is covered by the system outline.
     for line,width in zip(midlines,expected):
         assert line.count(white)==width-2,(mode,width,line.count(white))

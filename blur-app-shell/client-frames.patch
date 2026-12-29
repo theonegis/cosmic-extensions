@@ -1,16 +1,87 @@
 --- a/src/shell/element/surface.rs
 +++ b/src/shell/element/surface.rs
-@@ -350,6 +350,108 @@
+@@ -350,8 +350,160 @@
          }
      }
- 
-+    // True means the compositor must leave this floating window's frame alone.
+
++    // Treat splash screens as app-owned even when the toolkit leaves out
++    // decoration hints. Query the current role, not the executable: clients
++    // may reuse the same toplevel for the main window after startup.
++    pub(crate) fn is_splash(&self) -> bool {
++        fn marker(s: &str) -> bool {
++            let s = s.trim();
++            s.eq_ignore_ascii_case("splash") || s.eq_ignore_ascii_case("splashscreen")
++                || s.eq_ignore_ascii_case("splash screen") || s.eq_ignore_ascii_case("splash-screen")
++                || s.eq_ignore_ascii_case("splash_screen") || s.eq_ignore_ascii_case("welcome screen")
++                || matches!(s, "启动画面" | "启动页" | "欢迎界面" | "欢迎页" | "欢迎画面")
++        }
++        fn role(id: &str) -> bool {
++            let last = id.rsplit('.').next().unwrap_or(id);
++            marker(last) || last.rsplit_once(['-', '_']).is_some_and(|(_, part)| marker(part))
++        }
++        fn label(title: &str) -> bool {
++            marker(title.rsplit(" - ").next().unwrap_or(title))
++        }
++        match self.0.underlying_surface() {
++            WindowSurface::X11(x) => {
++                matches!(x.window_type(), Some(smithay::xwayland::xwm::WmWindowType::Splash))
++                    || role(&x.instance()) || role(&x.class()) || label(&x.title())
++            }
++            // xdg-shell has no dedicated splash type. Match explicit role
++            // names only. Do not match document titles containing "splash".
++            WindowSurface::Wayland(top) => with_states(top.wl_surface(), |states| {
++                states.data_map.get::<XdgToplevelSurfaceData>().is_some_and(|attrs| {
++                    let attrs = attrs.lock().unwrap();
++                    attrs.app_id.as_deref().is_some_and(role)
++                        || attrs.title.as_deref().is_some_and(label)
++                })
++            }),
++        }
++    }
++
++    // Use Smithay logical coordinates for both backends. Region hints can veto
++    // an outline, never move it or change the client's input/resize area.
++    fn uncertain_frame(data: &SurfaceData, bounds: Option<Rectangle<i32, Logical>>) -> bool {
++        use smithay::wayland::compositor::SurfaceAttributes;
++        let Some(state) = data.data_map.get::<RendererSurfaceStateUserData>() else {
++            return true;
++        };
++        let state = state.lock().unwrap();
++        let Some(size) = state.surface_size() else { return true };
++        let full = Rectangle::from_size(size);
++        let rect = bounds.unwrap_or(full);
++        if rect.size.w <= 0 || rect.size.h <= 0 || !full.contains_rect(rect) {
++            return true;
++        }
++        // Probe the straight sides, not the corners. Works with asymmetric
++        // shadows and unions/subtractions without scanning pixels or textures.
++        let (x, y) = (rect.loc.x, rect.loc.y);
++        let (w, h) = (rect.size.w, rect.size.h);
++        let sides = [
++            (x, y + h / 2), (x + w - 1, y + h / 2),
++            (x + w / 2, y), (x + w / 2, y + h - 1),
++        ];
++        let mut attrs = data.cached_state.get::<SurfaceAttributes>();
++        if let Some(input) = &attrs.current().input_region
++            && sides.iter().any(|&point| !input.contains(point))
++        {
++            return true;
++        }
++        // Smithay includes the whole surface here for opaque buffer formats.
++        if let Some(opaque) = state.opaque_regions() {
++            return !sides.iter().all(|&point| opaque.iter().any(|r| r.contains(point)));
++        }
++        // A full-size ARGB geometry can still include a transparent halo.
++        // Only trust an inset window geometry or the COSMIC corner protocol.
++        rect == full && surface_corners(data, size).is_none()
++    }
++
++    // True means the compositor must leave this window's frame alone.
 +    // Read current metadata at render time: parents and constraints may change
 +    // after the first commit. No desktop database or per-app allowlist.
 +    pub(crate) fn client_frame(&self) -> bool {
-+        use smithay::wayland::compositor::{RectangleKind, SurfaceAttributes};
 +        use smithay::xwayland::xwm::WmWindowType;
-+        if self.wechat_frame() {
++        if self.wechat_frame() || self.is_splash() {
 +            return true;
 +        }
 +        if let WindowSurface::X11(window) = self.0.underlying_surface() {
@@ -37,15 +108,19 @@
 +                    if matches!(brand, "兼容模式" | "Compatibility Mode") {
 +                        brand = parts.next().unwrap_or_default();
 +                    }
-+                    return !matches!(brand.trim(),
++                    if !matches!(brand.trim(),
 +                        "WPS Office" | "WPS 文字" | "WPS 表格" | "WPS 演示" | "WPS PDF"
-+                        | "WPS Writer" | "WPS Spreadsheets" | "WPS Presentation");
++                        | "WPS Writer" | "WPS Spreadsheets" | "WPS Presentation") {
++                        return true;
++                    }
 +                }
 +                _ => {}
 +            }
-+            // Smithay subtracts _GTK_FRAME_EXTENTS in X11Surface::geometry().
-+            // Use that content rectangle even when the app draws a shadow.
-+            return false;
++            // geometry() has already subtracted _GTK_FRAME_EXTENTS.
++            let bounds = (window.frame_extents() != Default::default()).then(|| window.geometry());
++            return window.wl_surface().is_none_or(|surface| {
++                with_states(&surface, |data| Self::uncertain_frame(data, bounds))
++            });
 +        }
 +        let WindowSurface::Wayland(toplevel) = self.0.underlying_surface() else {
 +            return true;
@@ -69,86 +144,112 @@
 +                    return true;
 +                }
 +                // GTK 4 creates an xdg_dialog even for an ordinary root window.
-+                // It still supplies window geometry and/or size constraints.
-+                if dialog && current.geometry.is_none() && min.w == 0 && min.h == 0 {
++                // A resizable application normally specifies a minimum size.
++                if dialog && min.w == 0 && min.h == 0 {
 +                    return true;
 +                }
 +                current.geometry
 +            };
-+            // A declared geometry already excludes toolkit shadow margins.
-+            // Do not confuse a smaller hit target with valid clip coordinates.
-+            let Some(renderer) = data.data_map.get::<RendererSurfaceStateUserData>() else {
-+                return false;
-+            };
-+            let Some(size) = renderer.lock().unwrap().surface_size() else {
-+                return false;
-+            };
-+            let inset = |rect: Rectangle<i32, Logical>, min: i32| {
-+                let left = rect.loc.x;
-+                let top = rect.loc.y;
-+                let right = size.w.saturating_sub(left).saturating_sub(rect.size.w);
-+                let bottom = size.h.saturating_sub(top).saturating_sub(rect.size.h);
-+                left >= min && right >= min && top >= 0 && bottom >= 0
-+                    && (top >= min || bottom >= min)
-+                    && rect.size.w > size.w / 2 && rect.size.h > size.h / 2
-+            };
-+            if geometry.is_some_and(|r| inset(r, 1)) {
-+                return false;
-+            }
-+            // Without content bounds, preserve the existing transparent-margin
-+            // safeguard instead of drawing an outline outside the client shadow.
-+            let mut attrs = data.cached_state.get::<SurfaceAttributes>();
-+            let Some(region) = &attrs.current().input_region else { return false };
-+            let [(RectangleKind::Add, rect)] = region.rects.as_slice() else { return false };
-+            inset(*rect, 4) && rect.loc.y >= 4
-+                && size.h - rect.loc.y - rect.size.h >= 4
-+                && renderer.lock().unwrap().buffer().is_some_and(|buf| buffer_has_alpha(buf) == Some(true))
++            Self::uncertain_frame(data, geometry)
 +        })
 +    }
 +
      pub fn is_decorated(&self, pending: bool) -> bool {
-         match self.0.underlying_surface() {
+-        match self.0.underlying_surface() {
++        // true includes intentionally bare client windows. Keep the fast
++        // path for clients which already opted out of server decorations.
++        let client_side = match self.0.underlying_surface() {
              WindowSurface::Wayland(toplevel) => {
+                 let kde_state = with_states(toplevel.wl_surface(), |states| {
+                     states
+@@ -370,8 +522,24 @@
+
+                 kde_state.or(xdg_state).unwrap_or(true)
+             }
+-            WindowSurface::X11(surface) => surface.is_decorated(),
+-        }
++            WindowSurface::X11(window) => {
++                use smithay::xwayland::xwm::{MwmDecorationsHint as Hint, WmWindowType::*};
++                if window.is_override_redirect() || matches!(window.window_type(),
++                    Some(Combo | Dnd | DropdownMenu | Menu | Notification | PopupMenu |
++                        Tooltip | Dock | Desktop | Splash))
++                {
++                    return true;
++                }
++                // Motif ALL reverses the list: ALL | TITLE means "except title".
++                // Without Motif hints, toolkit frame extents indicate CSD. Plain
++                // legacy windows and dialogs still need their native controls.
++                match window.motif_hints().decorations {
++                    Some(flags) => flags.contains(Hint::ALL) == flags.contains(Hint::TITLE),
++                    None => window.frame_extents() != Default::default(),
++                }
++            }
++        };
++        client_side || self.is_splash()
+     }
+
+     pub fn try_force_undecorated(&self, enable: bool) {
+@@ -948,7 +1116,13 @@
+         let mut geometry = self.0.geometry().to_f64();
+         geometry.loc += location.to_f64().to_logical(scale);
+
+-        let effect = crate::app_blur::lookup(|| self.app_id());
++        let splash = self.is_splash();
++        let effect = if splash { None } else { crate::app_blur::lookup(|| self.app_id()) };
++        let (should_clip, radii, blur_strength) = if splash {
++            (false, [0; 4], 0)
++        } else {
++            (should_clip, radii, blur_strength)
++        };
+         let (alpha, blur_strength, scanout_override) = match effect {
+             Some(rule) => (alpha * rule.opacity as f32 / 100.0, rule.strength, Some(false)),
+             None => (alpha, blur_strength, scanout_override),
 --- a/src/shell/element/window.rs
 +++ b/src/shell/element/window.rs
 @@ -194,7 +194,7 @@
          }
          theme.transparent = theme.cosmic().frosted_windows;
- 
+
 -        if appearance.clip_floating_windows {
 +        if appearance.clip_floating_windows && !window.client_frame() {
              window.set_tiled(true);
          }
- 
+
 @@ -408,7 +408,7 @@
              let is_tiled = p.is_tiled();
              let activated = p.window.is_activated(false);
- 
+
 -            if p.window.is_maximized(false) || p.window.wechat_frame() {
-+            if p.window.is_maximized(false) || (!is_tiled && p.window.client_frame()) {
++            if p.window.is_maximized(false) || p.window.client_frame() {
                  return None;
              }
- 
-@@ -506,7 +506,8 @@
+
+@@ -506,9 +506,12 @@
              return;
          }
- 
+
 -        let clip = ((!is_tiled && appearance.clip_floating_windows)
-+        let client_frame = !is_tiled && self.0.with_program(|p| p.window.client_frame());
-+        let clip = ((!is_tiled && !client_frame && appearance.clip_floating_windows)
-             || (is_tiled && appearance.clip_tiled_windows))
-             && !is_maximized;
+-            || (is_tiled && appearance.clip_tiled_windows))
+-            && !is_maximized;
++        let client_frame = self.0.with_program(|p| p.window.client_frame());
++        let clip = !client_frame && !is_maximized && if is_tiled {
++            appearance.clip_tiled_windows
++        } else {
++            appearance.clip_floating_windows
++        };
          if has_ssd && !clip {
-@@ -540,7 +541,7 @@
+             // bottom corners
+             radii[2] = 0;
+@@ -540,7 +543,7 @@
              geo.size = geo.size.clamp(Size::default(), max_size.to_f64());
          }
- 
+
 -        if (has_ssd || clip) && !is_maximized && !self.0.with_program(|p| p.window.wechat_frame()) {
 +        if (has_ssd || clip) && !is_maximized && !client_frame {
              let window_key =
                  CosmicMappedKey(CosmicMappedKeyInner::Window(Arc::downgrade(&self.0.0)));
- 
-@@ -619,7 +620,7 @@
+
+@@ -619,7 +622,7 @@
          self.0.with_program(|p| {
              if p.appearance_conf != *appearance {
                  p.appearance_conf = *appearance;
@@ -157,12 +258,22 @@
                      p.window.set_tiled(true);
                  } else if !p.tiled {
                      p.window.set_tiled(false);
+@@ -670,6 +673,9 @@
+             let has_ssd = p.has_ssd(false);
+             let is_tiled = p.is_tiled();
+
++            if !has_ssd && p.window.client_frame() {
++                return p.window.corner_radius(geometry_size).unwrap_or([0; 4]);
++            }
+             let clip = ((!is_tiled && p.appearance_conf.clip_floating_windows)
+                 || (is_tiled && p.appearance_conf.clip_tiled_windows))
+                 && !p.window.is_maximized(false);
 --- a/src/shell/layout/floating/mod.rs
 +++ b/src/shell/layout/floating/mod.rs
 @@ -1676,7 +1676,7 @@
                      );
                  }
- 
+
 -                if indicator_thickness > 0 && !elem.active_window().wechat_frame() {
 +                if indicator_thickness > 0 && (elem.is_stack() || !elem.active_window().client_frame()) {
                      let element = IndicatorShader::focus_element(
@@ -173,9 +284,45 @@
 @@ -152,7 +152,7 @@
              .element()
              .corner_radius(window_geo.size, self.indicator_thickness);
- 
+
 -        if self.indicator_thickness > 0 && !self.window().wechat_frame() {
 +        if self.indicator_thickness > 0 && (self.window.is_stack() || !self.window().client_frame()) {
              push(
                  IndicatorShader::focus_element(
                      renderer,
+--- a/src/shell/layout/mod.rs
++++ b/src/shell/layout/mod.rs
+@@ -42,6 +42,9 @@
+
+ pub fn is_dialog(window: &CosmicSurface) -> bool {
+     use smithay::desktop::space::SpaceElement;
++    if window.is_splash() {
++        return true;
++    }
+     if window.is_wechat()
+         && window.geometry().size == (770, 610).into()
+         && !matches!(window.title().as_str(), "微信" | "WeChat")
+--- a/src/shell/layout/tiling/mod.rs
++++ b/src/shell/layout/tiling/mod.rs
+@@ -4966,7 +4966,9 @@
+         is_swap_mode,
+         |mapped, elem_geometry, geo, alpha, is_minimizing| {
+             let radius = mapped.corner_radius(geo.size.as_logical(), indicator_thickness);
+-            if is_minimizing && indicator_thickness > 0 {
++            if is_minimizing && indicator_thickness > 0
++                && (mapped.is_stack() || !mapped.active_window().client_frame())
++            {
+                 push(CosmicMappedRenderElement::FocusIndicator(
+                     IndicatorShader::focus_element(
+                         renderer,
+@@ -5343,7 +5345,9 @@
+             if swap_desc.as_ref().map(|desc| &desc.node) == Some(&node_id)
+                 || focused.as_ref() == Some(&node_id)
+             {
+-                if indicator_thickness > 0 || data.is_group() {
++                if (indicator_thickness > 0 || data.is_group())
++                    && !matches!(data, Data::Mapped { mapped, .. } if !mapped.is_stack() && mapped.active_window().client_frame())
++                {
+                     let mut geo = geo;
+
+                     let scale = geo.size.to_f64() / original_geo.size.to_f64();
