@@ -33,7 +33,7 @@ wayland-scanner client-header "$dec_xml" "$HOME/xdg-decoration.h"
 wayland-scanner private-code "$dec_xml" "$HOME/xdg-decoration.c"
 cc -I"$HOME" tests/frame-client.c "$HOME/xdg-decoration.c" "$HOME/xdg-dialog.c" "$HOME/xdg-shell.c" -lwayland-client -o "$HOME/client"
 modes=(plain wl-csd wl-ssd wl-splash wl-welcome wl-document geometry geometry-offset geometry-wide geometry-one geometry-union geometry-hidpi
-       unhinted late-body alpha-full alpha-solid halo-offset halo-hidpi opaque-understated input input-thin input-split input-subtract opaque-inset modal nonmodal nonmodal-geometry gtk-main modal-geometry fixed fixed-geometry modal-shadow popup popup-shadow popup-white maximized fullscreen geometry-partial modal-gains-shadow modal-loses-shadow)
+       unhinted late-body alpha-full alpha-solid halo-offset halo-hidpi opaque-understated input input-thin input-split input-subtract opaque-inset modal nonmodal nonmodal-geometry gtk-main modal-geometry fixed fixed-geometry modal-shadow popup popup-shadow popup-round popup-round-wide popup-round-shadow popup-white maximized fullscreen geometry-partial modal-round modal-round-shadow modal-hidpi-border modal-gains-shadow modal-loses-shadow)
 for mode in "${modes[@]}"; do
     "$HOME/client" "$mode" & fg=$!
     sleep 1
@@ -61,20 +61,33 @@ for mode in sys.argv[1:]:
             mask=ImageChops.difference(contrast,im)
             x,y,right,bottom=mask.getbbox()
             assert (right-x,bottom-y)==(220,140),mask.getbbox()
-            assert im.getpixel((x,y))==(255,255,255) and im.getpixel((x-1,y+70))[0]<245
+            assert im.getpixel((x,y))[0]<253 and im.getpixel((x-1,y+70))[0]<245
             continue
         red=(255,0,0)
         col=[im.getpixel((640,y)) for y in range(900)]
         y=col.index(red)
         row=[im.getpixel((x,y+70)) for x in range(1280)]
         x=row.index(red)
-        assert row.count(red)==220 and col.count(red)==140 and im.getpixel((x,y))==red, mode
+        assert row.count(red)==220 and col.count(red)==140, mode
+        # Shadow must continue around the corner, never a square white hole.
+        for left,sx in ((x,1),(x+219,-1)):
+            for top,sy in ((y,1),(y+139,-1)):
+                corner=im.getpixel((left,top))
+                assert corner[1]>0 and corner[0]<253,(mode,corner)
+                if mode=='popup-round-wide':
+                    # The old square shadow mask punched out a white triangle.
+                    assert im.getpixel((left+sx,top+sy))[0]<253,mode
+                elif 'round' in mode:
+                    # These four pixels are inside the client's own 4px arc.
+                    assert im.getpixel((left+sx,top+sy))==red,mode
+                else:
+                    assert im.getpixel((left+sx,top+sy))!=red,mode
         for line in (row,col):
             for side in (line,line[::-1]):
                 i=side.index(red)
                 edge=side[i-50:i]
                 assert edge[0]==(255,255,255)
-                if mode=='popup-shadow':
+                if mode=='popup-round-shadow':
                     assert all(abs(c-207)<=1 for px in edge[-20:] for c in px), (mode,edge)
                     assert set(edge[:-20])=={(255,255,255)}, (mode,edge)
                 else:
@@ -88,14 +101,21 @@ for mode in sys.argv[1:]:
     print(mode,first,extra)
     assert (extra>0)==(mode not in ('wl-splash','wl-welcome')),mode
     if mode in ('modal-gains-shadow','modal-loses-shadow'):
-        expected='modal-shadow' if mode=='modal-gains-shadow' else 'modal'
+        expected='modal-round-shadow' if mode=='modal-gains-shadow' else 'modal-round'
         reference=Image.open(Path.home() / (expected+'.png')).convert('RGB')
         assert im.tobytes()==reference.tobytes(), (mode,'stale or double shadow')
+    if mode=='modal-round-shadow':
+        assert set(row[:first-20])=={row[0]} and len(set(row[first-20:first]))==1,mode
+        assert row[first-1]!=row[0],mode
+    if mode=='modal-hidpi-border':
+        # A two-physical-pixel translucent edge is a 1x border, not a shadow.
+        assert first==311 and len(set(row[first-40:first-1]))>=3,mode
     if mode=='geometry-partial':
         assert row.count((255,255,255))==309 and row[first-2]!=row[0], mode
     if mode=='modal-shadow':
-        assert set(row[:first-20])=={row[0]}, mode
-        assert len(set(row[first-20:first]))==1 and row[first-1]!=row[0], mode
+        # A square body and its exterior are replaced together, not double-shadowed.
+        reference=Image.open(Path.home() / 'modal.png').convert('RGB')
+        assert im.tobytes()==reference.tobytes(),(mode,'residual square shadow')
 PY
 display=$(ps --ppid "$comp" -o args= | awk '/Xwayland /{print $2;exit}')
 [[ $display =~ ^:[0-9]+$ && $display != "$DISPLAY" ]]
@@ -119,12 +139,15 @@ for mode in sys.argv[1:]:
     first=row.index((255,255,255))
     if mode.startswith('xargb-menu'):
         edge=row[first-60:first]
-        if mode=='xargb-menu-shadow':
-            assert set(edge[:-20])=={row[0]} and len(set(edge[-20:]))==1 and edge[-1]!=row[0],mode
-        elif mode=='xargb-menu-tooltip':
+        if mode=='xargb-menu-tooltip':
             assert set(edge)=={row[0]},mode
         else:
             assert len(set(edge))>=3 and edge[-1]!=row[0],(mode,edge)
+            col=[im.getpixel((640,y)) for y in range(800)]
+            assert im.getpixel((first,col.index((255,255,255))))!=(255,255,255),mode
+            if mode=='xargb-menu-shadow':
+                ref=Image.open(Path.home() / 'xargb-menu.png').convert('RGB')
+                assert im.tobytes()==ref.tobytes(),mode
         print('override:',mode)
         continue
     margin=0 if mode in ('xplain','xborder','xno-title','xtitle','xall','wps-main','wps-doc','wps-standalone','xargb','xargb-frame') else 20
@@ -160,13 +183,13 @@ for mode in ('wl-ssd','xtitle','xall'):
     assert focus not in (row[0],white) and col.index(white)-col.index(focus)>10, mode
     print('server title:',mode)
 
-# A soft neutral shadow outside the body must not add a frame, title or clip.
+# Square dialogs gain rounded corners and shadow without an extra title or outline.
 for mode in ('modal','modal-geometry','nonmodal','nonmodal-geometry','fixed','fixed-geometry'):
     im=Image.open(Path.home() / (mode+'.png')).convert('RGB')
     white=(255,255,255)
     row=[im.getpixel((x,300)) for x in range(1280)]
     col=[im.getpixel((640,y)) for y in range(800)]
-    assert im.getpixel((row.index(white),col.index(white)))==white, mode
+    assert im.getpixel((row.index(white),col.index(white)))!=white, mode
     for line,width in ((row,620),(col,390)):
         assert line.count(white)==width, mode
         for side in (line,line[::-1]):

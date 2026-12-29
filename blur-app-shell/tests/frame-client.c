@@ -122,15 +122,28 @@ int main(int argc,char **argv) {
         left=right=top_margin=0;
         bottom=11;
     }
+    if (!strcmp(mode,"modal-hidpi-border"))
+        left=right=top_margin=bottom=1;
     int w=W-left-right,h=H-top_margin-bottom;
     int fd=memfd_create("frame-test",MFD_CLOEXEC);
     assert(fd>=0 && ftruncate(fd,N)==0);
     uint32_t *pixels=mmap(NULL,N,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);
     assert(pixels!=MAP_FAILED);
-    for(int y=0;y<H*scale;y++) for(int x=0;x<W*scale;x++)
-        pixels[y*W*scale+x]=(x>=left*scale && x<(W-right)*scale &&
-                              y>=top_margin*scale && y<(H-bottom)*scale)?0xffffffff:
-                              (!strncmp(mode,"halo-",5) || !strcmp(mode,"modal-shadow") || !strcmp(mode,"modal-loses-shadow")?0x30000000:0);
+    int rounded=!strncmp(mode,"modal-round",11) ||
+                !strcmp(mode,"modal-gains-shadow") || !strcmp(mode,"modal-loses-shadow");
+    int halo=!strncmp(mode,"halo-",5) || !strcmp(mode,"modal-shadow") ||
+             !strcmp(mode,"modal-round-shadow") || !strcmp(mode,"modal-loses-shadow") ||
+             !strcmp(mode,"modal-hidpi-border");
+    for(int y=0;y<H*scale;y++) for(int x=0;x<W*scale;x++) {
+        int inside=x>=left*scale && x<(W-right)*scale &&
+                   y>=top_margin*scale && y<(H-bottom)*scale;
+        if (rounded && inside) {
+            int dx=7-2*((x<W/2?x:W-1-x)-left);
+            int dy=7-2*((y<H/2?y:H-1-y)-top_margin);
+            if(dx>0 && dy>0 && dx*dx+dy*dy>64) inside=0;
+        }
+        pixels[y*W*scale+x]=inside?0xffffffff:(halo?0x30000000:0);
+    }
     struct wl_shm_pool *pool=wl_shm_create_pool(shm,fd,N);
     struct wl_buffer *buf=wl_shm_pool_create_buffer(pool,0,W*scale,H*scale,4*W*scale,
         solid?WL_SHM_FORMAT_XRGB8888:WL_SHM_FORMAT_ARGB8888);
@@ -215,10 +228,16 @@ int main(int argc,char **argv) {
         assert(f>=0 && ftruncate(f,U*V*4)==0);
         uint32_t *px=mmap(NULL,U*V*4,PROT_WRITE,MAP_SHARED,f,0);
         assert(px!=MAP_FAILED);
-        uint32_t outside=!strcmp(mode,"popup-shadow")?0x30000000:0;
+        uint32_t outside=strstr(mode,"shadow")?0x30000000:0;
         uint32_t fill=!strcmp(mode,"popup-white")?0xffffffff:0xffff0000;
-        for (int y=0;y<V;y++) for(int x=0;x<U;x++)
-            px[y*U+x]=(x>=P && y>=P && x<U-P && y<V-P)?fill:outside;
+        // A self-drawn radius smaller than the theme must survive. No hints.
+        int radius=strstr(mode,"wide")?12:(strstr(mode,"round")?4:0);
+        for (int y=0;y<V;y++) for(int x=0;x<U;x++) {
+            int i=(x<U/2 ? x : U-1-x)-P, j=(y<V/2 ? y : V-1-y)-P;
+            int dx=2*(radius-i)-1, dy=2*(radius-j)-1;
+            int corner=dx>0 && dy>0 && dx*dx+dy*dy>4*radius*radius;
+            px[y*U+x]=i>=0 && j>=0 && !corner ? fill : outside;
+        }
         struct wl_shm_pool *pp=wl_shm_create_pool(shm,f,U*V*4);
         struct wl_buffer *pb=wl_shm_pool_create_buffer(pp,0,U,V,U*4,WL_SHM_FORMAT_ARGB8888);
         xdg_surface_set_window_geometry(cs,P,P,A,B);

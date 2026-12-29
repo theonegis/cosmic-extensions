@@ -44,7 +44,7 @@ for kind in ("main", "main-alpha", "main-shadow", "picker", "picker-solid", "con
         x = 279 if kind == "picker" else 255
         row = [image.getpixel((i,350)) for i in range(1280)]
         col = [image.getpixel((640,i)) for i in range(800)]
-        assert row.index(white)==x and image.getpixel((x,col.index(white)))==white,kind
+        assert row.index(white)==x and image.getpixel((x,col.index(white)))!=white,kind
         for line in (row,col):
             for side in (line,line[::-1]):
                 i=side.index(white)
@@ -66,5 +66,5 @@ for kind in ("main", "main-alpha", "main-shadow", "picker", "picker-solid", "con
         top = next(y for y in range(900) if image.getpixel((640,y)) == white)
         assert image.getpixel((first,top)) != white, (kind, "not clipped")
         print("framed:",kind)
-print("PASS: WeChat pickers only gain a shadow, main windows have flush, rounded frames")
+print("PASS: WeChat square pickers gain rounding and shadow, main windows have flush, rounded frames")
 PY
