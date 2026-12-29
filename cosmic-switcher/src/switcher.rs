@@ -73,10 +73,76 @@ pub fn cycle(index: usize, count: usize, reverse: bool) -> usize {
     }
 }
 
+// A batch can report the new window first, then repeat the old window's
+// previous state many times before clearing it. Only promote on a rising edge.
+pub fn focus_index(position: Option<usize>, was_active: bool, active: bool, len: usize) -> usize {
+    if active && !was_active {
+        0
+    } else {
+        position.unwrap_or(len)
+    }
+}
+
 pub fn page(selected: usize, total: usize, capacity: usize) -> std::ops::Range<usize> {
     let len = capacity.max(1).min(total);
     let start = selected.saturating_sub(len / 2).min(total - len);
     start..start + len
+}
+
+/// Logical pixels. Include button padding, row gaps and a desktop margin.
+/// Capture only the visible page, even with dozens of open windows.
+pub struct Layout {
+    pub columns: usize,
+    pub capacity: usize,
+    pub tile_width: u16,
+}
+
+impl Layout {
+    // Keep the transparent Wayland buffer close to the panel size instead of
+    // allocating and repainting a full HiDPI monitor for a small icon strip.
+    pub fn surface_size(&self, mode: Mode, count: usize) -> (u32, u32) {
+        let width = u32::from(self.tile_width);
+        let rows = count.min(self.capacity).div_ceil(self.columns) as u32;
+        let height = match mode {
+            Mode::Apps => width + 108,
+            Mode::Windows => rows * ((width * 9).div_ceil(16) + 72) + 48,
+        };
+        (self.columns as u32 * (width + 32) + 48, height)
+    }
+}
+
+pub fn layout(mode: Mode, (width, height): (i32, i32), count: usize) -> Layout {
+    let available = (width - 80).max(100) as usize;
+    let count = count.max(1);
+    match mode {
+        Mode::Apps => {
+            // A single row. Shrink icons before resorting to scrolling.
+            let columns = count.min((available / 86).max(1));
+            let tile_width = (available / columns - 32).min(96) as u16;
+            Layout {
+                columns,
+                capacity: columns,
+                tile_width,
+            }
+        }
+        Mode::Windows => {
+            let across = (available / 292).clamp(1, 4);
+            let rows = if height >= 560 && count > across {
+                2
+            } else {
+                1
+            };
+            let capacity = across * rows;
+            let columns = count.min(capacity).div_ceil(rows);
+            let vertical = ((height - 80).max(180) as usize / rows).saturating_sub(66);
+            let tile_width = (available / columns - 32).min(vertical * 16 / 9).min(352) as u16;
+            Layout {
+                columns,
+                capacity,
+                tile_width,
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -112,6 +178,45 @@ mod tests {
                 assert!(range.contains(&i) && range.end <= 24 && range.len() <= capacity);
             }
         }
+    }
+
+    #[test]
+    fn stale_activated_updates_do_not_undo_a_focus_change() {
+        let mut order = vec![0, 1, 2];
+        let mut active = [true, false, false];
+        for (id, state) in [(1, true), (0, true), (0, true), (0, false)] {
+            let pos = order.iter().position(|&item| item == id);
+            let next = focus_index(pos, active[id], state, order.len());
+            order.remove(pos.unwrap());
+            order.insert(next, id);
+            active[id] = state;
+        }
+        assert_eq!(order, [1, 0, 2]);
+        assert_eq!(focus_index(None, false, false, 3), 3);
+        assert_eq!(focus_index(None, false, true, 3), 0);
+    }
+
+    #[test]
+    fn layouts_fit_and_only_window_mode_wraps() {
+        for count in 1..40 {
+            for width in [640, 1024, 1560, 2560] {
+                let apps = layout(Mode::Apps, (width, 940), count);
+                assert_eq!(apps.columns, apps.capacity);
+                assert!(apps.columns * (apps.tile_width as usize + 32) <= width as usize);
+                let windows = layout(Mode::Windows, (width, 940), count);
+                assert!(count.min(windows.capacity) <= 2 * windows.columns);
+                assert!(windows.columns * (windows.tile_width as usize + 32) <= width as usize);
+                assert!(windows.capacity <= 8);
+                for mode in [Mode::Windows, Mode::Apps] {
+                    for height in [480, 560, 940] {
+                        let (w, h) = layout(mode, (width, height), count).surface_size(mode, count);
+                        assert!(w <= width as u32 && h <= height as u32);
+                    }
+                }
+            }
+        }
+        assert_eq!(layout(Mode::Windows, (1560, 940), 5).columns, 3);
+        assert_eq!(layout(Mode::Windows, (1560, 480), 5).capacity, 4);
     }
 
     #[test]

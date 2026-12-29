@@ -75,71 +75,88 @@ fn preview(app: &App, w: &Window) -> Element<'static, Msg> {
     }
 }
 
-fn tile(app: &App, w: &Window, mode: Mode, selected: bool) -> Element<'static, Msg> {
+fn tile(app: &App, w: &Window, mode: Mode, selected: bool, width: u16) -> Element<'static, Msg> {
     let content: Element<'static, Msg> = match mode {
-        Mode::Apps => icon(app, w, 76),
+        Mode::Apps => icon(app, w, width),
         Mode::Windows => {
+            let width = f32::from(width);
             let body = widget::container(preview(app, w))
-                .center_x(Length::Fixed(264.))
-                .center_y(Length::Fixed(148.));
+                .center_x(Length::Fixed(width))
+                .center_y(Length::Fixed((width * 9. / 16.).round()));
             let label = row![
                 icon(app, w, 20),
-                widget::text::caption(w.info.title.clone())
+                widget::text::body(w.info.title.clone())
+                    .width(Length::Fill)
                     .ellipsize(Ellipsize::End(EllipsizeHeightLimit::Lines(1)))
             ]
             .spacing(8)
             .align_y(Alignment::Center)
-            .width(Length::Fixed(264.));
-            column![body, label].spacing(8).into()
+            .width(Length::Fixed(width));
+            column![label, body].spacing(8).into()
         }
     };
     let button = widget::button::custom(content)
         .padding(10)
         .class(cosmic::theme::Button::Text)
         .on_press(Msg::Select(w.handle.clone()));
-    widget::container(button)
-        .class(cosmic::theme::Container::custom(move |theme| {
-            let mut style = iced::widget::container::Style::default();
-            if selected {
-                let color: iced::Color = theme.cosmic().accent_color().into();
+    let tile = widget::container(button).class(cosmic::theme::Container::custom(move |theme| {
+        let mut style = iced::widget::container::Style::default();
+        if selected {
+            let accent: iced::Color = theme.cosmic().accent_color().into();
+            if mode == Mode::Apps {
+                let neutral: iced::Color = theme.cosmic().background(false).on.into();
+                style.border.radius = 18.0.into();
+                style.background = Some(iced::Color { a: 0.17, ..neutral }.into());
+            } else {
                 style.border = Border {
                     radius: 12.0.into(),
-                    color,
-                    width: 2.,
+                    color: accent,
+                    width: 3.,
                 };
-                style.background = Some(iced::Color { a: 0.13, ..color }.into());
+                style.background = Some(iced::Color { a: 0.1, ..accent }.into());
             }
-            style
-        }))
+        }
+        style
+    }));
+    if mode == Mode::Windows {
+        return tile.into();
+    }
+
+    // Reserve one line below every icon so the strip never moves while cycling.
+    let label = if selected {
+        app.icons
+            .get(&w.info.app_id)
+            .map(|info| info.name.as_str())
+            .filter(|name| !name.is_empty())
+            .unwrap_or(if w.info.app_id.is_empty() {
+                &w.info.title
+            } else {
+                &w.info.app_id
+            })
+    } else {
+        " "
+    };
+    let caption = widget::text::body(label.to_owned())
+        .width(Length::Fixed(f32::from(width) + 20.))
+        .align_x(Alignment::Center)
+        .ellipsize(Ellipsize::End(EllipsizeHeightLimit::Lines(1)));
+    column![tile, caption]
+        .align_x(Alignment::Center)
+        .spacing(6)
         .into()
 }
 
 pub fn strip<'a>(app: &'a App, s: &Session) -> Element<'a, Msg> {
-    let find = |i: usize| app.windows.iter().find(|w| w.handle == s.order[i]);
-    let tiles = s
-        .page()
-        .filter_map(|i| find(i).map(|w| tile(app, w, s.mode, i == s.selected)));
-    let label = find(s.selected)
-        .map(|w| {
-            if s.mode == Mode::Apps && !w.info.app_id.is_empty() {
-                app.icons
-                    .get(&w.info.app_id)
-                    .map(|info| info.name.clone())
-                    .filter(|n| !n.is_empty())
-                    .unwrap_or_else(|| w.info.app_id.clone())
-            } else {
-                w.info.title.clone()
-            }
-        })
-        .unwrap_or_default();
-    let caption = widget::text::body(format!(
-        "{}    {} / {}",
-        label,
-        s.selected + 1,
-        s.order.len()
-    ))
-    .ellipsize(Ellipsize::End(EllipsizeHeightLimit::Lines(1)));
-    let content = column![row(tiles).spacing(12).align_y(Alignment::Center), caption]
+    let layout = s.layout();
+    let page = s.page();
+    let rows = (page.start..page.end).step_by(layout.columns).map(|start| {
+        let tiles = (start..(start + layout.columns).min(page.end)).filter_map(|i| {
+            let w = app.windows.iter().find(|w| w.handle == s.order[i])?;
+            Some(tile(app, w, s.mode, i == s.selected, layout.tile_width))
+        });
+        row(tiles).spacing(12).align_y(Alignment::Center).into()
+    });
+    let content = iced::widget::column(rows)
         .spacing(12)
         .align_x(Alignment::Center);
     let opacity = s.panel_opacity.unwrap_or(1.0);

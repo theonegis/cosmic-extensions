@@ -6,12 +6,14 @@ COSMIC Wayland 桌面的应用和窗口切换器。两个模式共用一个进�
 
 | 按键 | 行为 |
 | --- | --- |
-| Super+Tab | 按 Wayland app_id 分组，显示应用图标，选中该应用最近聚焦的窗口 |
-| Alt+Tab | 跨显示器和工作区列出独立窗口，显示实时缩略图和窗口标题 |
+| Super+Tab | 按 Wayland app_id 分组，单行显示大图标，在选中图标下显示应用名。激活该应用最近聚焦的窗口 |
+| Alt+Tab | 跨显示器和工作区列出独立窗口，标题和图标位于实时缩略图上方。随屏幕和窗口数排成一行或两行，每页最多八个窗口 |
 | 加 Shift | 反向选择 |
 | 左右方向键、Tab | 浮层打开时移动选择 |
 | 松开对应修饰键、Enter 或点击 | 激活选中的窗口 |
 | Esc | 取消 |
+
+快按和长按使用同一个界面。松开修饰键立即请求激活目标，快按时浮层从首次绘制起至少保留约 210 毫秒，期间不再接收键盘和鼠标输入。Alt+Tab 会给稍晚到达的缩略图留出显示时间，最迟在首帧后约 360 毫秒收起。长按超过这段时间后松手直接关闭。连续快按会更新选择和计时，Esc 在确认前取消切换。Enter 和点击直接确认。
 
 进程启动后记录焦点顺序。启动以前的历史无法还原，初次排序以当前焦点和合成器报告顺序为准。无 app_id 的窗口单独保留。只在窗口模式中请求可见条目的画面，捕获不可用时显示图标。浮层关闭时释放预览，程序不保存截图。
 
@@ -21,7 +23,7 @@ COSMIC Wayland 桌面的应用和窗口切换器。两个模式共用一个进�
 
 当前机器使用支持 ALT_HOLD 的 Desktop Appearance Manager 和 input-remapper。安装前需已有匹配的 DAM 配置和启动脚本。下列命令在项目根目录执行。
 
-- `make build` 构建本地版，`make release` 构建全量优化版。
+- `make build` 构建本地版，`make release` 构建全量优化版。本机使用 `CARGO_PROFILE_RELEASE_OPT_LEVEL=1 ./scripts/build build --release --locked --no-default-features`，用 tiny-skia 绘制底板与图标，窗口预览仍走 Wayland 子表面。
 - `make test` 运行 Rust 测试。`python3 -B scripts/test_dam.py` 在临时目录测试本机配置的合并和恢复。
 - `make install` 首次安装用户服务，接入 DAM。已安装时无需再次执行。
 - `make verify` 核对服务、DAM 清单与活动快捷键。
@@ -33,7 +35,7 @@ COSMIC Wayland 桌面的应用和窗口切换器。两个模式共用一个进�
 
 ### 回归测试
 
-在打开至少两个窗口的 COSMIC 会话中运行 `python3 scripts/test_alt.py target/debug/cosmic-switcher data`，测试 Alt 状态为空时预览保持、反向切换与独立确认。运行 `python3 scripts/test_preview.py target/debug/cosmic-switcher 10` 反复检查预览帧。两项测试使用私有 D-Bus，会短暂显示浮层。
+在打开至少两个窗口的 COSMIC 会话中运行 `python3 scripts/test_alt.py target/debug/cosmic-switcher data`，测试 Alt 状态为空时预览保持、反向切换与独立确认。运行 `python3 scripts/test_preview.py target/debug/cosmic-switcher 10` 反复检查预览帧。运行 `python3 scripts/test_tap.py target/debug/cosmic-switcher` 检查两种模式从提交首个 Wayland 缓冲区到销毁浮层的间隔、松键后输入穿透和快速重新打开。以上测试使用私有 D-Bus，会短暂显示浮层。
 
 ## 独立使用
 

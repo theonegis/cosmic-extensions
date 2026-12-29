@@ -3,6 +3,7 @@
 
 mod backend;
 mod desktop_info;
+mod feedback;
 mod panel;
 mod switcher;
 mod utils;
@@ -17,7 +18,9 @@ use cosmic::cctk::wayland_client::{Connection, Proxy, protocol::wl_output::WlOut
 use cosmic::dbus_activation;
 use cosmic::iced::event::wayland::{Event as WaylandEvent, LayerEvent, OutputEvent};
 use cosmic::iced::keyboard::{Event as Keyboard, Key, Modifiers, key::Named};
-use cosmic::iced::platform_specific::shell::commands::layer_surface::destroy_layer_surface;
+use cosmic::iced::platform_specific::shell::commands::layer_surface::{
+    destroy_layer_surface, set_keyboard_interactivity, set_size,
+};
 use cosmic::iced::runtime::platform_specific::wayland::layer_surface::{
     IcedOutput, SctkLayerSurfaceSettings,
 };
@@ -25,6 +28,7 @@ use cosmic::iced::{self, Subscription, Task, window::Id};
 use cosmic::widget::rectangle_tracker::{self, RectangleTracker, RectangleUpdate};
 use desktop_info::DesktopInfo;
 use std::collections::HashMap;
+use std::time::Instant;
 use switcher::{Action, Mode, Release};
 
 #[derive(Parser)]
@@ -90,7 +94,10 @@ enum Msg {
     Backend(Event),
     Icons(u64, HashMap<String, DesktopInfo>),
     Modifiers(Id, Modifiers),
-    CheckRelease(Id),
+    CheckRelease(Id, Instant),
+    Drawn(Id, Instant, bool),
+    Expire(Id, Instant),
+    MappedStep(Mode, bool),
     MappedCommit(Mode),
     Ready,
     Step(bool),
@@ -107,6 +114,8 @@ struct Window {
 
 struct Session {
     surface: Id,
+    opened: Instant,
+    feedback: feedback::Feedback,
     tracker: Option<RectangleTracker<()>>,
     panel_opacity: Option<f32>,
     held: bool,
@@ -115,13 +124,22 @@ struct Session {
     release: Release,
     order: Vec<Handle>,
     selected: usize,
-    width: i32,
+    size: (i32, i32),
 }
 impl Session {
+    fn layout(&self) -> switcher::Layout {
+        switcher::layout(self.mode, self.size, self.order.len())
+    }
     fn page(&self) -> std::ops::Range<usize> {
-        let pitch = if self.mode == Mode::Apps { 112 } else { 300 };
-        let capacity = ((self.width - 64) / pitch).clamp(1, 9) as usize;
-        switcher::page(self.selected, self.order.len(), capacity)
+        let layout = self.layout();
+        switcher::page(self.selected, self.order.len(), layout.capacity)
+    }
+    fn resize(&self) -> Effect {
+        let (width, height) = self.layout().surface_size(self.mode, self.order.len());
+        set_size(self.surface, Some(width), Some(height))
+    }
+    fn active(&self) -> bool {
+        self.feedback.released.is_none()
     }
 }
 
@@ -129,7 +147,7 @@ impl Session {
 struct App {
     core: cosmic::app::Core,
     conn: Option<Connection>,
-    outputs: Vec<(WlOutput, i32)>,
+    outputs: Vec<(WlOutput, (i32, i32))>,
     sender: Option<calloop::channel::Sender<Cmd>>,
     windows: Vec<Window>, // MRU first, independent of the visible session snapshot
     icon_generation: u64,
@@ -178,7 +196,7 @@ impl App {
     }
 
     fn step(&mut self, reverse: bool) {
-        if let Some(s) = &mut self.session {
+        if let Some(s) = self.session.as_mut().filter(|s| s.active()) {
             s.selected = switcher::cycle(s.selected, s.order.len(), reverse);
             log::info!("Selected index {}", s.selected);
             self.captures();
@@ -210,6 +228,67 @@ impl App {
         )
     }
 
+    // Keep the just-confirmed tiles visible without keeping the keyboard or
+    // intercepting clicks meant for the activated application.
+    fn input(id: Id, interactive: bool) -> Effect {
+        use iced::runtime::{
+            Action,
+            platform_specific::{self, wayland},
+            task,
+        };
+        let keyboard = if interactive {
+            KeyboardInteractivity::Exclusive
+        } else {
+            KeyboardInteractivity::None
+        };
+        let zone = wayland::layer_surface::Action::InputZone {
+            id,
+            zone: (!interactive).then(Vec::new),
+        };
+        Task::batch([
+            set_keyboard_interactivity(id, keyboard),
+            task::effect(Action::PlatformSpecific(
+                platform_specific::Action::Wayland(wayland::Action::LayerSurface(zone)),
+            )),
+        ])
+    }
+
+    fn release(&mut self) -> Effect {
+        let Some(s) = self.session.as_mut().filter(|s| s.active()) else {
+            return Task::none();
+        };
+        let handle = s.order[s.selected].clone();
+        s.feedback.released = Some(Instant::now());
+        log::debug!("Activating window on {:?} release", s.mode);
+        self.send(Cmd::ActivateToplevel(handle.clone()));
+        // A second quick tap can beat the compositor's focus notification.
+        if let Some(i) = self.windows.iter().position(|w| w.handle == handle) {
+            self.windows[..=i].rotate_right(1);
+        }
+        self.finish_feedback()
+    }
+
+    fn finish_feedback(&mut self) -> Effect {
+        let Some(s) = &self.session else {
+            return Task::none();
+        };
+        let Some(deadline) = s.feedback.deadline() else {
+            return Task::none();
+        };
+        let id = s.surface;
+        if Instant::now() >= deadline {
+            return self.hide();
+        }
+        // Reapply on the first draw: an early release can precede layer creation.
+        Task::batch([
+            Self::input(id, false),
+            Task::perform(
+                async move { tokio::time::sleep_until(deadline.into()).await },
+                move |_| cosmic::Action::App(Msg::Expire(id, deadline)),
+            ),
+        ])
+    }
+
     fn request(&mut self, action: Action) -> Effect {
         if action == Action::Daemon {
             return Task::none();
@@ -226,17 +305,18 @@ impl App {
             } => (mode, reverse, release),
             Action::Cancel => return self.hide(),
             Action::Commit(mode)
-                if self
-                    .session
-                    .as_ref()
-                    .is_some_and(|s| s.release == Release::Explicit && s.mode == mode) =>
+                if self.session.as_ref().is_some_and(|s| {
+                    s.active() && s.release == Release::Explicit && s.mode == mode
+                }) =>
             {
                 log::info!("Confirmed {mode:?} on mapped release");
-                return self.update(Msg::Confirm);
+                return self.release();
             }
             _ => return Task::none(),
         };
-        if let Some(s) = &self.session {
+        if let Some(s) = &self.session
+            && s.active()
+        {
             if s.mode == mode {
                 self.step(reverse);
             }
@@ -245,7 +325,7 @@ impl App {
         let Some(first) = self.windows.first() else {
             return Task::none();
         };
-        let Some((output, width)) = self
+        let Some((output, size)) = self
             .outputs
             .iter()
             .find(|(o, _)| first.info.output.contains(o))
@@ -256,24 +336,41 @@ impl App {
         };
         let order = self.order(mode);
         let selected = switcher::cycle(0, order.len(), reverse);
-        let id = Id::unique();
+        let (width, height) =
+            switcher::layout(mode, size, order.len()).surface_size(mode, order.len());
+        // Reuse a passive overlay on a rapid second tap. Start a fresh MRU
+        // snapshot and lifetime, even when the next chord uses the other mode.
+        let reuse = self.session.as_ref().is_some_and(|s| s.output == output);
+        let close = if reuse { Task::none() } else { self.hide() };
+        let (id, tracker) = match self.session.take() {
+            Some(previous) => (previous.surface, previous.tracker),
+            None => (Id::unique(), None),
+        };
         log::info!(
             "Opening {mode:?} ({release:?}) with {} entries",
             order.len()
         );
         self.session = Some(Session {
             surface: id,
-            tracker: None,
+            tracker,
+            opened: Instant::now(),
+            feedback: feedback::Feedback::default(),
             panel_opacity: panel::opacity(),
             held: false,
             output: output.clone(),
-            width,
+            size,
             mode,
             release,
             order,
             selected,
         });
         self.captures();
+        if reuse {
+            return Task::batch([
+                set_size(id, Some(width), Some(height)),
+                Self::input(id, true),
+            ]);
+        }
         let show = cosmic::surface::surface_task::<Msg>(
             cosmic::surface::action::simple_layer_shell::<Msg>(
                 || cosmic::surface::action::LiveSettings {
@@ -286,15 +383,15 @@ impl App {
                     keyboard_interactivity: KeyboardInteractivity::Exclusive,
                     namespace: "cosmic-switcher".into(),
                     layer: Layer::Overlay,
-                    size: Some((None, None)),
+                    size: Some((Some(width), Some(height))),
                     output: IcedOutput::Output(output.clone()),
-                    anchor: Anchor::all(),
+                    anchor: Anchor::empty(),
                     ..Default::default()
                 },
                 None::<fn() -> cosmic::Element<'static, cosmic::Action<Msg>>>,
             ),
         );
-        Task::batch([show, self.refresh_icons()])
+        Task::batch([close, show, self.refresh_icons()])
     }
 
     fn backend(&mut self, event: Event) -> Effect {
@@ -311,12 +408,10 @@ impl App {
                 let app_id = info.app_id.clone();
                 let active = info.state.contains(&State::Activated);
                 let pos = self.windows.iter().position(|w| w.handle == handle);
+                let was_active =
+                    pos.is_some_and(|i| self.windows[i].info.state.contains(&State::Activated));
+                let idx = switcher::focus_index(pos, was_active, active, self.windows.len());
                 let image = pos.and_then(|i| self.windows.remove(i).image);
-                let idx = if active {
-                    0
-                } else {
-                    pos.unwrap_or(self.windows.len())
-                };
                 self.windows.insert(
                     idx,
                     Window {
@@ -333,6 +428,9 @@ impl App {
             Event::CloseToplevel(handle) => {
                 self.windows.retain(|w| w.handle != handle);
                 if let Some(s) = &self.session {
+                    if !s.active() && s.order[s.selected] == handle {
+                        return self.hide();
+                    }
                     let order = self.order(s.mode);
                     if order.is_empty() {
                         return self.hide();
@@ -343,7 +441,9 @@ impl App {
                         .position(|h| h == &s.order[s.selected])
                         .unwrap_or(s.selected.min(order.len() - 1));
                     s.order = order;
+                    let resize = s.resize();
                     self.captures();
+                    return resize;
                 }
             }
             Event::ToplevelCapture(handle, image) => {
@@ -369,7 +469,7 @@ impl Application for App {
 
     fn init(mut core: cosmic::app::Core, flags: Request) -> (Self, Effect) {
         core.set_app_type(cosmic::core::AppType::System);
-        // Our layer spans the output. Only blur the measured panel below.
+        // Only blur the measured panel, not the transparent padding.
         core.set_auto_blur(Default::default());
         let mut app = Self {
             core,
@@ -419,19 +519,22 @@ impl Application for App {
                     self.conn = Some(Connection::from_backend(backend));
                 }
                 match event {
-                    OutputEvent::Created(info) => self
-                        .outputs
-                        .push((out, info.and_then(|i| i.logical_size).map_or(1024, |s| s.0))),
+                    OutputEvent::Created(info) => self.outputs.push((
+                        out,
+                        info.and_then(|i| i.logical_size).unwrap_or((1024, 768)),
+                    )),
                     OutputEvent::InfoUpdate(info) => {
-                        if let Some((width, _)) = info.logical_size {
+                        if let Some(size) = info.logical_size {
                             if let Some(entry) = self.outputs.iter_mut().find(|(o, _)| *o == out) {
-                                entry.1 = width;
+                                entry.1 = size;
                             }
                             if let Some(s) = &mut self.session
                                 && s.output == out
                             {
-                                s.width = width;
+                                s.size = size;
+                                let resize = s.resize();
                                 self.captures();
+                                return resize;
                             }
                         }
                     }
@@ -465,12 +568,44 @@ impl Application for App {
                     self.icons = icons;
                 }
             }
+            Msg::Drawn(id, at, content) => {
+                if let Some(s) = &mut self.session
+                    && s.surface == id
+                    && at >= s.opened
+                    && s.feedback.needs_frame(content)
+                {
+                    log::debug!(
+                        "Drawn {:?} content={content} after {:?}",
+                        s.mode,
+                        s.opened.elapsed()
+                    );
+                    s.feedback.drawn(Instant::now(), content);
+                    return self.finish_feedback();
+                }
+            }
+            Msg::Expire(id, deadline) => {
+                // Ignore timers from a previous tap or a superseded placeholder.
+                if self
+                    .session
+                    .as_ref()
+                    .is_some_and(|s| s.surface == id && s.feedback.deadline() == Some(deadline))
+                {
+                    return self.hide();
+                }
+            }
+            Msg::MappedStep(mode, reverse) => {
+                return self.request(Action::Cycle {
+                    mode,
+                    reverse,
+                    release: Release::Explicit,
+                });
+            }
             Msg::MappedCommit(mode) => return self.request(Action::Commit(mode)),
             Msg::Modifiers(id, mods) => {
                 let Some(s) = &mut self.session else {
                     return Task::none();
                 };
-                if s.surface != id || s.release != Release::Modifier {
+                if !s.active() || s.surface != id || s.release != Release::Modifier {
                     return Task::none();
                 }
                 let held = match s.mode {
@@ -480,25 +615,27 @@ impl Application for App {
                 if held {
                     s.held = true;
                 } else if s.held {
-                    return self.update(Msg::Confirm);
+                    return self.release();
                 } else {
+                    let opened = s.opened;
                     // Keyboard enter can precede the compositor's actual modifiers.
                     // A tap already released before focus must still commit.
                     return Task::perform(
                         async {
                             tokio::time::sleep(std::time::Duration::from_millis(45)).await;
                         },
-                        move |_| cosmic::Action::App(Msg::CheckRelease(id)),
+                        move |_| cosmic::Action::App(Msg::CheckRelease(id, opened)),
                     );
                 }
             }
-            Msg::CheckRelease(id) => {
-                if self
-                    .session
-                    .as_ref()
-                    .is_some_and(|s| s.surface == id && s.release == Release::Modifier && !s.held)
-                {
-                    return self.update(Msg::Confirm);
+            Msg::CheckRelease(id, opened) => {
+                if self.session.as_ref().is_some_and(|s| {
+                    s.surface == id
+                        && s.opened == opened
+                        && s.release == Release::Modifier
+                        && !s.held
+                }) {
+                    return self.release();
                 }
             }
             Msg::Step(back) => self.step(back),
@@ -509,7 +646,11 @@ impl Application for App {
                 }
             }
             Msg::Select(h) => {
-                if self.session.as_ref().is_some_and(|s| s.order.contains(&h)) {
+                if self
+                    .session
+                    .as_ref()
+                    .is_some_and(|s| s.active() && s.order.contains(&h))
+                {
                     log::debug!("Activating window");
                     self.send(Cmd::ActivateToplevel(h));
                     return self.hide();
@@ -539,7 +680,10 @@ impl Application for App {
                 Some(match code {
                     iced::keyboard::key::Code::F15 => Msg::MappedCommit(Mode::Windows),
                     iced::keyboard::key::Code::F16 => Msg::MappedCommit(Mode::Apps),
-                    _ => Msg::Step(modifiers.shift()),
+                    iced::keyboard::key::Code::F17 => {
+                        Msg::MappedStep(Mode::Windows, modifiers.shift())
+                    }
+                    _ => Msg::MappedStep(Mode::Apps, modifiers.shift()),
                 })
             }
             iced::Event::Keyboard(Keyboard::KeyPressed {
@@ -551,6 +695,8 @@ impl Application for App {
                 Named::ArrowRight | Named::ArrowDown => Some(Msg::Step(false)),
                 Named::F15 => Some(Msg::MappedCommit(Mode::Windows)),
                 Named::F16 => Some(Msg::MappedCommit(Mode::Apps)),
+                Named::F17 => Some(Msg::MappedStep(Mode::Windows, modifiers.shift())),
+                Named::F18 => Some(Msg::MappedStep(Mode::Apps, modifiers.shift())),
                 Named::Tab => Some(Msg::Step(modifiers.shift())),
                 Named::Escape => Some(Msg::Cancel),
                 Named::Enter => Some(Msg::Confirm),
@@ -569,14 +715,27 @@ impl Application for App {
         } else {
             events
         };
-        if let Some(conn) = &self.conn {
-            Subscription::batch([
-                events,
-                backend::subscription(conn.clone()).map(Msg::Backend),
-            ])
-        } else {
-            events
+        // Only subscribe until the first useful draw. A permanent frame
+        // subscription would drive redraws even on a static icon strip.
+        let mut streams = vec![events];
+        if let Some(s) = &self.session {
+            let content = s.mode == Mode::Apps
+                || self
+                    .windows
+                    .iter()
+                    .any(|w| w.handle == s.order[s.selected] && w.image.is_some());
+            if s.feedback.needs_frame(content) {
+                streams.push(if content {
+                    iced::window::frames().map(|(id, at)| Msg::Drawn(id, at, true))
+                } else {
+                    iced::window::frames().map(|(id, at)| Msg::Drawn(id, at, false))
+                });
+            }
         }
+        if let Some(conn) = &self.conn {
+            streams.push(backend::subscription(conn.clone()).map(Msg::Backend));
+        }
+        Subscription::batch(streams)
     }
     fn view(&self) -> cosmic::Element<'_, Msg> {
         unreachable!()
