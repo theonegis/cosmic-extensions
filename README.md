@@ -12,6 +12,7 @@
 | [COSMIC Icon Fix](cosmic-icon-fix/) | 修复工作区预览、应用切换与窗口切换中误显示通用齿轮的问题，兼容 Unite App Icons。 |
 | [COSMIC Switcher](cosmic-switcher/) | 用 `Super + Tab` 按应用切换，或用 `Alt + Tab` 跨显示器和工作区查看窗口标题与实时缩略图。 |
 | [COSMIC Window State](cosmic-window-state/) | 按应用记住浮动窗口的位置、大小和最大化状态，支持 Wayland 和 XWayland。 |
+| [COSMIC Tabler Icons](cosmic-tabler-icons/) | 仅在顶栏使用 Tabler 线性图标，保留动态信号、电量、天气和通知状态，独立于 Dock 与系统主题。 |
 | [COSMIC Weather](cosmic-weather/) | 在顶栏显示天气，支持多城市收藏、中文和拼音搜索、未来 5 小时及最多 5 天的预报。 |
 | [COSMIC Panel IME](cosmic-panel-ime/) | 为面板小程序转发 Wayland `text-input-v3` 协议，让支持该协议的小程序使用系统输入法候选窗。 |
 | [Quicklook](quicklook/) | 在 COSMIC Files 或桌面双击文件时使用系统默认应用。在文件管理器中按空格键用 Peek 预览，按 `Ctrl + 空格` 打开详情侧栏。 |

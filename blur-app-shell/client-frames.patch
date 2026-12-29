@@ -1,55 +1,109 @@
 --- a/src/shell/element/surface.rs
 +++ b/src/shell/element/surface.rs
-@@ -350,6 +350,54 @@
+@@ -350,6 +350,108 @@
          }
      }
  
-+    // Client-side decoration alone does not imply a shadow. Require actual
-+    // margins on the root surface, not the bounding box of subsurfaces.
++    // True means the compositor must leave this floating window's frame alone.
++    // Read current metadata at render time: parents and constraints may change
++    // after the first commit. No desktop database or per-app allowlist.
 +    pub(crate) fn client_frame(&self) -> bool {
 +        use smithay::wayland::compositor::{RectangleKind, SurfaceAttributes};
++        use smithay::xwayland::xwm::WmWindowType;
 +        if self.wechat_frame() {
 +            return true;
 +        }
-+        if !self.is_decorated(false) {
++        if let WindowSurface::X11(window) = self.0.underlying_surface() {
++            if window.is_override_redirect()
++                || window.is_transient_for().is_some()
++                || window.is_modal()
++                || !matches!(window.window_type(), None | Some(WmWindowType::Normal))
++                || window.is_skip_taskbar()
++                || window.min_size().is_some_and(|min| {
++                    min.w > 0 && min.h > 0 && Some(min) == window.max_size()
++                })
++            {
++                return true;
++            }
++            // WPS sometimes labels its auxiliary windows NORMAL.
++            match window.class().to_ascii_lowercase().as_str() {
++                "transerr" | "wpscloudsvr" | "wpsquery" | "wpsdiagnostictool" => return true,
++                "wps" | "et" | "wpp" | "wpspdf" | "wpsoffice" => {
++                    // The shell uses "WPS Office" or "<document> - WPS Office".
++                    // Standalone editors can append a compatibility-mode label.
++                    let title = window.title();
++                    let mut parts = title.rsplit(" - ");
++                    let mut brand = parts.next().unwrap_or_default();
++                    if matches!(brand, "兼容模式" | "Compatibility Mode") {
++                        brand = parts.next().unwrap_or_default();
++                    }
++                    return !matches!(brand.trim(),
++                        "WPS Office" | "WPS 文字" | "WPS 表格" | "WPS 演示" | "WPS PDF"
++                        | "WPS Writer" | "WPS Spreadsheets" | "WPS Presentation");
++                }
++                _ => {}
++            }
++            // Smithay subtracts _GTK_FRAME_EXTENTS in X11Surface::geometry().
++            // Use that content rectangle even when the app draws a shadow.
 +            return false;
 +        }
-+        match self.0.underlying_surface() {
-+            WindowSurface::X11(window) => {
-+                let e = window.frame_extents();
-+                e.left > 0 && e.right > 0 && (e.top > 0 || e.bottom > 0)
-+            }
-+            WindowSurface::Wayland(toplevel) => with_states(toplevel.wl_surface(), |data| {
-+                let Some(renderer) = data.data_map.get::<RendererSurfaceStateUserData>() else {
-+                    return false;
-+                };
-+                let Some(size) = renderer.lock().unwrap().surface_size() else {
-+                    return false;
-+                };
-+                let inset = |rect: Rectangle<i32, Logical>, min: i32| {
-+                    let left = rect.loc.x;
-+                    let top = rect.loc.y;
-+                    let right = size.w.saturating_sub(left).saturating_sub(rect.size.w);
-+                    let bottom = size.h.saturating_sub(top).saturating_sub(rect.size.h);
-+                    left >= min && right >= min && top >= 0 && bottom >= 0
-+                        && (top >= min || bottom >= min)
-+                        && rect.size.w > size.w / 2 && rect.size.h > size.h / 2
-+                };
-+                // xdg_surface.set_window_geometry excludes drop shadows.
-+                let geo = data.cached_state.get::<SurfaceCachedState>().current().geometry;
-+                if geo.is_some_and(|r| inset(r, 1)) {
++        let WindowSurface::Wayland(toplevel) = self.0.underlying_surface() else {
++            return true;
++        };
++        with_states(toplevel.wl_surface(), |data| {
++            let Some(attrs) = data.data_map.get::<XdgToplevelSurfaceData>() else {
++                return true;
++            };
++            let dialog = {
++                let attrs = attrs.lock().unwrap();
++                if attrs.parent.is_some() || attrs.dialog_hint == ToplevelDialogHint::Modal {
 +                    return true;
 +                }
-+                // Some frameless clients include the shadow in their geometry
-+                // but explicitly exclude it from a single rectangular hit area.
-+                let mut attrs = data.cached_state.get::<SurfaceAttributes>();
-+                let Some(region) = &attrs.current().input_region else { return false };
-+                let [(RectangleKind::Add, rect)] = region.rects.as_slice() else { return false };
-+                inset(*rect, 4) && rect.loc.y >= 4
-+                    && size.h - rect.loc.y - rect.size.h >= 4
-+                    && renderer.lock().unwrap().buffer().is_some_and(|buf| buffer_has_alpha(buf) == Some(true))
-+            }),
-+        }
++                attrs.dialog_hint == ToplevelDialogHint::Dialog
++            };
++            let geometry = {
++                let mut state = data.cached_state.get::<SurfaceCachedState>();
++                let current = state.current();
++                let min = current.min_size;
++                if min.w > 0 && min.h > 0 && min == current.max_size {
++                    return true;
++                }
++                // GTK 4 creates an xdg_dialog even for an ordinary root window.
++                // It still supplies window geometry and/or size constraints.
++                if dialog && current.geometry.is_none() && min.w == 0 && min.h == 0 {
++                    return true;
++                }
++                current.geometry
++            };
++            // A declared geometry already excludes toolkit shadow margins.
++            // Do not confuse a smaller hit target with valid clip coordinates.
++            let Some(renderer) = data.data_map.get::<RendererSurfaceStateUserData>() else {
++                return false;
++            };
++            let Some(size) = renderer.lock().unwrap().surface_size() else {
++                return false;
++            };
++            let inset = |rect: Rectangle<i32, Logical>, min: i32| {
++                let left = rect.loc.x;
++                let top = rect.loc.y;
++                let right = size.w.saturating_sub(left).saturating_sub(rect.size.w);
++                let bottom = size.h.saturating_sub(top).saturating_sub(rect.size.h);
++                left >= min && right >= min && top >= 0 && bottom >= 0
++                    && (top >= min || bottom >= min)
++                    && rect.size.w > size.w / 2 && rect.size.h > size.h / 2
++            };
++            if geometry.is_some_and(|r| inset(r, 1)) {
++                return false;
++            }
++            // Without content bounds, preserve the existing transparent-margin
++            // safeguard instead of drawing an outline outside the client shadow.
++            let mut attrs = data.cached_state.get::<SurfaceAttributes>();
++            let Some(region) = &attrs.current().input_region else { return false };
++            let [(RectangleKind::Add, rect)] = region.rects.as_slice() else { return false };
++            inset(*rect, 4) && rect.loc.y >= 4
++                && size.h - rect.loc.y - rect.size.h >= 4
++                && renderer.lock().unwrap().buffer().is_some_and(|buf| buffer_has_alpha(buf) == Some(true))
++        })
 +    }
 +
      pub fn is_decorated(&self, pending: bool) -> bool {

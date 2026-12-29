@@ -1,0 +1,25 @@
+#!/bin/bash
+# Run in a fresh staging directory containing the versioned recipe.
+set -euo pipefail
+cd "$(dirname "$0")"
+version=$1
+mkdir -p build
+(
+    cd build
+    apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=45 source --only-source "cosmic-applets=$version"
+    dirs=(cosmic-applets-*/)
+    [[ ${#dirs[@]} == 1 && -d ${dirs[0]} ]]
+    [[ $(dpkg-parsechangelog -l "${dirs[0]}debian/changelog" -S Version) == "$version" ]]
+    mv "${dirs[0]}" cosmic-applets-src
+    (cd cosmic-applets-src; test -d vendor || tar xf vendor.tar)
+    python3 ../customize.py history
+)
+python3 generate.py --applets-only
+python3 adapt.py
+python3 check.py
+bash compile.sh
+strip -o cosmic-applets "${CARGO_TARGET_DIR:-build/cosmic-applets-src/target}/debug/cosmic-applets"
+ldd -r ./cosmic-applets > linkage
+if grep -E 'not found|undefined symbol' linkage; then exit 1; fi
+# The dispatcher ignores an unknown argv[0], so this also checks the dynamic loader.
+timeout 10 ./cosmic-applets
