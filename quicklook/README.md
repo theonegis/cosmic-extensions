@@ -14,6 +14,10 @@
 
 文件名平时用透明背景、白字和向下偏移一个逻辑像素的暗影。悬停和选中时沿用系统高亮。改动位于 `default-open.patch` 的桌面分支，文件管理器和文件选择器继续使用原来的布局与文字样式。
 
+选中桌面文件或文件夹后，按空格或 F2 重命名，按 Enter 打开。重命名框打开时会选中扩展名前的名称。按 Home 可以在原名前追加前缀，输入框内的空格按普通字符处理，Enter 确认，Esc 取消。COSMIC Files 窗口保留空格预览。
+
+桌面重命名框沿用 COSMIC 的浮动对话框规则，单独使用 `com.system76.CosmicFilesDialog.Rename`，避免套用文件选择器保存的宽高。对话框按内容自适应，窗口创建完毕后才设置输入焦点和选区。无需清空已有的窗口记录。
+
 ## 安装
 
 独立安装时依次运行以下命令。已接入自动维护时，请按 [DAM 自动维护](../cosmic-auto-build/) 的说明同步补丁。
@@ -31,7 +35,7 @@
 
 ## 验证
 
-`./test-default.sh` 和 `./test-default.sh --desktop` 分别在虚拟桌面测试文件管理器和桌面图标。临时注册两个模拟程序，验证打开顺序、不同格式、中文路径、默认值动态切换和回车打开。测试生成的 after.png 可用于检查未知格式的选择框。
+`./test-default.sh` 和 `./test-default.sh --desktop` 分别在虚拟桌面测试文件管理器和桌面图标。临时注册两个模拟程序，验证打开顺序、不同格式、中文路径、默认值动态切换和回车打开。测试生成的 after.png 可用于检查未知格式的选择框。桌面测试还会模拟已保存的文件选择器尺寸，比较重命名框的实际大小和内容请求，验证按键、文件名与内容。用 `TEST_COMP="$HOME/.local/lib/blur-app-shell/cosmic-comp" ./test-default.sh --desktop` 可在带有窗口记忆的合成器中验证。
 
 `./verify.sh` 在独立 Xvfb、COSMIC 合成器及私有 D-Bus 中测试 PNG、文本、PDF 和 ZIP 的空格键预览和关闭。测试使用相邻 blur-app-shell 项目的 Xvfb 和系统示例 PDF，输出在临时目录。仅供本机开发使用。
 

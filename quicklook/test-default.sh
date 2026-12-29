@@ -22,7 +22,12 @@ if [[ ${1:-} != --inner ]]; then
     exec xvfb-run -a -s '-screen 0 1280x900x24' dbus-run-session -- bash test-default.sh --inner
 fi
 [[ $HOME == /tmp/default-open.* && $DISPLAY =~ ^:[0-9]+$ && $XDG_RUNTIME_DIR == "$HOME/run" ]]
-/usr/bin/cosmic-comp --no-xwayland >"$HOME/comp.log" 2>&1 & comp=$!
+if [[ ${TEST_DESKTOP:-} == 1 ]]; then
+    # Simulate an existing, large file chooser on a desktop with window memory.
+    mkdir -p "$XDG_STATE_HOME/cosmic-window-state"
+    echo '204 113 877 640 0' >"$XDG_STATE_HOME/cosmic-window-state/com.system76.CosmicFilesDialog.state"
+fi
+"${TEST_COMP:-/usr/bin/cosmic-comp}" --no-xwayland >"$HOME/comp.log" 2>&1 & comp=$!
 trap 'kill ${client:-} "$comp" 2>/dev/null || true' EXIT
 sleep 2
 export WAYLAND_DISPLAY=wayland-1
@@ -50,7 +55,7 @@ if [[ ${TEST_DESKTOP:-} == 1 ]]; then
     mkdir "$HOME/Desktop"
     echo 'XDG_DESKTOP_DIR="$HOME/Desktop"' > "$XDG_CONFIG_HOME/user-dirs.dirs"
     cp "$file" "$HOME/Desktop/"
-    env -u DISPLAY RUST_LOG=mime-apps=debug "$TEST_FILES" >"$HOME/files.log" 2>&1 & client=$!
+    env -u DISPLAY WAYLAND_DEBUG=client RUST_LOG=mime-apps=debug "$TEST_FILES" >"$HOME/files.log" 2>&1 & client=$!
 else
     printf '\000\002\003\004' >"$HOME/Samples/07.no-handler-test"
     env -u DISPLAY RUST_LOG=mime-apps=debug "$TEST_FILES" --no-daemon "$file" >"$HOME/files.log" 2>&1 & client=$!
@@ -92,6 +97,55 @@ if os.getenv('TEST_DESKTOP'):
     double_click(None)
     assert (home/'opened').read_text().splitlines()==['ZZZ '+str(next((home/'Desktop').iterdir()))]
     print('PASS: desktop top left empty, top right double click')
+    # The original file is still selected. Enter opens it, not a name editor.
+    original=next((home/'Desktop').iterdir())
+    key(0xff0d)
+    time.sleep(.4)
+    assert (home/'opened').read_text().splitlines()==['ZZZ '+str(original)]*2
+    key(32)
+    time.sleep(.6)
+    import re, subprocess
+    log=(home/'files.log').read_text()
+    # Compare actual Wayland geometry with the size requested by the content.
+    bounds=re.findall(r'set_window_geometry\(0, 0, (\d+), (\d+)\)',log)
+    minimum=re.findall(r'set_min_size\((\d+), (\d+)\)',log)
+    assert bounds and minimum, 'Space did not open a rename dialog'
+    assert bounds[-1]==minimum[-1], (bounds[-1], minimum[-1])
+    key(0xff50)  # Home, without clicking the field
+    for ch in '2026 ':
+        key(ord(ch))
+    subprocess.run(['import','-window','root',str(home/'rename.png')],check=True)
+    key(0xff0d)
+    time.sleep(1)
+    renamed=original.with_name('2026 '+original.name)
+    assert renamed.is_file() and not original.exists(), list(renamed.parent.iterdir())
+    assert renamed.read_text()=='test content\n'
+    assert len((home/'opened').read_text().splitlines())==2
+    print('PASS: Enter opens, Space renames, native size, focus, prefix and space preserved')
+    # Re-open with F2, change the field and cancel. Do not open the document.
+    def select_icon():
+        # COSMIC gives keyboard focus to the desktop layer on pointer input.
+        t.XTestFakeMotionEvent(d,0,1226,54,0)
+        for state in (1,0):
+            t.XTestFakeButtonEvent(d,1,state,0)
+            x.XSync(d,0)
+            time.sleep(.08)
+    select_icon()
+    key(0xffbf)
+    time.sleep(.6)
+    assert (home/'files.log').read_text().count('.get_toplevel(')==2
+    key(ord('7'))
+    key(0xff1b)
+    time.sleep(.4)
+    assert renamed.is_file()
+    log=(home/'files.log').read_text()
+    assert len(re.findall(r'xdg_toplevel#\d+\.destroy\(',log))==2
+    assert len((home/'opened').read_text().splitlines())==2
+    select_icon()
+    key(0xff0d)
+    time.sleep(.5)
+    assert (home/'opened').read_text().splitlines()==['ZZZ '+str(original)]*2+['ZZZ '+str(renamed)]
+    print('PASS: F2 reopens, Esc cancels, Enter opens renamed file')
     raise SystemExit
 paths=sorted((home/'Samples').iterdir())[:6]
 for i in range(6):

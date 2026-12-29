@@ -197,7 +197,58 @@
              Message::DesktopViewOptions => {
                  let mut settings = window::Settings {
                      decorations: true,
-@@ -3776,6 +3733,22 @@
+@@ -3057,16 +3014,36 @@
+                             ..Default::default()
+                         };
+
++                        let rename = match self.dialog_pages.front() {
++                            Some(DialogPage::RenameItem { name, .. }) => Some(name.clone()),
++                            _ => None,
++                        };
+                         #[cfg(target_os = "linux")]
+                         {
+-                            // Use the dialog ID to make it float
+-                            settings.platform_specific.application_id =
+-                                "com.system76.CosmicFilesDialog".to_string();
++                            // Keep the floating-dialog prefix, but never restore the file
++                            // chooser's geometry onto the autosized rename surface.
++                            settings.platform_specific.application_id = if rename.is_some() {
++                                "com.system76.CosmicFilesDialog.Rename"
++                            } else {
++                                "com.system76.CosmicFilesDialog"
++                            }
++                            .to_string();
+                         }
+
+                         let (id, command) = window::open(settings);
+                         self.windows
+                             .insert(id, Window::new(WindowKind::Dialogs(widget::Id::unique())));
++                        if let Some(name) = rename {
++                            // The desktop has no main window. Its input only exists after
++                            // the separate window has built its widget tree.
++                            let input = self.dialog_text_input.clone();
++                            return command.then(move |_| {
++                                Task::batch([
++                                    widget::text_input::focus(input.clone()),
++                                    widget::text_input::select_until_last(input.clone(), &name, '.'),
++                                ])
++                            });
++                        }
+                         return command.map(|_id| cosmic::Action::None);
+                     }
+
+@@ -3323,6 +3300,10 @@
+                 let in_surface_ids = self.surface_ids.values().any(|id| *id == window_id);
+                 #[cfg(not(all(feature = "wayland", feature = "desktop-applet")))]
+                 let in_surface_ids = false;
++                if in_surface_ids && self.dialog_pages.front().is_some() {
++                    // Do not let repeated Space or Enter reach the icons behind a dialog.
++                    return Task::none();
++                }
+                 if self.core.main_window_id() == Some(window_id) || in_surface_ids {
+                     let entity = self.tab_model.active();
+                     for (key_bind, action) in &self.key_binds {
+@@ -3776,6 +3757,22 @@
                          .map(|parent| self.open_tab(Location::Path(parent), true, Some(vec![path])))
                  }));
              }
@@ -220,6 +271,16 @@
              Message::OpenWithBrowse => match self.dialog_pages.pop_front() {
                  Some((
                      DialogPage::OpenWith {
+@@ -4253,6 +4250,9 @@
+                                 }))
+                             })
+                             .collect();
++                        if matches!(self.mode, Mode::Desktop) {
++                            return Task::batch(tasks);
++                        }
+                         let tasks = tasks.into_iter().chain([
+                             widget::text_input::focus(self.dialog_text_input.clone()),
+                             widget::text_input::select_until_last(
 --- a/src/menu.rs
 +++ b/src/menu.rs
 @@ -290,6 +290,16 @@
@@ -450,3 +511,18 @@
 
              //TODO: HACK If we don't reach the bottom of the view, go ahead and add a spacer to do that
              {
+--- a/src/key_bind.rs
++++ b/src/key_bind.rs
+@@ -43,7 +43,11 @@
+     bind!([Ctrl, Shift], Key::Character("n".into()), NewFolder);
+     bind!([], Key::Named(Named::Enter), Open);
+     bind!([Ctrl], Key::Character(" ".into()), Preview);
+-    bind!([], Key::Character(" ".into()), QuickLook);
++    if matches!(mode, tab::Mode::Desktop) {
++        bind!([], Key::Character(" ".into()), Rename);
++    } else {
++        bind!([], Key::Character(" ".into()), QuickLook);
++    }
+
+     bind!([Ctrl], Key::Character("h".into()), ToggleShowHidden);
+     bind!([Ctrl], Key::Character("a".into()), SelectAll);

@@ -16,7 +16,7 @@
 | [COSMIC Weather](cosmic-weather/) | 在顶栏显示天气，支持多城市收藏、中文和拼音搜索、未来 5 小时及最多 5 天的预报。 |
 | [COSMIC Desktop Widgets](cosmic-desktop-widgets/) | 在桌面独立拖动磨砂玻璃天气、月历和异形 CPU 与内存监控组件。 |
 | [COSMIC Panel IME](cosmic-panel-ime/) | 为面板小程序转发 Wayland `text-input-v3` 协议，让支持该协议的小程序使用系统输入法候选窗。 |
-| [Quicklook](quicklook/) | 在 COSMIC Files 或桌面双击文件时使用系统默认应用。在文件管理器中按空格键用 Peek 预览，按 `Ctrl + 空格` 打开详情侧栏。 |
+| [Quicklook](quicklook/) | 在 COSMIC Files 或桌面双击文件时使用系统默认应用。桌面选中图标后按空格或 F2 重命名，按 Enter 打开。在文件管理器中按空格键用 Peek 预览，按 `Ctrl + 空格` 打开详情侧栏。 |
 | [Unite App Icons](unite-app-icons/) | 配合 Colloid 图标主题和 Desktop Appearance Manager 统一应用图标的视觉尺寸，保留原始图标和启动命令。 |
 
 ## 近期更新
