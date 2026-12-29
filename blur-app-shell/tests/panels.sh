@@ -69,10 +69,15 @@ for name, area in [('search', (680, 257, 872, 289)), ('switch', (606, 322, 670, 
     def stats(strength):
         im = Image.open(Path.home() / f'{name}-{strength}.png').convert('L')
         assert ImageStat.Stat(im.crop((94, 258, 250, 289))).stddev[0] > 95
-        return ImageStat.Stat(im.crop(area))
-    low, high = stats(1), stats(14)
-    print(name, 'contrast', low.stddev[0], high.stddev[0], 'high mean', high.mean[0])
-    assert low.stddev[0] > 15 and high.stddev[0] < 4
+        # Vertical stripes vary horizontally. Measure every row separately so
+        # a horizontal selection edge is not mistaken for background contrast.
+        x0,y0,x1,y1 = area
+        stripes = [ImageStat.Stat(im.crop((x0,y,x1,y+1))).stddev[0] for y in range(y0,y1)]
+        return ImageStat.Stat(im.crop(area)), stripes
+    _, low_rows = stats(1)
+    high, high_rows = stats(14)
+    print(name, 'row contrast', min(low_rows), max(high_rows), 'high mean', high.mean[0])
+    assert min(low_rows) > 15 and max(high_rows) < 4
     # Both panel backgrounds should be halfway between the theme base and gray.
     assert (177 < high.mean[0] < 201) if name == 'search' else (62 < high.mean[0] < 93)
 PY

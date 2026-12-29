@@ -20,7 +20,11 @@ static struct xdg_wm_dialog_v1 *dialogs;
 static struct wl_compositor *comp;
 static struct wl_shm *shm;
 static struct xdg_wm_base *shell;
-static int ready;
+static int ready, configured_w, configured_h;
+static void toplevel_size(void *data, struct xdg_toplevel *t, int32_t w, int32_t h, struct wl_array *states) {
+    configured_w=w;
+    configured_h=h;
+}
 static void global(void *data, struct wl_registry *r, uint32_t n, const char *s, uint32_t v) {
     if (!strcmp(s,"zxdg_decoration_manager_v1"))
         decorations=wl_registry_bind(r,n,&zxdg_decoration_manager_v1_interface,1);
@@ -32,6 +36,7 @@ static void global(void *data, struct wl_registry *r, uint32_t n, const char *s,
 }
 static void configure(void *data, struct xdg_surface *s, uint32_t serial) {
     xdg_surface_ack_configure(s,serial);
+    if (data && ready) wl_surface_commit(data);
     ready=1;
 }
 static void ping(void *data,struct xdg_wm_base *s,uint32_t serial) {
@@ -51,8 +56,11 @@ int main(int argc,char **argv) {
     struct wl_surface *surface=wl_compositor_create_surface(comp);
     struct xdg_surface *xdg=xdg_wm_base_get_xdg_surface(shell,surface);
     const struct xdg_surface_listener xl={.configure=configure};
-    xdg_surface_add_listener(xdg,&xl,NULL);
+    int cover=!strcmp(argv[1],"maximized") || !strcmp(argv[1],"fullscreen");
+    xdg_surface_add_listener(xdg,&xl,cover ? surface : NULL);
     struct xdg_toplevel *top=xdg_surface_get_toplevel(xdg);
+    const struct xdg_toplevel_listener tl={.configure=toplevel_size};
+    if (cover) xdg_toplevel_add_listener(top,&tl,NULL);
     uint32_t requested=0;
     const struct zxdg_toplevel_decoration_v1_listener dl={.configure=mode_changed};
     if (!strcmp(argv[1],"wl-csd") || !strcmp(argv[1],"wl-ssd")) {
@@ -76,7 +84,9 @@ int main(int argc,char **argv) {
     xdg_toplevel_set_app_id(top, app_id);
     int fixed = !strcmp(argv[1], "fixed") || !strcmp(argv[1], "fixed-geometry");
     int gtk = !strcmp(argv[1], "gtk-main");
-    int modal = !strcmp(argv[1], "modal") || !strcmp(argv[1], "modal-geometry");
+    int modal = !strncmp(argv[1], "modal", 5);
+    if (!strcmp(argv[1],"maximized")) xdg_toplevel_set_maximized(top);
+    if (!strcmp(argv[1],"fullscreen")) xdg_toplevel_set_fullscreen(top,NULL);
     if (fixed) {
         xdg_toplevel_set_min_size(top,620,390);
         xdg_toplevel_set_max_size(top,620,390);
@@ -90,14 +100,21 @@ int main(int argc,char **argv) {
     wl_surface_commit(surface);
     while(!ready) assert(wl_display_dispatch(d)>=0);
     const char *mode=argv[1];
-    enum { W=660,H=430 };
-    int scale=!strcmp(mode,"geometry-hidpi")?2:1;
+    // Commit the initial size and acknowledge subsequent state changes.
+    int W=cover?configured_w:660,H=cover?configured_h:430;
+    assert(W>0 && H>0);
+    int scale=strstr(mode,"hidpi")?2:1;
     int N=W*H*4*scale*scale;
     wl_surface_set_buffer_scale(surface,scale);
     int left=20,right=20,top_margin=20,bottom=20;
     if (!strcmp(argv[1],"geometry-offset")) { left=7; right=35; top_margin=13; bottom=41; }
     if (!strcmp(argv[1],"geometry-wide")) { left=51; right=29; top_margin=9; bottom=33; }
-    int solid=!strcmp(mode,"plain") || !strcmp(mode,"wl-document") ||
+    if (!strcmp(mode,"halo-offset") || !strcmp(mode,"halo-hidpi")) {
+        left=7; right=35; top_margin=13; bottom=41;
+    }
+    if (!strcmp(mode,"alpha-solid") || !strcmp(mode,"opaque-understated"))
+        left=right=top_margin=bottom=0;
+    int solid=cover || !strncmp(mode,"popup",5) || !strcmp(mode,"plain") || !strcmp(mode,"wl-document") ||
               !strcmp(mode,"wl-csd") || !strcmp(mode,"wl-ssd");
     if (solid) left=right=top_margin=bottom=0;
     if (!strcmp(mode,"input-thin")) { left=1; right=3; top_margin=2; bottom=1; }
@@ -108,16 +125,20 @@ int main(int argc,char **argv) {
     int w=W-left-right,h=H-top_margin-bottom;
     int fd=memfd_create("frame-test",MFD_CLOEXEC);
     assert(fd>=0 && ftruncate(fd,N)==0);
-    uint32_t *pixels=mmap(NULL,N,PROT_WRITE,MAP_SHARED,fd,0);
+    uint32_t *pixels=mmap(NULL,N,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);
     assert(pixels!=MAP_FAILED);
     for(int y=0;y<H*scale;y++) for(int x=0;x<W*scale;x++)
         pixels[y*W*scale+x]=(x>=left*scale && x<(W-right)*scale &&
-                              y>=top_margin*scale && y<(H-bottom)*scale)?0xffffffff:0;
+                              y>=top_margin*scale && y<(H-bottom)*scale)?0xffffffff:
+                              (!strncmp(mode,"halo-",5) || !strcmp(mode,"modal-shadow") || !strcmp(mode,"modal-loses-shadow")?0x30000000:0);
     struct wl_shm_pool *pool=wl_shm_create_pool(shm,fd,N);
     struct wl_buffer *buf=wl_shm_pool_create_buffer(pool,0,W*scale,H*scale,4*W*scale,
         solid?WL_SHM_FORMAT_XRGB8888:WL_SHM_FORMAT_ARGB8888);
     if(gtk || strstr(argv[1], "geometry"))
         xdg_surface_set_window_geometry(xdg,left,top_margin,w,h);
+    // Partial frame extents still include ten pixels of transparent margin.
+    if (!strcmp(mode,"geometry-partial"))
+        xdg_surface_set_window_geometry(xdg,10,10,W-20,H-20);
     // Some toolkits report the entire buffer as the window, including padding.
     if (!strncmp(mode,"input-",6) || !strcmp(mode,"opaque-inset") || !strcmp(mode,"alpha-full"))
         xdg_surface_set_window_geometry(xdg,0,0,W,H);
@@ -137,8 +158,73 @@ int main(int argc,char **argv) {
         if (strcmp(mode,"opaque-inset")) wl_surface_set_input_region(surface,reg);
         wl_region_destroy(reg);
     }
+    if (!strcmp(mode,"opaque-understated")) {
+        struct wl_region *reg=wl_compositor_create_region(comp);
+        wl_region_add(reg,5,5,W-10,H-10);
+        wl_surface_set_opaque_region(surface,reg);
+        wl_region_destroy(reg);
+    }
+    // A mapped window may submit a transparent placeholder before the UI.
+    if (!strcmp(mode,"late-body")) {
+        int empty_fd=memfd_create("initial-transparent",MFD_CLOEXEC);
+        assert(empty_fd>=0 && ftruncate(empty_fd,N)==0);
+        struct wl_shm_pool *empty_pool=wl_shm_create_pool(shm,empty_fd,N);
+        struct wl_buffer *empty=wl_shm_pool_create_buffer(empty_pool,0,W,H,4*W,WL_SHM_FORMAT_ARGB8888);
+        wl_surface_attach(surface,empty,0,0);
+        wl_surface_damage(surface,0,0,W,H);
+        wl_surface_commit(surface);
+        wl_display_roundtrip(d);
+        usleep(250000);
+    }
     wl_surface_attach(surface,buf,0,0);
     wl_surface_damage(surface,0,0,W,H);
     wl_surface_commit(surface);
+    // A user switching focus or appearance may change only edge alpha.
+    if (!strcmp(mode,"modal-gains-shadow") || !strcmp(mode,"modal-loses-shadow")) {
+        wl_display_roundtrip(d);
+        usleep(420000);
+        int f=memfd_create("changed-shadow",MFD_CLOEXEC);
+        assert(f>=0 && ftruncate(f,N)==0);
+        uint32_t *px=mmap(NULL,N,PROT_WRITE,MAP_SHARED,f,0);
+        assert(px!=MAP_FAILED);
+        for (int i=0;i<W*H;i++)
+            px[i]=pixels[i]==0xffffffff ? 0xffffffff :
+                (!strcmp(mode,"modal-gains-shadow")?0x30000000:0);
+        struct wl_shm_pool *pp=wl_shm_create_pool(shm,f,N);
+        struct wl_buffer *pb=wl_shm_pool_create_buffer(pp,0,W,H,W*4,WL_SHM_FORMAT_ARGB8888);
+        wl_surface_attach(surface,pb,0,0);
+        wl_surface_damage(surface,0,0,W,H);
+        wl_surface_commit(surface);
+    }
+    // Real xdg_popup over a white parent. Equal geometry and padding,
+    // only one paints a low-alpha native shadow in the margin.
+    if (!strncmp(mode,"popup",5)) {
+        wl_display_roundtrip(d);
+        struct wl_surface *child=wl_compositor_create_surface(comp);
+        struct xdg_surface *cs=xdg_wm_base_get_xdg_surface(shell,child);
+        xdg_surface_add_listener(cs,&xl,NULL);
+        struct xdg_positioner *pos=xdg_wm_base_create_positioner(shell);
+        enum { A=220, B=140, P=20, U=A+2*P, V=B+2*P };
+        xdg_positioner_set_size(pos,A,B);
+        xdg_positioner_set_anchor_rect(pos,W/2-1,H/2-1,2,2);
+        xdg_surface_get_popup(cs,xdg,pos);
+        ready=0;
+        wl_surface_commit(child);
+        while(!ready) assert(wl_display_dispatch(d)>=0);
+        int f=memfd_create("popup-test",MFD_CLOEXEC);
+        assert(f>=0 && ftruncate(f,U*V*4)==0);
+        uint32_t *px=mmap(NULL,U*V*4,PROT_WRITE,MAP_SHARED,f,0);
+        assert(px!=MAP_FAILED);
+        uint32_t outside=!strcmp(mode,"popup-shadow")?0x30000000:0;
+        uint32_t fill=!strcmp(mode,"popup-white")?0xffffffff:0xffff0000;
+        for (int y=0;y<V;y++) for(int x=0;x<U;x++)
+            px[y*U+x]=(x>=P && y>=P && x<U-P && y<V-P)?fill:outside;
+        struct wl_shm_pool *pp=wl_shm_create_pool(shm,f,U*V*4);
+        struct wl_buffer *pb=wl_shm_pool_create_buffer(pp,0,U,V,U*4,WL_SHM_FORMAT_ARGB8888);
+        xdg_surface_set_window_geometry(cs,P,P,A,B);
+        wl_surface_attach(child,pb,0,0);
+        wl_surface_damage(child,0,0,U,V);
+        wl_surface_commit(child);
+    }
     while(wl_display_dispatch(d)>=0) {}
 }

@@ -1,6 +1,16 @@
 --- a/src/shell/element/surface.rs
 +++ b/src/shell/element/surface.rs
-@@ -350,8 +350,160 @@
+@@ -77,6 +77,9 @@
+     },
+ };
+
++mod frame;
++pub(super) use frame::FrameRole;
++
+ /// The [`DrmNode`] the surface's currently committed buffer was allocated on, if it is a dmabuf.
+ fn buffer_node(data: &SurfaceData) -> Option<DrmNode> {
+     let surface_state = data.data_map.get::<RendererSurfaceStateUserData>()?;
+@@ -350,8 +353,126 @@
          }
      }
 
@@ -39,54 +49,25 @@
 +        }
 +    }
 +
-+    // Use Smithay logical coordinates for both backends. Region hints can veto
-+    // an outline, never move it or change the client's input/resize area.
-+    fn uncertain_frame(data: &SurfaceData, bounds: Option<Rectangle<i32, Logical>>) -> bool {
-+        use smithay::wayland::compositor::SurfaceAttributes;
-+        let Some(state) = data.data_map.get::<RendererSurfaceStateUserData>() else {
-+            return true;
-+        };
-+        let state = state.lock().unwrap();
-+        let Some(size) = state.surface_size() else { return true };
-+        let full = Rectangle::from_size(size);
-+        let rect = bounds.unwrap_or(full);
-+        if rect.size.w <= 0 || rect.size.h <= 0 || !full.contains_rect(rect) {
-+            return true;
-+        }
-+        // Probe the straight sides, not the corners. Works with asymmetric
-+        // shadows and unions/subtractions without scanning pixels or textures.
-+        let (x, y) = (rect.loc.x, rect.loc.y);
-+        let (w, h) = (rect.size.w, rect.size.h);
-+        let sides = [
-+            (x, y + h / 2), (x + w - 1, y + h / 2),
-+            (x + w / 2, y), (x + w / 2, y + h - 1),
-+        ];
-+        let mut attrs = data.cached_state.get::<SurfaceAttributes>();
-+        if let Some(input) = &attrs.current().input_region
-+            && sides.iter().any(|&point| !input.contains(point))
-+        {
-+            return true;
-+        }
-+        // Smithay includes the whole surface here for opaque buffer formats.
-+        if let Some(opaque) = state.opaque_regions() {
-+            return !sides.iter().all(|&point| opaque.iter().any(|r| r.contains(point)));
-+        }
-+        // A full-size ARGB geometry can still include a transparent halo.
-+        // Only trust an inset window geometry or the COSMIC corner protocol.
-+        rect == full && surface_corners(data, size).is_none()
-+    }
-+
-+    // True means the compositor must leave this window's frame alone.
 +    // Read current metadata at render time: parents and constraints may change
 +    // after the first commit. No desktop database or per-app allowlist.
-+    pub(crate) fn client_frame(&self) -> bool {
++    pub(super) fn frame_role(&self) -> FrameRole {
++        use FrameRole::*;
 +        use smithay::xwayland::xwm::WmWindowType;
-+        if self.wechat_frame() || self.is_splash() {
-+            return true;
++        if self.is_splash() {
++            return Bare;
++        }
++        if self.wechat_frame() && !matches!(self.title().as_str(), "微信" | "WeChat") {
++            return Auxiliary;
 +        }
 +        if let WindowSurface::X11(window) = self.0.underlying_surface() {
++            use WmWindowType::*;
 +            if window.is_override_redirect()
-+                || window.is_transient_for().is_some()
++                || matches!(window.window_type(), Some(Dnd | Desktop | Dock | Notification | Splash | Tooltip | Toolbar))
++            {
++                return Bare;
++            }
++            if window.is_transient_for().is_some()
 +                || window.is_modal()
 +                || !matches!(window.window_type(), None | Some(WmWindowType::Normal))
 +                || window.is_skip_taskbar()
@@ -94,11 +75,11 @@
 +                    min.w > 0 && min.h > 0 && Some(min) == window.max_size()
 +                })
 +            {
-+                return true;
++                return Auxiliary;
 +            }
 +            // WPS sometimes labels its auxiliary windows NORMAL.
 +            match window.class().to_ascii_lowercase().as_str() {
-+                "transerr" | "wpscloudsvr" | "wpsquery" | "wpsdiagnostictool" => return true,
++                "transerr" | "wpscloudsvr" | "wpsquery" | "wpsdiagnostictool" => return Auxiliary,
 +                "wps" | "et" | "wpp" | "wpspdf" | "wpsoffice" => {
 +                    // The shell uses "WPS Office" or "<document> - WPS Office".
 +                    // Standalone editors can append a compatibility-mode label.
@@ -111,46 +92,41 @@
 +                    if !matches!(brand.trim(),
 +                        "WPS Office" | "WPS 文字" | "WPS 表格" | "WPS 演示" | "WPS PDF"
 +                        | "WPS Writer" | "WPS Spreadsheets" | "WPS Presentation") {
-+                        return true;
++                        return Auxiliary;
 +                    }
 +                }
 +                _ => {}
 +            }
-+            // geometry() has already subtracted _GTK_FRAME_EXTENTS.
-+            let bounds = (window.frame_extents() != Default::default()).then(|| window.geometry());
-+            return window.wl_surface().is_none_or(|surface| {
-+                with_states(&surface, |data| Self::uncertain_frame(data, bounds))
-+            });
++            return Main;
 +        }
 +        let WindowSurface::Wayland(toplevel) = self.0.underlying_surface() else {
-+            return true;
++            return Bare;
 +        };
 +        with_states(toplevel.wl_surface(), |data| {
 +            let Some(attrs) = data.data_map.get::<XdgToplevelSurfaceData>() else {
-+                return true;
++                return Bare;
 +            };
 +            let dialog = {
 +                let attrs = attrs.lock().unwrap();
 +                if attrs.parent.is_some() || attrs.dialog_hint == ToplevelDialogHint::Modal {
-+                    return true;
++                    return Auxiliary;
 +                }
 +                attrs.dialog_hint == ToplevelDialogHint::Dialog
 +            };
-+            let geometry = {
++            {
 +                let mut state = data.cached_state.get::<SurfaceCachedState>();
 +                let current = state.current();
 +                let min = current.min_size;
 +                if min.w > 0 && min.h > 0 && min == current.max_size {
-+                    return true;
++                    return Auxiliary;
 +                }
 +                // GTK 4 creates an xdg_dialog even for an ordinary root window.
 +                // A resizable application normally specifies a minimum size.
 +                if dialog && min.w == 0 && min.h == 0 {
-+                    return true;
++                    return Auxiliary;
 +                }
-+                current.geometry
-+            };
-+            Self::uncertain_frame(data, geometry)
++                Main
++            }
 +        })
 +    }
 +
@@ -162,7 +138,7 @@
              WindowSurface::Wayland(toplevel) => {
                  let kde_state = with_states(toplevel.wl_surface(), |states| {
                      states
-@@ -370,8 +522,24 @@
+@@ -370,8 +491,24 @@
 
                  kde_state.or(xdg_state).unwrap_or(true)
              }
@@ -189,8 +165,105 @@
      }
 
      pub fn try_force_undecorated(&self, enable: bool) {
-@@ -948,7 +1116,13 @@
-         let mut geometry = self.0.geometry().to_f64();
+@@ -880,6 +1017,41 @@
+         self.0.user_data()
+     }
+
++    pub(super) fn unshadowed_bounds<R: AsGlowRenderer>(
++        &self,
++        renderer: &mut R,
++    ) -> Option<Rectangle<i32, Logical>>
++    where
++        R::TextureId: Clone + 'static,
++    {
++        frame::unshadowed(renderer, self.wl_surface()?.as_ref(), self.is_resizing(false).unwrap_or(false))
++    }
++
++    pub(crate) fn popup_shadow<R: AsGlowRenderer>(
++        renderer: &mut R,
++        surface: &WlSurface,
++        location: Point<i32, Physical>,
++        scale: Scale<f64>,
++        alpha: f32,
++        radii: [u8; 4],
++        dark_mode: bool,
++    ) -> Option<SurfaceRenderElement<R>>
++    where
++        R::TextureId: Clone + 'static,
++    {
++        use super::{CosmicMappedKey, CosmicMappedKeyInner};
++        use smithay::reexports::wayland_server::Resource;
++        let mut geo = frame::unshadowed(renderer, surface, false)?.to_f64();
++        geo.loc += location.to_f64().to_logical(scale);
++        let key = CosmicMappedKey(CosmicMappedKeyInner::Popup(surface.downgrade()));
++        Some(SurfaceRenderElement::PopupShadow(
++            crate::backend::render::shadow::ShadowShader::element(
++                renderer, key, geo.to_i32_round().as_local(), radii,
++                alpha * 0.75, scale.x, dark_mode,
++            ),
++        ))
++    }
++
+     pub fn push_popup_render_elements<R>(
+         &self,
+         renderer: &mut R,
+@@ -888,6 +1060,7 @@
+         alpha: f32,
+         scanout_node: Option<DrmNode>,
+         blur_strength: usize,
++        dark_mode: bool,
+         push: &mut dyn FnMut(SurfaceRenderElement<R>),
+     ) where
+         R: Renderer + ImportAll + AsGlowRenderer,
+@@ -921,7 +1094,17 @@
+                         scanout_kind_eval(None, scanout_node, alpha),
+                         push,
+                         None,
+-                    )
++                    );
++                    // Front to back: below this popup, above its parent.
++                    // Input-method popups have a separate role and style.
++                    if matches!(popup, smithay::desktop::PopupKind::Xdg(_)) {
++                        if let Some(shadow) = Self::popup_shadow(
++                            renderer, popup.wl_surface(), location + offset,
++                            scale, alpha, radii, dark_mode,
++                        ) {
++                            push(shadow);
++                        }
++                    }
+                 }
+             }
+             WindowSurface::X11(_) => {}
+@@ -945,10 +1128,40 @@
+         R: Renderer + ImportAll + AsGlowRenderer,
+         R::TextureId: Clone + 'static,
+     {
+-        let mut geometry = self.0.geometry().to_f64();
++        self.push_framed_render_elements(
++            renderer, location, scale, alpha, scanout_override, scanout_node, should_clip,
++            None, radii, blur_strength, push_above, push_below,
++        )
++    }
++
++    pub(super) fn push_framed_render_elements<R>(
++        &self,
++        renderer: &mut R,
++        location: Point<i32, Physical>,
++        scale: Scale<f64>,
++        alpha: f32,
++        scanout_override: Option<bool>,
++        scanout_node: Option<DrmNode>,
++        should_clip: bool,
++        frame: Option<Rectangle<i32, Logical>>,
++        radii: [u8; 4],
++        blur_strength: usize,
++        push_above: &mut dyn FnMut(SurfaceRenderElement<R>),
++        push_below: Option<&mut dyn FnMut(SurfaceRenderElement<R>)>,
++    ) where
++        R: Renderer + ImportAll + AsGlowRenderer,
++        R::TextureId: Clone + 'static,
++    {
++        let mut geometry = frame.unwrap_or_else(|| self.0.geometry()).to_f64();
          geometry.loc += location.to_f64().to_logical(scale);
 
 -        let effect = crate::app_blur::lookup(|| self.app_id());
@@ -204,92 +277,682 @@
          let (alpha, blur_strength, scanout_override) = match effect {
              Some(rule) => (alpha * rule.opacity as f32 / 100.0, rule.strength, Some(false)),
              None => (alpha, blur_strength, scanout_override),
+--- /dev/null
++++ b/src/shell/element/surface/frame.rs
+@@ -0,0 +1,312 @@
++// Window geometry drives placement and input. Only change the rectangles
++// used to paint a standalone window, its focus ring and its shadow.
++use super::{
++    AsGlowRenderer, CosmicSurface, Logical, Mutex, Rectangle, RendererSurfaceStateUserData, Size,
++    SurfaceData, WaylandFocus, with_states,
++};
++use smithay::{
++    backend::{
++        allocator::Fourcc,
++        renderer::{
++            Texture,
++            utils::{CommitCounter, SurfaceView, import_surface},
++        },
++    },
++    utils::{Buffer, Transform},
++    wayland::compositor::{RectangleKind, SurfaceAttributes},
++};
++
++type Rect = Rectangle<i32, Logical>;
++
++#[derive(Clone, Copy, PartialEq, Eq)]
++pub(in crate::shell::element) enum FrameRole {
++    Main,
++    Auxiliary,
++    Bare,
++}
++
++#[derive(PartialEq, Clone, Copy)]
++struct Key {
++    bounds: Rect,
++    view: SurfaceView,
++    scale: i32,
++    transform: Transform,
++    hint: Option<Rect>,
++}
++
++#[derive(Clone, Copy)]
++struct Sample {
++    key: Key,
++    bounds: Rect,
++    commit: CommitCounter,
++    attempts: u8,
++    checked: std::time::Instant,
++    shadow: bool,
++}
++
++#[derive(Default)]
++struct Cache(Mutex<Option<Sample>>);
++
++// Find the body rather than the first faint shadow pixel. Reject empty lines
++// and measurements that would discard most of a window.
++fn span(line: &[u8]) -> Option<(i32, i32)> {
++    let alpha = line.chunks_exact(4).map(|p| p[3]);
++    let peak = alpha.clone().max()?;
++    if peak == 0 {
++        return None;
++    }
++    let threshold = (u16::from(peak) * 3 / 5).max(1) as u8;
++    let left = alpha.clone().position(|a| a >= threshold)?;
++    let end = alpha.len() - alpha.rev().position(|a| a >= threshold)?;
++    (end - left > line.len() / 8).then_some((left as i32, end as i32))
++}
++
++// One antialiased edge pixel alone is not a drop shadow. A nonempty
++// translucent fringe outside either axis is enough to defer to the client.
++fn profile(line: &[u8]) -> Option<(i32, i32, bool)> {
++    let (start, end) = span(line)?;
++    let visible = |bytes: &[u8]| bytes.chunks_exact(4).filter(|p| p[3] > 0).nth(1).is_some();
++    let shadow = visible(&line[..start as usize * 4]) || visible(&line[end as usize * 4..]);
++    Some((start, end, shadow))
++}
++
++fn measure<R: AsGlowRenderer>(
++    renderer: &mut R,
++    data: &SurfaceData,
++    key: Key,
++) -> Option<(Rect, bool)>
++where
++    R::TextureId: Clone + 'static,
++{
++    // Use the renderer's existing texture. Copy just two one-pixel strips
++    // from the root surface, never the composited output. Keep no pixel data.
++    import_surface(renderer, data).ok()?;
++    let state = data
++        .data_map
++        .get::<RendererSurfaceStateUserData>()?
++        .lock()
++        .ok()?;
++    let texture = state.texture(renderer.context_id())?.clone();
++    let size = state.buffer_size()?;
++    drop(state);
++    let view = key.view;
++    let bounds = key.bounds;
++    let scale = key.scale as f64;
++    let source = view
++        .src
++        .to_buffer(scale, key.transform, &size.to_f64())
++        .to_i32_round();
++    if source.is_empty() || !Rectangle::from_size(texture.size()).contains_rect(source) {
++        return None;
++    }
++    let (w, h) = (source.size.w, source.size.h);
++    let (x, y) = (source.loc.x, source.loc.y);
++    let row = renderer
++        .copy_texture(
++            &texture,
++            Rectangle::new((x, y + h / 2).into(), (w, 1).into()),
++            Fourcc::Abgr8888,
++        )
++        .ok()?;
++    let col = renderer
++        .copy_texture(
++            &texture,
++            Rectangle::new((x + w / 2, y).into(), (1, h).into()),
++            Fourcc::Abgr8888,
++        )
++        .ok()?;
++    let (l, r, horizontal) = profile(renderer.map_texture(&row).ok()?)?;
++    let (t, b, vertical) = profile(renderer.map_texture(&col).ok()?)?;
++    let pixels = Rectangle::<i32, Buffer>::new((l, t).into(), (r - l, b - t).into());
++    let logical = key
++        .transform
++        .invert()
++        .transform_rect_in(pixels, &source.size);
++    let extent = key.transform.invert().transform_size(source.size);
++    let convert = |v: i32, n: i32, dst: i32| (v as f64 * dst as f64 / n as f64).round() as i32;
++    let left = convert(logical.loc.x, extent.w, view.dst.w);
++    let top = convert(logical.loc.y, extent.h, view.dst.h);
++    let right = convert(logical.loc.x + logical.size.w, extent.w, view.dst.w);
++    let bottom = convert(logical.loc.y + logical.size.h, extent.h, view.dst.h);
++    bounds
++        .intersection(Rect::new(
++            (left, top).into(),
++            (right - left, bottom - top).into(),
++        ))
++        .map(|rect| (rect, horizontal || vertical))
++}
++
++fn body<R: AsGlowRenderer>(
++    renderer: &mut R,
++    data: &SurfaceData,
++    geometry: Option<Rect>,
++    resizing: bool,
++) -> Option<(Rect, bool)>
++where
++    R::TextureId: Clone + 'static,
++{
++    let state = data
++        .data_map
++        .get::<RendererSurfaceStateUserData>()?
++        .lock()
++        .ok()?;
++    let view = state.view()?;
++    let full = Rect::from_size(view.dst);
++    // Unclipped surfaces retain pixels outside the declared geometry.
++    // Inspect the full surface so transparent padding and a real halo differ.
++    let bounds = geometry.unwrap_or(full);
++    if bounds.is_empty() || !full.contains_rect(bounds) {
++        return None;
++    }
++    let opaque = state.opaque_regions().unwrap_or_default();
++    // A declared rectangle can still contain part of a transparent margin.
++    // Intersect the measured body with it, never subtract both sets of insets.
++    if opaque.iter().any(|r| r.contains_rect(bounds)) {
++        return Some((bounds, false));
++    }
++    // Prefer a broad rectangular hint over guessing when a texture is
++    // unreadable. Do not use small interactive islands as the window frame.
++    let broad = |r: Rect| r.size.w > bounds.size.w / 2 && r.size.h > bounds.size.h / 2;
++    let hint = opaque
++        .iter()
++        .filter_map(|r| r.intersection(bounds))
++        .filter(|r| broad(*r))
++        .max_by_key(|r| i64::from(r.size.w) * i64::from(r.size.h))
++        .or_else(|| {
++            let mut attrs = data.cached_state.get::<SurfaceAttributes>();
++            let region = attrs.current().input_region.as_ref()?;
++            if let [(RectangleKind::Add, rect)] = region.rects.as_slice() {
++                rect.intersection(bounds).filter(|r| broad(*r))
++            } else {
++                None
++            }
++        });
++    let key = Key {
++        bounds,
++        view,
++        scale: state.buffer_scale(),
++        transform: state.buffer_transform(),
++        hint,
++    };
++    let commit = state.current_commit();
++    let cache = data.data_map.get_or_insert_threadsafe(Cache::default);
++    let old = *cache.0.lock().ok()?;
++    let mut attempts = 0;
++    if let Some(last) = old {
++        if last.key == key {
++            if last.commit == commit {
++                return Some((last.bounds, last.shadow));
++            }
++            // A focus change can change only the shadow, without a resize.
++            // Skip interior-only repaints. Limit synchronous texture reads
++            // for clients that damage their entire surface every frame.
++            let same_edges = if key.transform == Transform::Normal
++                && key.scale == 1
++                && key.view.src == Rect::from_size(key.view.dst).to_f64()
++            {
++                let mut inner = last.bounds;
++                inner.loc += (1, 1).into();
++                inner.size.w -= 2;
++                inner.size.h -= 2;
++                !inner.is_empty()
++                    && state.damage_since(Some(last.commit)).iter().all(|r| {
++                        inner.contains_rect(Rect::new(
++                            (r.loc.x, r.loc.y).into(),
++                            (r.size.w, r.size.h).into(),
++                        ))
++                    })
++            } else {
++                false
++            };
++            if same_edges || (last.attempts >= 2 && last.checked.elapsed().as_millis() < 300) {
++                return Some((last.bounds, last.shadow));
++            }
++            if last.checked.elapsed().as_millis() < 300 {
++                attempts = last.attempts;
++            }
++        } else if resizing && last.key.scale == key.scale {
++            // Reuse physical insets during an interactive resize. Recheck
++            // the completed size rather than synchronizing every frame.
++            let mut previous = last.bounds;
++            previous.size.w += bounds.size.w - last.key.bounds.size.w;
++            previous.size.h += bounds.size.h - last.key.bounds.size.h;
++            if broad(previous) && bounds.contains_rect(previous) {
++                return Some((previous, last.shadow));
++            }
++        }
++    }
++    drop(state);
++    // XWayland and some toolkits map a transparent placeholder before
++    // painting. A blank first frame must not be cached as a solid window.
++    let measured = measure(renderer, data, key).filter(|(r, _)| broad(*r));
++    // If sampling fails, keep the old geometry fallback but never add a
++    // second shadow to content whose transparency could not be inspected.
++    let (result, shadow) = measured.unwrap_or((hint.unwrap_or(bounds), true));
++    *cache.0.lock().ok()? = Some(Sample {
++        key,
++        bounds: result,
++        shadow,
++        commit,
++        attempts: attempts + 1,
++        checked: std::time::Instant::now(),
++    });
++    Some((result, shadow))
++}
++
++pub(super) fn unshadowed<R: AsGlowRenderer>(
++    renderer: &mut R,
++    surface: &super::WlSurface,
++    resizing: bool,
++) -> Option<Rect>
++where
++    R::TextureId: Clone + 'static,
++{
++    let (rect, shadow) = with_states(surface, |data| body(renderer, data, None, resizing))?;
++    (!shadow && rect.size.w > 3 && rect.size.h > 3).then_some(rect)
++}
++
++impl CosmicSurface {
++    pub(crate) fn visual_bounds<R: AsGlowRenderer>(&self, renderer: &mut R) -> Rect
++    where
++        R::TextureId: Clone + 'static,
++    {
++        let bounds = self.0.geometry();
++        if !self.is_decorated(false) || self.is_maximized(false) || self.is_fullscreen(false) {
++            return bounds;
++        }
++        let resizing = self.is_resizing(false).unwrap_or(false);
++        self.wl_surface()
++            .and_then(|s| with_states(&s, |data| body(renderer, data, Some(bounds), resizing)))
++            .map(|(rect, _)| rect)
++            .unwrap_or(bounds)
++    }
++
++    // Translate the same insets into the current animation/drag coordinates.
++    pub(crate) fn focus_bounds<R: AsGlowRenderer, K>(
++        &self,
++        renderer: &mut R,
++        mut geo: Rectangle<i32, K>,
++    ) -> Rectangle<i32, K>
++    where
++        R::TextureId: Clone + 'static,
++    {
++        let outer = self.0.geometry();
++        let inner = self.visual_bounds(renderer);
++        if outer == inner || outer.is_empty() {
++            return geo;
++        }
++        let scale = smithay::utils::Scale {
++            x: geo.size.w as f64 / outer.size.w as f64,
++            y: geo.size.h as f64 / outer.size.h as f64,
++        };
++        let delta = (inner.loc - outer.loc)
++            .to_f64()
++            .upscale(scale)
++            .to_i32_round::<i32>();
++        let size = inner.size.to_f64().upscale(scale).to_i32_round::<i32>();
++        geo.loc.x += delta.x;
++        geo.loc.y += delta.y;
++        geo.size = Size::from((size.w, size.h));
++        geo
++    }
++}
 --- a/src/shell/element/window.rs
 +++ b/src/shell/element/window.rs
-@@ -194,7 +194,7 @@
+@@ -66,7 +66,7 @@
+ use std::{borrow::Cow, fmt, hash::Hash, mem, sync::Arc};
+ use wayland_backend::server::ObjectId;
+
+-use super::CosmicSurface;
++use super::{CosmicSurface, surface::FrameRole};
+
+ pub const SSD_HEIGHT: i32 = 36;
+ pub const RESIZE_BORDER: i32 = 10;
+@@ -155,7 +155,57 @@
+     }
+ }
+
++// The same plan controls clipping, the outline, the focus ring and the
++// shadow. Title bars remain an independent decoration negotiation.
++#[derive(Clone, Copy)]
++enum Shadow {
++    Off,      // no new shadow
++    System,   // clipped exterior, COSMIC owns the shadow
++    Fallback, // keep the client exterior, add only if missing
++}
++
++struct FrameStyle {
++    has_ssd: bool,
++    clip: bool,
++    outline: bool,
++    shadow: Shadow,
++    radii: [u8; 4],
++}
++
+ impl CosmicWindowInternal {
++    fn frame_style(&self) -> FrameStyle {
++        let has_ssd = self.has_ssd(false);
++        let tiled = self.is_tiled();
++        let conf = self.appearance_conf;
++        let role = if self.window.is_maximized(false) || self.window.is_fullscreen(false) {
++            FrameRole::Bare
++        } else {
++            self.window.frame_role()
++        };
++        let clip = role == FrameRole::Main && if tiled {
++            conf.clip_tiled_windows
++        } else {
++            conf.clip_floating_windows
++        };
++        let outline = role == FrameRole::Main && (clip || has_ssd);
++        let shadow = if role == FrameRole::Bare || (tiled && !conf.shadow_tiled_windows) {
++            Shadow::Off
++        } else if clip {
++            Shadow::System
++        } else {
++            Shadow::Fallback
++        };
++        let mut radii = self.theme.cosmic().radius_s()
++            .map(|x| if x < 4.0 { x } else { x + 4.0 })
++            .map(|x| x.round() as u8);
++        if role == FrameRole::Bare || (tiled && !clip) {
++            radii = [0; 4];
++        } else if has_ssd && !clip {
++            radii[2..].fill(0);
++        }
++        FrameStyle { has_ssd, clip, outline, shadow, radii }
++    }
++
+     pub fn swap_focus(&mut self, focus: Option<Focus>) -> Option<Focus> {
+         mem::replace(&mut self.pointer_entered, focus)
+     }
+@@ -194,7 +244,7 @@
          }
          theme.transparent = theme.cosmic().frosted_windows;
 
 -        if appearance.clip_floating_windows {
-+        if appearance.clip_floating_windows && !window.client_frame() {
++        if appearance.clip_floating_windows && window.frame_role() == FrameRole::Main {
              window.set_tiled(true);
          }
 
-@@ -408,7 +408,7 @@
-             let is_tiled = p.is_tiled();
-             let activated = p.window.is_activated(false);
-
+@@ -384,6 +434,7 @@
+                 alpha,
+                 scanout_node,
+                 frosted,
++                p.theme.cosmic().is_dark,
+                 &mut |elem| push(elem.into()),
+             )
+         })
+@@ -404,43 +455,20 @@
+         C: From<CosmicWindowRenderElement<R>>,
+     {
+         self.0.with_program(|p| {
+-            let has_ssd = p.has_ssd(false);
+-            let is_tiled = p.is_tiled();
+-            let activated = p.window.is_activated(false);
+-
 -            if p.window.is_maximized(false) || p.window.wechat_frame() {
-+            if p.window.is_maximized(false) || p.window.client_frame() {
-                 return None;
+-                return None;
+-            }
+-
+-            let clip = (!is_tiled && p.appearance_conf.clip_floating_windows)
+-                || (is_tiled && p.appearance_conf.clip_tiled_windows);
+-            let should_draw_shadow = if is_tiled {
+-                p.appearance_conf.shadow_tiled_windows
++            let style = p.frame_style();
++            let bounds = match style.shadow {
++                Shadow::Off => return None,
++                Shadow::System => p.window.visual_bounds(renderer),
++                Shadow::Fallback => p.window.unshadowed_bounds(renderer)?,
++            };
++            let has_ssd = style.has_ssd;
++            let activated = style.outline && p.window.is_activated(false);
++            let radii = if style.clip || has_ssd {
++                style.radii
+             } else {
+-                p.appearance_conf.clip_floating_windows || has_ssd
+-            };
+-
+-            if !should_draw_shadow {
+-                return None;
+-            }
+-            let mut radii = p
+-                .theme
+-                .cosmic()
+-                .radius_s()
+-                .map(|x| if x < 4.0 { x } else { x + 4.0 })
+-                .map(|x| (x * scale as f32).round() as u8);
+-            if has_ssd && !clip {
+-                // bottom corners
+-                radii[2] = 0;
+-                radii[3] = 0;
+-                if is_tiled {
+-                    // top corners
+-                    radii[0] = 0;
+-                    radii[1] = 0;
+-                }
+-            }
+-
+-            let mut geo = SpaceElement::geometry(&p.window).to_f64();
++                p.window.corner_radius(bounds.size).unwrap_or([0; 4])
++            }.map(|x| (x as f64 * scale).round() as u8);
++            let mut geo = bounds.to_f64();
+             if has_ssd {
+                 geo.size.h += SSD_HEIGHT as f64;
              }
-
-@@ -506,9 +506,12 @@
+@@ -483,19 +511,6 @@
+         R: AsGlowRenderer,
+         R::TextureId: Send + Clone + 'static,
+     {
+-        let (has_ssd, is_tiled, is_maximized, mut radii, appearance) = self.0.with_program(|p| {
+-            (
+-                p.has_ssd(false),
+-                p.is_tiled(),
+-                p.window.is_maximized(false),
+-                p.theme
+-                    .cosmic()
+-                    .radius_s()
+-                    .map(|x| if x < 4.0 { x } else { x + 4.0 })
+-                    .map(|x| x.round() as u8),
+-                p.appearance_conf,
+-            )
+-        });
+         let has_buffer = self.0.with_program(|p| {
+             p.window.wl_surface().is_some_and(|surface| {
+                 with_renderer_surface_state(&surface, |state| state.buffer().is_some())
+@@ -506,32 +521,23 @@
              return;
          }
 
 -        let clip = ((!is_tiled && appearance.clip_floating_windows)
 -            || (is_tiled && appearance.clip_tiled_windows))
 -            && !is_maximized;
-+        let client_frame = self.0.with_program(|p| p.window.client_frame());
-+        let clip = !client_frame && !is_maximized && if is_tiled {
-+            appearance.clip_tiled_windows
-+        } else {
-+            appearance.clip_floating_windows
-+        };
-         if has_ssd && !clip {
-             // bottom corners
-             radii[2] = 0;
-@@ -540,7 +543,7 @@
+-        if has_ssd && !clip {
+-            // bottom corners
+-            radii[2] = 0;
+-            radii[3] = 0;
+-            if is_tiled {
+-                // top corners
+-                radii[0] = 0;
+-                radii[1] = 0;
+-            }
+-        }
+-
++        let FrameStyle { has_ssd, clip, outline, mut radii, .. } =
++            self.0.with_program(|p| p.frame_style());
+         let window_loc = if has_ssd {
+             location + Point::from((0, (SSD_HEIGHT as f64 * scale.y) as i32))
+         } else {
+             location
+         };
+
+-        let (mut geo, bg_divider) = self.0.with_program(|p| {
+-            (
+-                SpaceElement::geometry(&p.window).to_f64(),
+-                p.theme.cosmic().bg_divider(),
+-            )
++        let (frame, bg_divider) = self.0.with_program(|p| {
++            let frame = if clip {
++                p.window.visual_bounds(renderer)
++            } else {
++                SpaceElement::geometry(&p.window)
++            };
++            (frame, p.theme.cosmic().bg_divider())
+         });
++        let mut geo = frame.to_f64();
+         geo.loc += location.to_f64().to_logical(scale);
+         if has_ssd {
+             geo.size.h += SSD_HEIGHT as f64;
+@@ -540,7 +546,7 @@
              geo.size = geo.size.clamp(Size::default(), max_size.to_f64());
          }
 
 -        if (has_ssd || clip) && !is_maximized && !self.0.with_program(|p| p.window.wechat_frame()) {
-+        if (has_ssd || clip) && !is_maximized && !client_frame {
++        if outline {
              let window_key =
                  CosmicMappedKey(CosmicMappedKeyInner::Window(Arc::downgrade(&self.0.0)));
 
-@@ -619,7 +622,7 @@
+@@ -573,7 +579,7 @@
+             } else {
+                 0
+             };
+-            p.window.push_render_elements(
++            p.window.push_framed_render_elements(
+                 renderer,
+                 window_loc,
+                 scale,
+@@ -581,6 +587,7 @@
+                 scanout_override,
+                 scanout_node,
+                 clip,
++                Some(frame),
+                 radii,
+                 frosted,
+                 &mut |elem| push_above(elem.into()),
+@@ -619,7 +626,7 @@
          self.0.with_program(|p| {
              if p.appearance_conf != *appearance {
                  p.appearance_conf = *appearance;
 -                if appearance.clip_floating_windows {
-+                if appearance.clip_floating_windows && !p.window.client_frame() {
++                if appearance.clip_floating_windows && p.window.frame_role() == FrameRole::Main {
                      p.window.set_tiled(true);
                  } else if !p.tiled {
                      p.window.set_tiled(false);
-@@ -670,6 +673,9 @@
-             let has_ssd = p.has_ssd(false);
-             let is_tiled = p.is_tiled();
+@@ -665,57 +672,23 @@
+         });
+     }
 
-+            if !has_ssd && p.window.client_frame() {
-+                return p.window.corner_radius(geometry_size).unwrap_or([0; 4]);
++    pub(super) fn draws_outline(&self) -> bool {
++        self.0.with_program(|p| p.frame_style().outline)
++    }
++
+     pub fn corner_radius(&self, geometry_size: Size<i32, Logical>, default_radius: u8) -> [u8; 4] {
+         self.0.with_program(|p| {
+-            let has_ssd = p.has_ssd(false);
+-            let is_tiled = p.is_tiled();
+-
+-            let clip = ((!is_tiled && p.appearance_conf.clip_floating_windows)
+-                || (is_tiled && p.appearance_conf.clip_tiled_windows))
+-                && !p.window.is_maximized(false);
+-            let round = (!is_tiled || p.appearance_conf.clip_tiled_windows)
+-                && !p.window.is_maximized(false);
+-            let radii = if round {
+-                {
+-                    p.theme
+-                        .cosmic()
+-                        .radius_s()
+-                        .map(|x| if x < 4.0 { x } else { x + 4.0 })
+-                        .map(|x| x.round() as u8)
+-                }
+-            } else {
+-                [0; 4]
+-            };
+-
+-            match (has_ssd, clip) {
+-                (has_ssd, true) => {
+-                    let mut corners = p.window.corner_radius(geometry_size).unwrap_or(radii);
+-
+-                    corners[0] = if has_ssd {
+-                        radii[0]
+-                    } else {
+-                        radii[0].max(corners[0])
+-                    };
+-                    corners[1] = if has_ssd {
+-                        radii[1]
+-                    } else {
+-                        radii[1].max(corners[1])
+-                    };
+-                    corners[2] = radii[2].max(corners[2]);
+-                    corners[3] = radii[3].max(corners[3]);
+-
+-                    corners
+-                }
+-                (true, false) => p
+-                    .window
+-                    .corner_radius(geometry_size)
+-                    .map(|[_, _, c, d]| [radii[0], radii[1], c, d])
+-                    .unwrap_or([radii[0], radii[1], default_radius, default_radius]),
+-                (false, false) => p
+-                    .window
+-                    .corner_radius(geometry_size)
+-                    .unwrap_or([default_radius; 4]),
+-            }
++            let style = p.frame_style();
++            if style.clip {
++                // Use exactly the radii of the clip and outline. A client
++                // hint must not independently push the focus ring outward.
++                return style.radii;
 +            }
-             let clip = ((!is_tiled && p.appearance_conf.clip_floating_windows)
-                 || (is_tiled && p.appearance_conf.clip_tiled_windows))
-                 && !p.window.is_maximized(false);
++            let mut radii = p.window.corner_radius(geometry_size).unwrap_or([default_radius; 4]);
++            if style.has_ssd {
++                radii[..2].copy_from_slice(&style.radii[..2]);
++            }
++            radii
+         })
+     }
+ }
 --- a/src/shell/layout/floating/mod.rs
 +++ b/src/shell/layout/floating/mod.rs
-@@ -1676,7 +1676,7 @@
+@@ -1676,7 +1676,10 @@
                      );
                  }
 
 -                if indicator_thickness > 0 && !elem.active_window().wechat_frame() {
-+                if indicator_thickness > 0 && (elem.is_stack() || !elem.active_window().client_frame()) {
++                if indicator_thickness > 0 && elem.draws_outline() {
++                    let geometry = if elem.is_stack() { geometry } else {
++                        elem.active_window().focus_bounds(renderer, geometry)
++                    };
                      let element = IndicatorShader::focus_element(
                          renderer,
                          Key::Window(Usage::FocusIndicator, elem.key()),
 --- a/src/shell/grabs/moving.rs
 +++ b/src/shell/grabs/moving.rs
-@@ -152,7 +152,7 @@
+@@ -152,21 +152,19 @@
              .element()
              .corner_radius(window_geo.size, self.indicator_thickness);
 
 -        if self.indicator_thickness > 0 && !self.window().wechat_frame() {
-+        if self.indicator_thickness > 0 && (self.window.is_stack() || !self.window().client_frame()) {
++        if self.indicator_thickness > 0 && self.window.draws_outline() {
++            let geo = Rectangle::new(
++                render_location,
++                self.window.geometry().size.to_f64().upscale(scale).to_i32_round(),
++            ).as_local();
++            let geo = if self.window.is_stack() { geo } else {
++                self.window().focus_bounds(renderer, geo)
++            };
              push(
                  IndicatorShader::focus_element(
                      renderer,
+                     Key::Window(Usage::MoveGrabIndicator, self.window.key()),
+-                    Rectangle::new(
+-                        render_location,
+-                        self.window
+-                            .geometry()
+-                            .size
+-                            .to_f64()
+-                            .upscale(scale)
+-                            .to_i32_round(),
+-                    )
+-                    .as_local(),
++                    geo,
+                     self.indicator_thickness,
+                     radius,
+                     alpha,
 --- a/src/shell/layout/mod.rs
 +++ b/src/shell/layout/mod.rs
 @@ -42,6 +42,9 @@
@@ -304,25 +967,193 @@
          && !matches!(window.title().as_str(), "微信" | "WeChat")
 --- a/src/shell/layout/tiling/mod.rs
 +++ b/src/shell/layout/tiling/mod.rs
-@@ -4966,7 +4966,9 @@
+@@ -4966,7 +4966,12 @@
          is_swap_mode,
          |mapped, elem_geometry, geo, alpha, is_minimizing| {
              let radius = mapped.corner_radius(geo.size.as_logical(), indicator_thickness);
 -            if is_minimizing && indicator_thickness > 0 {
 +            if is_minimizing && indicator_thickness > 0
-+                && (mapped.is_stack() || !mapped.active_window().client_frame())
++                && mapped.draws_outline()
 +            {
++                let geo = if mapped.is_stack() { geo } else {
++                    mapped.active_window().focus_bounds(renderer, geo)
++                };
                  push(CosmicMappedRenderElement::FocusIndicator(
                      IndicatorShader::focus_element(
                          renderer,
-@@ -5343,7 +5345,9 @@
+@@ -5343,10 +5348,16 @@
              if swap_desc.as_ref().map(|desc| &desc.node) == Some(&node_id)
                  || focused.as_ref() == Some(&node_id)
              {
 -                if indicator_thickness > 0 || data.is_group() {
+-                    let mut geo = geo;
+-
 +                if (indicator_thickness > 0 || data.is_group())
-+                    && !matches!(data, Data::Mapped { mapped, .. } if !mapped.is_stack() && mapped.active_window().client_frame())
++                    && !matches!(data, Data::Mapped { mapped, .. } if !mapped.draws_outline())
 +                {
-                     let mut geo = geo;
-
                      let scale = geo.size.to_f64() / original_geo.size.to_f64();
++                    let mut geo = match data {
++                        Data::Mapped { mapped, .. } if !mapped.is_stack() => {
++                            mapped.active_window().focus_bounds(renderer, geo)
++                        }
++                        _ => geo,
++                    };
+                     let radius = match data {
+                         Data::Mapped { mapped, .. }
+                             if swap_desc
+--- a/src/shell/element/mod.rs
++++ b/src/shell/element/mod.rs
+@@ -131,6 +131,7 @@
+ pub struct CosmicMappedKey(CosmicMappedKeyInner);
+ #[derive(Clone, Debug)]
+ enum CosmicMappedKeyInner {
++    Popup(smithay::reexports::wayland_server::Weak<WlSurface>),
+     Window(Weak<Mutex<IcedElementInternal<CosmicWindowInternal>>>),
+     Stack(Weak<Mutex<IcedElementInternal<CosmicStackInternal>>>),
+ }
+@@ -138,6 +139,7 @@
+ impl Hash for CosmicMappedKey {
+     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+         match &self.0 {
++            CosmicMappedKeyInner::Popup(weak) => weak.hash(state),
+             CosmicMappedKeyInner::Window(weak) => weak.as_ptr().hash(state),
+             CosmicMappedKeyInner::Stack(weak) => weak.as_ptr().hash(state),
+         }
+@@ -147,6 +149,7 @@
+ impl IsAlive for CosmicMappedKey {
+     fn alive(&self) -> bool {
+         match &self.0 {
++            CosmicMappedKeyInner::Popup(weak) => weak.is_alive(),
+             CosmicMappedKeyInner::Window(weak) => weak.strong_count() > 0,
+             CosmicMappedKeyInner::Stack(weak) => weak.strong_count() > 0,
+         }
+@@ -156,6 +159,7 @@
+ impl PartialEq for CosmicMappedKey {
+     fn eq(&self, other: &Self) -> bool {
+         match (&self.0, &other.0) {
++            (CosmicMappedKeyInner::Popup(a), CosmicMappedKeyInner::Popup(b)) => a == b,
+             (CosmicMappedKeyInner::Window(weak1), CosmicMappedKeyInner::Window(weak2)) => {
+                 Weak::ptr_eq(weak1, weak2)
+             }
+@@ -527,6 +531,14 @@
+
+     pub fn is_window(&self) -> bool {
+         matches!(&self.element, CosmicMappedInternal::Window(_))
++    }
++
++    pub(crate) fn draws_outline(&self) -> bool {
++        match &self.element {
++            CosmicMappedInternal::Window(w) => w.draws_outline(),
++            CosmicMappedInternal::Stack(_) => !self.is_maximized(false),
++            _ => false,
++        }
+     }
+
+     pub fn is_stack(&self) -> bool {
+--- a/src/shell/element/stack.rs
++++ b/src/shell/element/stack.rs
+@@ -659,6 +659,7 @@
+                 alpha,
+                 scanout_node,
+                 frosted,
++                p.theme.cosmic().is_dark,
+                 &mut |elem| push(elem.into()),
+             )
+         })
+--- a/src/shell/workspace.rs
++++ b/src/shell/workspace.rs
+@@ -1911,6 +1911,7 @@
+                 alpha,
+                 scanout_node,
+                 0,
++                theme.is_dark,
+                 &mut |elem| push(WorkspaceRenderElement::FullscreenPopup(elem.into())),
+             );
+         }
+--- a/src/backend/render/hollow.rs
++++ b/src/backend/render/hollow.rs
+@@ -1,8 +1,8 @@
+ use smithay::{
+     backend::renderer::{
+         element::{Element, Id, Kind, RenderElement, UnderlyingStorage},
+-        gles::{GlesError, element::PixelShaderElement},
+-        glow::{GlowFrame, GlowRenderer},
++        gles::element::PixelShaderElement,
++        glow::GlowRenderer,
+         utils::{CommitCounter, OpaqueRegions},
+     },
+     utils::{Buffer, Physical, Rectangle, Scale, Size, user_data::UserDataMap},
+@@ -103,32 +103,33 @@
+     }
+ }
+
+-impl RenderElement<GlowRenderer> for HollowShaderElement {
++impl<R: super::element::AsGlowRenderer> RenderElement<R> for HollowShaderElement {
+     fn draw(
+         &self,
+-        frame: &mut GlowFrame<'_, '_>,
++        frame: &mut R::Frame<'_, '_>,
+         src: Rectangle<f64, Buffer>,
+         dst: Rectangle<i32, Physical>,
+         damage: &[Rectangle<i32, Physical>],
+         opaque_regions: &[Rectangle<i32, Physical>],
+         cache: Option<&UserDataMap>,
+-    ) -> Result<(), GlesError> {
++    ) -> Result<(), R::Error> {
+         let damage = self.damage_outside_hole(src, dst, damage);
+         if damage.is_empty() {
+             return Ok(());
+         }
+         RenderElement::<GlowRenderer>::draw(
+             &self.elem,
+-            frame,
++            R::glow_frame_mut(frame),
+             src,
+             dst,
+             &damage,
+             opaque_regions,
+             cache,
+         )
++        .map_err(R::from_gles_error)
+     }
+
+-    fn underlying_storage(&self, renderer: &mut GlowRenderer) -> Option<UnderlyingStorage<'_>> {
+-        RenderElement::<GlowRenderer>::underlying_storage(&self.elem, renderer)
++    fn underlying_storage(&self, renderer: &mut R) -> Option<UnderlyingStorage<'_>> {
++        RenderElement::<GlowRenderer>::underlying_storage(&self.elem, renderer.glow_renderer_mut())
+     }
+ }
+--- a/src/backend/render/wayland/mod.rs
++++ b/src/backend/render/wayland/mod.rs
+@@ -21,6 +21,7 @@
+
+ render_elements! {
+     pub SurfaceRenderElement<R> where R: AsGlowRenderer + ImportAll, R::TextureId: Send;
++    PopupShadow=super::hollow::HollowShaderElement,
+     Blur=BlurElement,
+     Clipped=ClippedSurfaceRenderElement<R>,
+     Wayland=WaylandSurfaceRenderElement<R>,
+--- a/src/backend/render/mod.rs
++++ b/src/backend/render/mod.rs
+@@ -967,6 +967,21 @@
+                         &mut |elem| elements.extend(crop_to_output(elem.into()).map(Into::into)),
+                         None,
+                     );
++                    // Only explicit menus and dialogs. Override-redirect
++                    // also contains tooltips, drag icons and input popups.
++                    use smithay::xwayland::xwm::WmWindowType::*;
++                    if matches!(surface.window_type(),
++                        Some(Combo | Dialog | DropdownMenu | Menu | PopupMenu))
++                    {
++                        let origin = location.to_local(output).as_logical()
++                            .to_physical_precise_round(scale);
++                        if let Some(shadow) = crate::shell::element::CosmicSurface::popup_shadow(
++                            renderer, &wl_surface, origin, Scale::from(scale),
++                            1.0, [0; 4], theme.cosmic().is_dark,
++                        ) {
++                            elements.extend(crop_to_output(shadow.into()).map(Into::into));
++                        }
++                    }
+                 }
+             }
+             Stage::StickyPopups(layout) => {

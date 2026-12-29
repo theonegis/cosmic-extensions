@@ -22,7 +22,7 @@ socket=$(find "$XDG_RUNTIME_DIR" -type s -name 'wayland-*' -print -quit)
 [[ -n "$socket" ]]
 export WAYLAND_DISPLAY="${socket##*/}"
 echo "$HOME"
-for kind in main picker picker-solid control control-shadow; do
+for kind in main main-alpha main-shadow picker picker-solid control control-shadow; do
     WAYLAND_DEBUG=client python3 tests/wechat-window.py "$kind" >"$HOME/$kind.log" 2>&1 & fg=$!
     sleep 1.4
     grep 'set_app_id' "$HOME/$kind.log" | head -1
@@ -34,17 +34,37 @@ done
 python3 - <<'PY'
 from pathlib import Path
 from PIL import Image
-for kind in ("main", "picker", "picker-solid", "control", "control-shadow"):
+for kind in ("main", "main-alpha", "main-shadow", "picker", "picker-solid", "control", "control-shadow"):
     image = Image.open(Path.home() / (kind + ".png")).convert("RGB")
     background = image.getpixel((0, 350))
     assert image.getpixel((400, 350)) == (255, 255, 255)
-    edge = [image.getpixel((x, 350)) for x in range(230, 278)]
-    if kind in ("picker", "control-shadow"):
-        assert all(pixel == background for pixel in edge), edge
-    elif kind == "picker-solid":
-        assert all(pixel == background for pixel in edge[:25])
-        assert image.getpixel((255, 350)) == (255, 255, 255)
+
+    if kind.startswith("picker"):
+        white = (255, 255, 255)
+        x = 279 if kind == "picker" else 255
+        row = [image.getpixel((i,350)) for i in range(1280)]
+        col = [image.getpixel((640,i)) for i in range(800)]
+        assert row.index(white)==x and image.getpixel((x,col.index(white)))==white,kind
+        for line in (row,col):
+            for side in (line,line[::-1]):
+                i=side.index(white)
+                edge=side[i-50:i]
+                assert len(set(edge))>=3 and edge[-1]!=background,(kind,edge)
+                assert all(all(a<=b for a,b in zip(px,background)) for px in edge),kind
     else:
-        assert image.getpixel((254, 350)) != background
-print("PASS: picker and unmarked shadows keep native edges, opaque main windows retain borders")
+        # Native ARGB main windows still require rounded clipping. The outer
+        # focus line must touch the body, including when the client paints a halo.
+        white = (255, 255, 255)
+        row = [image.getpixel((x,350)) for x in range(1280)]
+        first = row.index(white)
+        assert first == (280 if kind.endswith("-shadow") else 256), (kind, first)
+        for line in (row, [image.getpixel((640,y)) for y in range(900)]):
+            for side in (line,line[::-1]):
+                i = side.index(white)
+                assert len(set(side[i-4:i-1])) == 1 and side[i-2] not in (background,white), kind
+                assert side[i-1] not in (background,white), kind
+        top = next(y for y in range(900) if image.getpixel((640,y)) == white)
+        assert image.getpixel((first,top)) != white, (kind, "not clipped")
+        print("framed:",kind)
+print("PASS: WeChat pickers only gain a shadow, main windows have flush, rounded frames")
 PY

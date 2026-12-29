@@ -5,14 +5,14 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, GLib, Gtk
 
 kind = sys.argv[1]
-shadow = kind in ("picker", "control-shadow")
+shadow = kind in ("picker", "main-shadow", "control-shadow")
 GLib.set_prgname("other" if kind.startswith("control") else "wechat")
 Gtk.init()
 css = Gtk.CssProvider()
-bg = b"transparent" if shadow else b"white"
+bg = b"transparent" if shadow or kind == "main-alpha" else b"white"
 css.load_from_data(b"window { background-color: " + bg + b"; box-shadow:none; }")
 Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, 800)
-window = Gtk.Window(title="微信" if kind == "main" else "Test", decorated=False)
+window = Gtk.Window(title="微信" if kind.startswith("main") else "Test", decorated=False)
 window.set_default_size(770, 610)
 area = Gtk.DrawingArea()
 area.set_size_request(220, 120)

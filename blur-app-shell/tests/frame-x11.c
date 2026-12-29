@@ -22,6 +22,18 @@ int main(int argc, char **argv) {
     } else {
         win=XCreateSimpleWindow(d,DefaultRootWindow(d),0,0,660,430,0,0,0);
     }
+    if (!strncmp(argv[1],"xargb-menu",10)) {
+        XSetWindowAttributes attrs={.override_redirect=True};
+        XChangeWindowAttributes(d,win,CWOverrideRedirect,&attrs);
+        XMoveWindow(d,win,310,185);
+        const char *type=!strcmp(argv[1],"xargb-menu-tooltip") ?
+            "_NET_WM_WINDOW_TYPE_TOOLTIP" : "_NET_WM_WINDOW_TYPE_POPUP_MENU";
+        Atom atom=XInternAtom(d,type,False);
+        XChangeProperty(d,win,XInternAtom(d,"_NET_WM_WINDOW_TYPE",False),
+                        XA_ATOM,32,PropModeReplace,(unsigned char *)&atom,1);
+        if (!strcmp(argv[1],"xargb-menu-shadow"))
+            XSetWindowBackground(d,win,0x30000000);
+    }
     Atom motif = XInternAtom(d, "_MOTIF_WM_HINTS", False);
     unsigned long hints[] = {2,0,0,0,0};
     if (!strcmp(argv[1],"xborder")) hints[2]=2;

@@ -33,14 +33,14 @@ wayland-scanner client-header "$dec_xml" "$HOME/xdg-decoration.h"
 wayland-scanner private-code "$dec_xml" "$HOME/xdg-decoration.c"
 cc -I"$HOME" tests/frame-client.c "$HOME/xdg-decoration.c" "$HOME/xdg-dialog.c" "$HOME/xdg-shell.c" -lwayland-client -o "$HOME/client"
 modes=(plain wl-csd wl-ssd wl-splash wl-welcome wl-document geometry geometry-offset geometry-wide geometry-one geometry-union geometry-hidpi
-       unhinted alpha-full input input-thin input-split input-subtract opaque-inset modal nonmodal nonmodal-geometry gtk-main modal-geometry fixed fixed-geometry)
+       unhinted late-body alpha-full alpha-solid halo-offset halo-hidpi opaque-understated input input-thin input-split input-subtract opaque-inset modal nonmodal nonmodal-geometry gtk-main modal-geometry fixed fixed-geometry modal-shadow popup popup-shadow popup-white maximized fullscreen geometry-partial modal-gains-shadow modal-loses-shadow)
 for mode in "${modes[@]}"; do
     "$HOME/client" "$mode" & fg=$!
     sleep 1
     import -window root "$HOME/$mode.png"
     kill "$fg"
     wait "$fg" || :
-    sleep .3
+    sleep .18
 done
 python3 - "${modes[@]}" <<'PY'
 import sys
@@ -48,23 +48,66 @@ from pathlib import Path
 from PIL import Image
 for mode in sys.argv[1:]:
     im=Image.open(Path.home() / (mode+'.png')).convert('RGB')
+    if mode in ('maximized','fullscreen'):
+        # The nested COSMIC output is 1280x800 inside the 1280x900 Xvfb.
+        assert im.crop((0,0,1280,800)).getextrema()==((255,255),)*3,mode
+        print('unframed:',mode)
+        continue
+    if mode.startswith('popup'):
+        # Compare a white-on-white popup to its contrasting control.
+        if mode=='popup-white':
+            contrast=Image.open(Path.home() / 'popup.png').convert('RGB')
+            from PIL import ImageChops
+            mask=ImageChops.difference(contrast,im)
+            x,y,right,bottom=mask.getbbox()
+            assert (right-x,bottom-y)==(220,140),mask.getbbox()
+            assert im.getpixel((x,y))==(255,255,255) and im.getpixel((x-1,y+70))[0]<245
+            continue
+        red=(255,0,0)
+        col=[im.getpixel((640,y)) for y in range(900)]
+        y=col.index(red)
+        row=[im.getpixel((x,y+70)) for x in range(1280)]
+        x=row.index(red)
+        assert row.count(red)==220 and col.count(red)==140 and im.getpixel((x,y))==red, mode
+        for line in (row,col):
+            for side in (line,line[::-1]):
+                i=side.index(red)
+                edge=side[i-50:i]
+                assert edge[0]==(255,255,255)
+                if mode=='popup-shadow':
+                    assert all(abs(c-207)<=1 for px in edge[-20:] for c in px), (mode,edge)
+                    assert set(edge[:-20])=={(255,255,255)}, (mode,edge)
+                else:
+                    assert len(set(edge))>6 and edge[-1][0]<245, (mode,edge)
+                    assert all(r==g==b for r,g,b in edge), mode
+        print('popup:',mode,x,y)
+        continue
     row=[im.getpixel((x,300)) for x in range(640)]
     first=row.index((255,255,255))
     extra=sum(px!=row[0] for px in row[:first])
     print(mode,first,extra)
-    assert (extra>0)==(mode in ('plain','wl-csd','wl-ssd','wl-document','geometry','geometry-offset','geometry-wide','geometry-one','geometry-hidpi','geometry-union','gtk-main'))
+    assert (extra>0)==(mode not in ('wl-splash','wl-welcome')),mode
+    if mode in ('modal-gains-shadow','modal-loses-shadow'):
+        expected='modal-shadow' if mode=='modal-gains-shadow' else 'modal'
+        reference=Image.open(Path.home() / (expected+'.png')).convert('RGB')
+        assert im.tobytes()==reference.tobytes(), (mode,'stale or double shadow')
+    if mode=='geometry-partial':
+        assert row.count((255,255,255))==309 and row[first-2]!=row[0], mode
+    if mode=='modal-shadow':
+        assert set(row[:first-20])=={row[0]}, mode
+        assert len(set(row[first-20:first]))==1 and row[first-1]!=row[0], mode
 PY
 display=$(ps --ppid "$comp" -o args= | awk '/Xwayland /{print $2;exit}')
 [[ $display =~ ^:[0-9]+$ && $display != "$DISPLAY" ]]
 cc tests/frame-x11.c -lX11 -o "$HOME/xclient"
-modes=(xplain xborder xno-title xtitle xall xframe-csd xargb xargb-frame xtooltip-ssd xdialog-ssd xmodal xnonmodal xframe xframe-offset xframe-wide xframe-dialog xfixed xtransient xutility xsplash xsplash-ssd xrole-splash xskip wps-main wps-doc wps-standalone wps-unmarked wps-export wps-splash wps-dialog wps-transient transerr)
+modes=(xplain xborder xno-title xtitle xall xframe-csd xargb xargb-frame xargb-menu xargb-menu-shadow xargb-menu-tooltip xtooltip-ssd xdialog-ssd xmodal xnonmodal xframe xframe-offset xframe-wide xframe-dialog xfixed xtransient xutility xsplash xsplash-ssd xrole-splash xskip wps-main wps-doc wps-standalone wps-unmarked wps-export wps-splash wps-dialog wps-transient transerr)
 for mode in "${modes[@]}"; do
     DISPLAY="$display" "$HOME/xclient" "$mode" & fg=$!
     sleep 1.2
     import -window root "$HOME/$mode.png"
     kill "$fg"
     wait "$fg" || :
-    sleep .35
+    sleep .18
 done
 python3 - "${modes[@]}" <<'PY'
 import sys
@@ -74,10 +117,20 @@ for mode in sys.argv[1:]:
     im=Image.open(Path.home() / (mode+'.png')).convert('RGB')
     row=[im.getpixel((x,300)) for x in range(640)]
     first=row.index((255,255,255))
+    if mode.startswith('xargb-menu'):
+        edge=row[first-60:first]
+        if mode=='xargb-menu-shadow':
+            assert set(edge[:-20])=={row[0]} and len(set(edge[-20:]))==1 and edge[-1]!=row[0],mode
+        elif mode=='xargb-menu-tooltip':
+            assert set(edge)=={row[0]},mode
+        else:
+            assert len(set(edge))>=3 and edge[-1]!=row[0],(mode,edge)
+        print('override:',mode)
+        continue
     margin=0 if mode in ('xplain','xborder','xno-title','xtitle','xall','wps-main','wps-doc','wps-standalone','xargb','xargb-frame') else 20
     extra=sum(px!=row[0] for px in row[:first-margin])
     print(mode,first,extra)
-    assert (extra>0)==(mode in ('xplain','xborder','xno-title','xtitle','xall','xframe-csd','xargb-frame','xframe','xframe-offset','xframe-wide','wps-main','wps-doc','wps-standalone'))
+    assert (extra>0)==(mode not in ('xtooltip-ssd','xsplash','xsplash-ssd','xrole-splash','wps-splash')),mode
 
 # Check the full upper edge too. A detached title bar will not change
 # the horizontal midline. These fixtures should only contain client pixels.
@@ -107,21 +160,27 @@ for mode in ('wl-ssd','xtitle','xall'):
     assert focus not in (row[0],white) and col.index(white)-col.index(focus)>10, mode
     print('server title:',mode)
 
-# Reject any added decoration on all four sides, even on an edge with no margin.
-for mode in ('unhinted','alpha-full','input','input-thin','input-split','input-subtract','opaque-inset',
-             'nonmodal-geometry','xargb'):
+# A soft neutral shadow outside the body must not add a frame, title or clip.
+for mode in ('modal','modal-geometry','nonmodal','nonmodal-geometry','fixed','fixed-geometry'):
     im=Image.open(Path.home() / (mode+'.png')).convert('RGB')
     white=(255,255,255)
-    expected={'input-thin':(656,427),'input-subtract':(660,419)}.get(mode,(620,390))
-    for line,width in zip(([im.getpixel((x,300)) for x in range(1280)],
-                           [im.getpixel((640,y)) for y in range(800)]),expected):
-        assert line.count(white)==width and set(line)=={white,line[0]}, (mode,width,line.count(white))
-    print('no extra frame:',mode)
+    row=[im.getpixel((x,300)) for x in range(1280)]
+    col=[im.getpixel((640,y)) for y in range(800)]
+    assert im.getpixel((row.index(white),col.index(white)))==white, mode
+    for line,width in ((row,620),(col,390)):
+        assert line.count(white)==width, mode
+        for side in (line,line[::-1]):
+            i=side.index(white)
+            edge=side[i-50:i]
+            assert len(set(edge))>=3 and edge[-1]!=side[0], (mode,edge)
+            assert all(all(a<=b for a,b in zip(px,side[0])) for px in edge), mode
 
 # Exercise symmetric and asymmetric shadow extents. From white toward the exterior
 # expect the 1px COSMIC line immediately followed by the continuous focus band.
-for mode in ('plain','wl-csd','wl-document','xplain','xborder','xno-title','wps-main','wps-doc','wps-standalone',
-             'geometry','geometry-one','geometry-union','geometry-hidpi','gtk-main','xframe-csd','xargb-frame','xframe','geometry-offset','geometry-wide','xframe-offset','xframe-wide'):
+for mode in ('unhinted','late-body','alpha-full','alpha-solid','halo-offset','halo-hidpi','opaque-understated',
+             'input','input-thin','input-split','input-subtract','opaque-inset',
+             'plain','wl-csd','wl-document','xplain','xborder','xno-title','wps-main','wps-doc','wps-standalone',
+             'geometry','geometry-partial','geometry-one','geometry-union','geometry-hidpi','gtk-main','xframe-csd','xargb','xargb-frame','xframe','geometry-offset','geometry-wide','xframe-offset','xframe-wide'):
     im=Image.open(Path.home() / (mode+'.png')).convert('RGB')
     white=(255,255,255)
     midlines=([im.getpixel((x,300)) for x in range(1280)],
@@ -129,6 +188,9 @@ for mode in ('plain','wl-csd','wl-document','xplain','xborder','xno-title','wps-
     expected = {'offset': (618,376), 'wide': (580,388), 'one': (660,419)}.get(mode.split('-')[-1], (620,390))
     if mode in ('plain','wl-csd','wl-document','xplain','xborder','xno-title','wps-main','wps-doc','wps-standalone'):
         expected=(660,430)
+    expected={'input-thin':(656,427), 'input-subtract':(660,419),
+              'alpha-solid':(660,430), 'opaque-understated':(660,430),
+              'halo-hidpi':(618,376)}.get(mode,expected)
     # One pixel of the content on each side is covered by the system outline.
     for line,width in zip(midlines,expected):
         assert line.count(white)==width-2,(mode,width,line.count(white))
@@ -137,5 +199,9 @@ for mode in ('plain','wl-csd','wl-document','xplain','xborder','xno-title','wps-
             band=side[pos-4:pos-1]
             assert len(set(band))==1 and band[0] not in (side[0],white,(0,0,0)),mode
             assert side[pos-1] not in (side[0],white,(0,0,0)),mode
+            if mode in ('plain','wl-csd','xplain'):
+                assert len(set(side[pos-45:pos-5]))>=3,(mode,'missing main shadow')
+    left,top=(line.index(white) for line in midlines)
+    assert im.getpixel((left,top))!=white, (mode,'square corner')
     print('flush edges:',mode)
 PY
