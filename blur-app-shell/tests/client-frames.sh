@@ -73,6 +73,10 @@ for mode in sys.argv[1:]:
         for left,sx in ((x,1),(x+219,-1)):
             for top,sy in ((y,1),(y+139,-1)):
                 corner=im.getpixel((left,top))
+                if mode=='popup-shadow':
+                    # Clipping would discard the client's shadow along with its corners.
+                    assert corner==red,(mode,'client corner clipped',corner)
+                    continue
                 assert corner[1]>0 and corner[0]<253,(mode,corner)
                 if mode=='popup-round-wide':
                     # The old square shadow mask punched out a white triangle.
@@ -87,7 +91,7 @@ for mode in sys.argv[1:]:
                 i=side.index(red)
                 edge=side[i-50:i]
                 assert edge[0]==(255,255,255)
-                if mode=='popup-round-shadow':
+                if mode in ('popup-shadow','popup-round-shadow'):
                     assert all(abs(c-207)<=1 for px in edge[-20:] for c in px), (mode,edge)
                     assert set(edge[:-20])=={(255,255,255)}, (mode,edge)
                 else:
@@ -141,13 +145,21 @@ for mode in sys.argv[1:]:
         edge=row[first-60:first]
         if mode=='xargb-menu-tooltip':
             assert set(edge)=={row[0]},mode
+        elif mode=='xargb-menu-shadow':
+            # The client paints a flat 0x30 alpha band. No system falloff outside it.
+            white=(255,255,255)
+            col=[im.getpixel((640,y)) for y in range(800)]
+            assert im.getpixel((first,col.index(white)))==white,(mode,'client corner clipped')
+            for line in ([im.getpixel((x,300)) for x in range(1280)],col):
+                for side in (line,line[::-1]):
+                    i=side.index(white)
+                    assert set(side[i-60:i-20])=={side[0]},(mode,'extra shadow')
+                    band=side[i-20:i]
+                    assert len(set(band))==1 and all(0<a<b for a,b in zip(band[0],side[0])),(mode,band)
         else:
             assert len(set(edge))>=3 and edge[-1]!=row[0],(mode,edge)
             col=[im.getpixel((640,y)) for y in range(800)]
             assert im.getpixel((first,col.index((255,255,255))))!=(255,255,255),mode
-            if mode=='xargb-menu-shadow':
-                ref=Image.open(Path.home() / 'xargb-menu.png').convert('RGB')
-                assert im.tobytes()==ref.tobytes(),mode
         print('override:',mode)
         continue
     margin=0 if mode in ('xplain','xborder','xno-title','xtitle','xall','wps-main','wps-doc','wps-standalone','xargb','xargb-frame') else 20

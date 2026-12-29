@@ -165,7 +165,7 @@
      }
 
      pub fn try_force_undecorated(&self, enable: bool) {
-@@ -880,6 +1017,64 @@
+@@ -880,6 +1017,67 @@
          self.0.user_data()
      }
 
@@ -200,9 +200,12 @@
 +    {
 +        use super::{CosmicMappedKey, CosmicMappedKeyInner};
 +        use smithay::reexports::wayland_server::Resource;
++        // A popup's halo belongs to the client. Preserve the whole surface,
++        // since clipping to its body would also discard the halo. Unreadable
++        // edges take the same path. Only a confirmed bare popup gets a shadow.
 +        let shape = theme.and_then(|theme| {
 +            frame::shape(renderer, surface, None, false, theme.radius_s().map(|r| r.round() as u8))
-+        });
++        }).filter(|s| !s.client_shadow);
 +        let (geo, clip, radii) = if let Some(shape) = &shape {
 +            let mut geo = shape.bounds.to_f64();
 +            geo.loc += origin.to_f64().to_logical(scale);
@@ -216,7 +219,7 @@
 +            false, kind, push, None,
 +        );
 +        // Front to back: below this popup, above its parent.
-+        if let Some(theme) = theme && shape.is_some_and(|s| s.shadow) {
++        if let Some(theme) = theme && shape.is_some() {
 +            let key = CosmicMappedKey(CosmicMappedKeyInner::Popup(surface.downgrade()));
 +            push(SurfaceRenderElement::PopupShadow(
 +                crate::backend::render::shadow::ShadowShader::element(
@@ -230,7 +233,7 @@
      pub fn push_popup_render_elements<R>(
          &self,
          renderer: &mut R,
-@@ -888,6 +1083,7 @@
+@@ -888,6 +1086,7 @@
          alpha: f32,
          scanout_node: Option<DrmNode>,
          blur_strength: usize,
@@ -238,7 +241,7 @@
          push: &mut dyn FnMut(SurfaceRenderElement<R>),
      ) where
          R: Renderer + ImportAll + AsGlowRenderer,
-@@ -901,27 +1097,12 @@
+@@ -901,27 +1100,12 @@
                          .to_physical_precise_round(scale);
                      let mut geometry = popup.geometry().to_f64();
                      geometry.loc += location.to_f64().to_logical(scale) + popup_offset.to_f64();
@@ -272,7 +275,7 @@
                  }
              }
              WindowSurface::X11(_) => {}
-@@ -945,10 +1126,40 @@
+@@ -945,10 +1129,40 @@
          R: Renderer + ImportAll + AsGlowRenderer,
          R::TextureId: Clone + 'static,
      {
@@ -377,7 +380,7 @@
 +    pub bounds: Rect,
 +    pub radii: [u8; 4],
 +    pub clip: bool,
-+    pub shadow: bool,
++    pub client_shadow: bool,
 +}
 +
 +// Find the body rather than the first faint shadow pixel. Reject empty lines
@@ -625,9 +628,9 @@
 +    Some((result, edges))
 +}
 +
-+// One decision for the client image, background blur and shadow cutout.
-+// Leave the client's pixels intact when rounded. Clipping a square body
-+// replaces all exterior pixels, so only one native shadow remains.
++// Report the client shadow independently of the proposed corner clip.
++// The caller decides whether the surface can be reframed. A failed
++// measurement conservatively counts as client decoration.
 +pub(super) fn shape<R: AsGlowRenderer>(
 +    renderer: &mut R,
 +    surface: &super::WlSurface,
@@ -651,7 +654,7 @@
 +            bounds,
 +            radii,
 +            clip,
-+            shadow: clip || !edges.shadow,
++            client_shadow: edges.shadow,
 +        })
 +    })
 +}
@@ -712,7 +715,7 @@
 
  pub const SSD_HEIGHT: i32 = 36;
  pub const RESIZE_BORDER: i32 = 10;
-@@ -155,7 +155,67 @@
+@@ -155,7 +155,70 @@
      }
  }
 
@@ -769,7 +772,10 @@
 +        if let Some(shape) = shape {
 +            style.clip = shape.clip;
 +            style.radii = shape.radii;
-+            style.shadow &= shape.shadow;
++            // Managed windows replace exterior pixels when reframed.
++            if !shape.clip && shape.client_shadow {
++                style.shadow = false;
++            }
 +            (style, shape.bounds)
 +        } else {
 +            style.shadow = false;
@@ -780,7 +786,7 @@
      pub fn swap_focus(&mut self, focus: Option<Focus>) -> Option<Focus> {
          mem::replace(&mut self.pointer_entered, focus)
      }
-@@ -194,7 +254,7 @@
+@@ -194,7 +257,7 @@
          }
          theme.transparent = theme.cosmic().frosted_windows;
 
@@ -789,7 +795,7 @@
              window.set_tiled(true);
          }
 
-@@ -384,6 +444,7 @@
+@@ -384,6 +447,7 @@
                  alpha,
                  scanout_node,
                  frosted,
@@ -797,7 +803,7 @@
                  &mut |elem| push(elem.into()),
              )
          })
-@@ -404,43 +465,12 @@
+@@ -404,43 +468,12 @@
          C: From<CosmicWindowRenderElement<R>>,
      {
          self.0.with_program(|p| {
@@ -847,7 +853,7 @@
              if has_ssd {
                  geo.size.h += SSD_HEIGHT as f64;
              }
-@@ -483,19 +513,6 @@
+@@ -483,19 +516,6 @@
          R: AsGlowRenderer,
          R::TextureId: Send + Clone + 'static,
      {
@@ -867,7 +873,7 @@
          let has_buffer = self.0.with_program(|p| {
              p.window.wl_surface().is_some_and(|surface| {
                  with_renderer_surface_state(&surface, |state| state.buffer().is_some())
-@@ -506,32 +523,18 @@
+@@ -506,32 +526,18 @@
              return;
          }
 
@@ -906,7 +912,7 @@
          geo.loc += location.to_f64().to_logical(scale);
          if has_ssd {
              geo.size.h += SSD_HEIGHT as f64;
-@@ -540,7 +543,7 @@
+@@ -540,7 +546,7 @@
              geo.size = geo.size.clamp(Size::default(), max_size.to_f64());
          }
 
@@ -915,7 +921,7 @@
              let window_key =
                  CosmicMappedKey(CosmicMappedKeyInner::Window(Arc::downgrade(&self.0.0)));
 
-@@ -573,7 +576,7 @@
+@@ -573,7 +579,7 @@
              } else {
                  0
              };
@@ -924,7 +930,7 @@
                  renderer,
                  window_loc,
                  scale,
-@@ -581,6 +584,7 @@
+@@ -581,6 +587,7 @@
                  scanout_override,
                  scanout_node,
                  clip,
@@ -932,7 +938,7 @@
                  radii,
                  frosted,
                  &mut |elem| push_above(elem.into()),
-@@ -619,7 +623,7 @@
+@@ -619,7 +626,7 @@
          self.0.with_program(|p| {
              if p.appearance_conf != *appearance {
                  p.appearance_conf = *appearance;
@@ -941,7 +947,7 @@
                      p.window.set_tiled(true);
                  } else if !p.tiled {
                      p.window.set_tiled(false);
-@@ -665,57 +669,25 @@
+@@ -665,57 +672,25 @@
          });
      }
 
