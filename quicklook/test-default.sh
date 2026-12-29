@@ -4,14 +4,17 @@ set -euo pipefail
 cd "$(dirname "$0")"
 if [[ ${1:-} != --inner ]]; then
     deps="$PWD/../blur-app-shell/build/deps/usr"
-    export PATH="$deps/bin:$PATH" LD_LIBRARY_PATH="$deps/lib/x86_64-linux-gnu"
+    if [[ -d "$deps/bin" && -z ${TEST_PROBE:-} ]]; then
+        export PATH="$deps/bin:$PATH" LD_LIBRARY_PATH="$deps/lib/x86_64-linux-gnu"
+    fi
     if [[ ${1:-} == --desktop ]]; then
         export TEST_DESKTOP=1
         export TEST_FILES="${TEST_FILES:-$PWD/files/target/release/cosmic-files-applet}"
     fi
     export TEST_FILES="${TEST_FILES:-$PWD/files/target/release/cosmic-files}"
     unset DBUS_SESSION_BUS_ADDRESS COSMIC_SESSION_SOCK XDG_ACTIVATION_TOKEN WAYLAND_SOCKET WAYLAND_DISPLAY
-    export HOME=$(mktemp -d /tmp/default-open.XXXXXX)
+    HOME=$(mktemp -d /tmp/default-open.XXXXXX)
+    export HOME
     echo "$HOME"
     export XDG_RUNTIME_DIR="$HOME/run" XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
     export XDG_CURRENT_DESKTOP=COSMIC XDG_SESSION_TYPE=wayland COSMIC_BACKEND=winit LIBGL_ALWAYS_SOFTWARE=1 GTK_A11Y=none GIO_USE_VFS=local
@@ -19,7 +22,11 @@ if [[ ${1:-} != --inner ]]; then
     export XDG_DATA_DIRS="$HOME/system" XDG_CONFIG_DIRS="$HOME/config"
     mkdir -p "$HOME/system" "$HOME/config" "$XDG_DATA_HOME/applications" "$XDG_CONFIG_HOME" "$HOME/Samples"
     ln -s /usr/share/{mime,icons,glib-2.0} "$HOME/system/"
-    exec xvfb-run -a -s '-screen 0 1280x900x24' dbus-run-session -- bash test-default.sh --inner
+    if [[ ${TEST_PROBE:-} == 1 ]]; then
+        trap 'rm -rf -- "$HOME"' EXIT
+    fi
+    xvfb-run -a -s '-screen 0 1280x900x24' dbus-run-session -- bash test-default.sh --inner
+    exit
 fi
 [[ $HOME == /tmp/default-open.* && $DISPLAY =~ ^:[0-9]+$ && $XDG_RUNTIME_DIR == "$HOME/run" ]]
 if [[ ${TEST_DESKTOP:-} == 1 ]]; then
@@ -91,6 +98,22 @@ def double_click(row, *, desktop_x=1280-54):
 
 home=Path.home()
 if os.getenv('TEST_DESKTOP'):
+    if os.getenv('TEST_PROBE') and os.getenv('TEST_STOCK'):
+        # The stock desktop normally starts at the left. Probe only file opening.
+        original=next((home/'Desktop').iterdir())
+        double_click(None, desktop_x=54)
+        if not (home/'opened').exists():
+            double_click(None)
+        key(0xff0d)
+        time.sleep(.5)
+        actual=(home/'opened').read_text().splitlines()
+        print(actual, flush=True)
+        if actual != ['ZZZ '+str(original)]*2:
+            if 'AAA '+str(original) in actual:
+                raise SystemExit(10)
+            raise AssertionError(actual)
+        print('PASS: stock desktop association')
+        raise SystemExit
     # The now-empty top left must not activate the file.
     double_click(None, desktop_x=54)
     assert not (home/'opened').exists()
@@ -160,7 +183,11 @@ time.sleep(.5)
 double_click(6)
 actual=(home/'opened').read_text().splitlines()
 print(actual,flush=True)
-assert actual==['ZZZ '+str(p) for p in paths]+['AAA '+str(paths[3]),'ZZZ '+str(paths[3])]
+expected=['ZZZ '+str(p) for p in paths]+['AAA '+str(paths[3]),'ZZZ '+str(paths[3])]
+if actual != expected:
+    if actual and actual[0] == 'AAA '+str(paths[0]):
+        raise SystemExit(10)
+    raise AssertionError(expected)
 print('PASS: six double clicks, changed defaults, Enter')
 PY
 import -window root "$HOME/after.png"

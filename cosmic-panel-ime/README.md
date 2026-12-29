@@ -22,7 +22,7 @@ cargo build --locked --manifest-path ../cosmic-weather/Cargo.toml
 
 ## Desktop Appearance Manager
 
-在已安装 DAM、合成器和文件管理器定制的环境中，执行 `python3 -B ../cosmic-auto-build/install.py` 接入[自动构建](../cosmic-auto-build/)。面板任务使用已安装的源包版本，不受独立安装脚本中固定版本的限制。它把弹窗和输入法补丁一起应用到新源码，编译、校验后才替换本地程序。用 `dam tasks` 查看状态，`dam run panel` 手动触发，`dam logs panel` 查看结果。
+在已安装 DAM、合成器和文件管理器定制的环境中，执行 `python3 -B ../cosmic-auto-build/install.py` 接入[自动构建](../cosmic-auto-build/)。面板任务使用已安装的源包版本，不受独立安装脚本中固定版本的限制。它分别检查输入转发和弹窗首帧补丁，跳过源码中已完整包含的改动，编译、校验后才替换本地程序。用 `dam tasks` 查看状态，`dam run panel` 手动触发，`dam logs panel` 查看结果。
 
 重建不会主动关闭面板，完成后下次登录生效。若源码暂不可用、补丁冲突或编译失败，启动器使用系统版，定时任务稍后重试。上游若重写相关代码，仍需移植补丁并重新同步。
 

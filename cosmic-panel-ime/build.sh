@@ -13,5 +13,7 @@ mkdir panel
 tar xf "$archive" --strip-components=1 -C panel
 cd panel
 tar xf vendor.tar
-patch --batch --forward -p1 < ../../cosmic-panel-ime.patch
+for name in cosmic-panel-ime popup-frame; do
+    patch --batch --forward -F0 -p1 < "../../$name.patch"
+done
 RUSTUP_TOOLCHAIN=stable CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_OPT_LEVEL=2 cargo build --frozen --release -j5

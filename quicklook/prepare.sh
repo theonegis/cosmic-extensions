@@ -17,7 +17,7 @@ for kind in files files-applet; do
         (cd "$work/$kind" && tar xf vendor.tar && rm -- vendor.tar)
     else
         tar xf "$archive" -C "$work/$kind" --strip-components=1 --exclude=vendor.tar
-        patches=(default-open desktop)
+        patches=(default-open rename-dialog desktop)
         cp -r "$work/files/.cargo" "$work/$kind/"
         ln -s ../files/vendor "$work/$kind/vendor"
     fi

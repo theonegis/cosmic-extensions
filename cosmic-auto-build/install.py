@@ -65,6 +65,12 @@ def deploy():
         fcntl.flock(lock, fcntl.LOCK_EX)
         for name in ("maintain.py", "compile.sh"):
             atomic(BASE / name, (ROOT / name).read_bytes())
+        atomic(BASE / "test-default.sh", (ROOT.parent / "quicklook/test-default.sh").read_bytes())
+        # Reuse the existing local Xvfb test tools on systems without Xvfb.
+        for name in ("Xvfb", "xvfb-run"):
+            tool = ROOT.parent / "blur-app-shell/build/deps/usr/bin" / name
+            if not (Path("/usr/bin") / name).exists() and tool.is_file():
+                atomic(BASE / "probe-tools" / name, tool.read_bytes(), 0o755)
         patches = {"blur-app-shell/panel-blur.patch"}
         for kind in [*kinds, "files-applet"]:
             patches.update(PATCHES[kind])
