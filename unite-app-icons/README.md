@@ -25,7 +25,9 @@ unite-app-icons status
 | `unite-app-icons enable` | 恢复并扫描 |
 | `journalctl --user -u dam-scan.service -n 30` | 查看最近自动扫描结果 |
 
-在 DAM 的 profile.toml 中将要跳过的桌面 ID 加入 automation.exclude，或在 DAM 忽略该应用，再执行同步。多个应用共用同名图标时，只要仍有应用需要就会保留。桌面组件可能缓存先前的图标，重新登录可刷新。
+在 DAM 的 profile.toml 中将要跳过的桌面 ID 加入 automation.exclude，或在 DAM 忽略该应用，再执行同步。多个应用共用同名图标时，只要仍有应用需要就会保留。
+
+图标或托管启动项发生变化后，扩展会在主题缓存写入成功后刷新当前 Wayland 会话中名为 Dock 的 COSMIC 面板应用列表。每轮同步只刷新一次，应用列表可能短暂闪动。其他面板和运行中的应用保持不变。预检和无变化的扫描不会触发刷新。
 
 ## 绝对路径图标
 

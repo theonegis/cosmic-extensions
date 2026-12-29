@@ -3,6 +3,7 @@ import sys
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from test_icons import SVG, bitmap
 from unite import Extension
@@ -36,6 +37,16 @@ class AbsoluteIcons(unittest.TestCase):
                        'Name=Private\r\nIcon=/tmp/original.png\r\nExec=/bin/true --private %F\r\n').encode()
         self.system.write_bytes(self.before)
         self.ext = Extension(self.h,[self.local,self.base])
+
+    @patch('unite.refresh_dock')
+    def test_launcher_only_update(self, refresh):
+        self.ext.run('sync')
+        refresh.reset_mock()
+        self.ext.run('sync')
+        refresh.assert_not_called()
+        self.system.write_bytes(self.before.replace(b'--test=',b'--updated='))
+        self.ext.run('sync')
+        refresh.assert_called_once_with(self.h)
 
     def test_system_bytes_update_and_uninstall(self):
         self.ext.run('check')

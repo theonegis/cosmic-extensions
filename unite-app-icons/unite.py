@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -21,6 +22,38 @@ SUFFIXES = ('.svg', '.png', '.webp', '.jpg', '.jpeg', '.ico', '.bmp', '.xpm')
 THEMES = ('Colloid', 'Colloid-Light', 'Colloid-Dark')
 NAME = re.compile(r'[\w+@-][\w+@. -]{0,200}')
 RENDERER = Path(__file__).resolve().with_name('normalize.py')
+
+
+def refresh_dock(home):
+    """Only the panel-supervised Dock list caches the old desktop entries."""
+    display = os.getenv('WAYLAND_DISPLAY')
+    if (home != Path.home() or not display or
+            'COSMIC' not in os.getenv('XDG_CURRENT_DESKTOP', '').upper().split(':')):
+        return
+    for proc in Path('/proc').glob('[0-9]*'):
+        try:
+            if proc.stat().st_uid != os.getuid() or proc.joinpath('comm').read_bytes() != b'cosmic-app-list\n':
+                continue
+            # Pin the process before checking its identity and sending SIGTERM.
+            fd = os.pidfd_open(int(proc.name))
+            try:
+                if proc.stat().st_uid != os.getuid() or proc.joinpath('comm').read_bytes() != b'cosmic-app-list\n':
+                    continue
+                env = (proc/'environ').read_bytes().split(b'\0')
+                if (b'COSMIC_PANEL_NAME=Dock' not in env or
+                        b'WAYLAND_DISPLAY=' + os.fsencode(display) not in env):
+                    continue
+                parent = (proc/'status').read_text().split('PPid:')[1].split()[0]
+                if (proc.parent/parent/'comm').read_bytes() != b'cosmic-panel\n':
+                    continue
+                signal.pidfd_send_signal(fd, signal.SIGTERM)
+                print('已请求 COSMIC 面板重新加载 Dock 应用列表', proc.name)
+            finally:
+                os.close(fd)
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+        except OSError as exc:
+            print('无法刷新 Dock', proc.name, exc, file=sys.stderr)
 
 
 def digest(data):
@@ -229,6 +262,7 @@ class Extension:
         state = json.loads(self.db.read_text()) if self.db.is_file() else {}
         self.owned = state.setdefault('icons',{})
         records = state.setdefault('launchers',{})
+        launcher_changed = False
         for key, record in records.items():
             if not NAME.fullmatch(key) or (record['personal'] and not re.fullmatch(
                     '[a-f0-9]{64}',record['backup'])):
@@ -332,6 +366,7 @@ class Extension:
         # Restore launchers before cleaning up icons. An edited override must
         # never be deleted or left pointing at a missing image.
         def restore(key):
+            nonlocal launcher_changed
             row = records[key]
             try:
                 if key in protected or key in managed:
@@ -341,6 +376,7 @@ class Extension:
                 if not self.preview:
                     launchers.undo(key, local/(key+'.desktop'), row, backup)
                     del records[key]
+                    launcher_changed = True
             except (OSError, ValueError) as exc:
                 keep.add(row['alias'])
                 print('保护启动项',key,exc)
@@ -362,7 +398,8 @@ class Extension:
                 key = apps[name][0]
                 if key in fixed and fixed[key].alias == name:
                     if name in self.owned:
-                        fixed[key].apply(records,backup)
+                        if fixed[key].apply(records,backup):
+                            launcher_changed = True
                     elif key in records:
                         restore(key)
             except (OSError,ValueError,subprocess.TimeoutExpired) as exc:
@@ -375,7 +412,8 @@ class Extension:
         if manager and not self.preview:
             for key in refresh:
                 try:
-                    launchers.refresh_dam(manager,key)
+                    if launchers.refresh_dam(manager,key):
+                        launcher_changed = True
                 except (OSError,ValueError) as exc:
                     print('跳过 DAM 启动项',key,exc,file=sys.stderr)
         if self.preview:
@@ -392,6 +430,9 @@ class Extension:
                 subprocess.run(['/usr/bin/gtk-update-icon-cache','-qft',str(theme)],check=True,timeout=30)
             state.pop('refresh')
             save()
+            self.changed = True
+        if self.changed or launcher_changed:
+            refresh_dock(self.home)
         print('托管图标',len(self.owned))
 
 

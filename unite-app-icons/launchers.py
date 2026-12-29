@@ -102,6 +102,7 @@ class Entry:
         records[self.key] = dict(hash=sha(new), personal=self.personal,
                                  backup=sha(self.data) if self.personal else '',
                                  source=str(self.path), alias=self.alias)
+        return new != self.current
 
 
 def inspect(key, path, local, previous, backup):
@@ -157,3 +158,4 @@ def refresh_dam(manager, key):
         raise ValueError('DAM 另有启动参数更新，留待下次扫描')
     manager.apply(key, item['mode'])
     manager.save()
+    return True

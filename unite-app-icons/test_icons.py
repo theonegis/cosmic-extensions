@@ -82,6 +82,28 @@ class Workflow(unittest.TestCase):
         self.original.write_bytes(SVG)
         self.output=self.out/'test.svg'
 
+    @patch('unite.refresh_dock')
+    def test_refresh_after_batch_only(self, refresh):
+        (self.apps/'other.desktop').write_text(self.desktop.read_text().replace('Icon=test','Icon=other'))
+        (self.src/'other.svg').write_bytes(SVG)
+        self.ext.run('check')
+        refresh.assert_not_called()
+        self.ext.run('sync')
+        refresh.assert_called_once_with(self.h)
+        self.ext.run('sync')
+        refresh.assert_called_once_with(self.h)
+        self.ext.run('disable')
+        self.assertEqual(refresh.call_count, 2)
+
+    @patch('unite.refresh_dock')
+    def test_refresh_waits_for_cache_retry(self, refresh):
+        with patch('unite.subprocess.run', side_effect=OSError('cache failed')), patch('unite.render',return_value=SVG):
+            with self.assertRaises(OSError):
+                self.ext.run('sync')
+        refresh.assert_not_called()
+        self.ext.run('sync')
+        refresh.assert_called_once_with(self.h)
+
     def test_sync_updates_remove_and_cache(self):
         self.ext.run('check')
         self.assertFalse(self.output.exists())
