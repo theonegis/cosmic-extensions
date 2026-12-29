@@ -55,6 +55,17 @@ def launchers():
     return {comp: script.encode(), files: launcher, applet: desktop, **panel_launcher()}
 
 
+def visual_files():
+    # Only distribute the test clients and runner, never local captures or builds.
+    yield "visual.py", ROOT/"visual.py"
+    for rel in ("blur-app-shell/test_blur.py", "blur-app-shell/blur_app_shell.py",
+                "blur-app-shell/install.py", "cosmic-search-light/tests/scene.py"):
+        yield "fixtures/"+rel, ROOT.parent/rel
+    for path in (ROOT.parent/"blur-app-shell/tests").iterdir():
+        if path.suffix in (".sh", ".py", ".c") and path.is_file() and not path.is_symlink():
+            yield "fixtures/"+str(path.relative_to(ROOT.parent)), path
+
+
 def deploy():
     scripts = launchers()
     kinds = ["comp", "files"]
@@ -71,6 +82,8 @@ def deploy():
             tool = ROOT.parent / "blur-app-shell/build/deps/usr/bin" / name
             if not (Path("/usr/bin") / name).exists() and tool.is_file():
                 atomic(BASE / "probe-tools" / name, tool.read_bytes(), 0o755)
+        for dest, src in visual_files():
+            atomic(BASE / dest, src.read_bytes())
         patches = {"blur-app-shell/panel-blur.patch"}
         for kind in [*kinds, "files-applet"]:
             patches.update(PATCHES[kind])

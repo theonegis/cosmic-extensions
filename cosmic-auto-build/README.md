@@ -49,3 +49,11 @@
 用 `dam tasks` 查看状态，`dam run comp` 或 `dam run files` 手动检查，`dam logs comp` 或 `dam logs files` 查看日志。暂停任务用 `dam disable comp` 或 `dam disable files`，恢复用对应的 enable。暂停不会禁用已校验的程序。创建 `~/.config/disable-blur-app-shell` 或 `~/.config/disable-cosmic-quicklook` 可让相应启动器直接使用系统版，移除标志即可恢复。卸载单项定制前先暂停对应任务。
 
 在本目录运行 `python3 -B -m unittest` 测试版本变化、构建失败、重试、安装后损坏和启动器回退。测试使用临时 HOME，不会启动真实桌面。
+
+## 视觉回归
+
+安装器将 visual.py 和白名单内的测试程序复制到用户自动构建目录。它们不参与正式程序的构建摘要。已安装 DAM 后首次用 `dam visual --baseline` 建立基准，其后运行 `dam visual`。也可直接执行 `python3 -B ~/.local/lib/cosmic-auto-build/visual.py`。依赖本机的 Xvfb、GTK、Pillow、X11 测试工具、ImageMagick、Wayland 协议和 C 编译环境，以及已安装的 Search Light、Switcher 与桌面组件。
+
+测试使用临时目录、私有显示器和 D-Bus。包含 Wayland 和 XWayland 外框、应用磨砂、标题字体、微信模拟窗口、搜索和切换器浮层、桌面重命名。窗口角色样例不连接实际微信或 WPS 账户。原有几何、透明度、对比度、按键和焦点断言继续执行。对比时核对图片集合、尺寸与 RGB 差异，任意通道相差超过 6 的像素达到 8 个即标记异常并保存差异蒙版。结果位于 `~/.local/state/desktop-appearance-manager/visual/`。仅显式指定 --baseline 且全部测试成功时才更新基准指针。失败只记录结果，不会自动更换桌面程序。
+
+运行 `python3 -B -m unittest test_visual` 可在没有真实桌面的情况下验证缺图、额外画面、分辨率变化、轻微噪声和局部黑角的判定。

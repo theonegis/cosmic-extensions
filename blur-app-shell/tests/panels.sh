@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 if [[ ${1:-} != --inside ]]; then
     export PATH="$PWD/build/deps/usr/bin:$PATH" LD_LIBRARY_PATH="$PWD/build/deps/usr/lib/x86_64-linux-gnu"
     unset WAYLAND_DISPLAY COSMIC_SESSION_SOCK DBUS_SESSION_BUS_ADDRESS COSMIC_SEARCH_LIGHT_BLUR
-    export HOME="$(mktemp -d /tmp/cosmic-panels.XXXXXXXX)"
+    export HOME="$(mktemp -d "$PWD/build/session-XXXXXX")"
     echo "Test images in $HOME"
     export XDG_RUNTIME_DIR="$HOME/run" GDK_BACKEND=x11 COSMIC_BACKEND=winit LIBGL_ALWAYS_SOFTWARE=1
     export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache" XDG_DATA_HOME="$HOME/.local/share"
@@ -16,7 +16,7 @@ if [[ ${1:-} != --inside ]]; then
     fi
     exec xvfb-run -a -s '-screen 0 1280x900x24' dbus-run-session -- bash tests/panels.sh --inside
 fi
-[[ $HOME == /tmp/cosmic-panels.* && $XDG_RUNTIME_DIR == "$HOME/run" ]]
+[[ $HOME == "$PWD"/build/session-* && $XDG_RUNTIME_DIR == "$HOME/run" ]]
 export GDK_BACKEND=wayland
 "${TEST_COMP:-build/cosmic-comp}" --no-xwayland >"$HOME/render.log" 2>&1 & comp=$!
 trap 'kill ${light:-} ${switcher:-} ${bg:-} "$comp" 2>/dev/null || true' EXIT
