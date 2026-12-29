@@ -276,3 +276,177 @@
  desktop-view-options = 桌面檢視選項...
  show-on-desktop = 顯示在桌面
  desktop-folder-content = 桌面資料夾內容
+--- a/src/tab.rs
++++ b/src/tab.rs
+@@ -126,15 +126,11 @@
+             appearance.background = Some(Color::from(cosmic.bg_component_color()).into());
+         }
+     } else if desktop {
+-        appearance.background = Some(Color::from(cosmic.bg_color()).into());
+-        appearance.icon_color = Some(Color::from(cosmic.on_bg_color()));
+-        if cut {
+-            appearance.text_color = Some(Color::from(
+-                cosmic.background(theme.transparent).component.disabled,
+-            ));
+-        } else {
+-            appearance.text_color = Some(Color::from(cosmic.on_bg_color()));
+-        }
++        appearance.background = None;
++        appearance.text_color = Some(Color {
++            a: if cut { 0.55 } else { 1.0 },
++            ..Color::WHITE
++        });
+     } else if cut {
+         appearance.text_color = Some(Color::from(
+             cosmic.background(theme.transparent).component.on_disabled,
+@@ -1229,6 +1225,16 @@
+         let mut history_i_opt = None;
+         let mod_ctrl = modifiers.contains(Modifiers::CTRL) && self.mode.multiple();
+         let mod_shift = modifiers.contains(Modifiers::SHIFT) && self.mode.multiple();
++        // Desktop columns count from the right. Gallery navigation is independent.
++        let message = match message {
++            Message::ItemLeft if matches!(self.mode, Mode::Desktop) && !self.gallery => {
++                Message::ItemRight
++            }
++            Message::ItemRight if matches!(self.mode, Mode::Desktop) && !self.gallery => {
++                Message::ItemLeft
++            }
++            other => other,
++        };
+         match message {
+             Message::AddNetworkDrive => {
+                 commands.push(Command::AddNetworkDrive);
+@@ -3457,10 +3463,7 @@
+             Rectangle::new(point, size)
+         };
+
+-        let mut grid = widget::grid()
+-            .column_spacing(column_spacing)
+-            .row_spacing(grid_spacing)
+-            .padding(space_xxs.into());
++        let desktop = matches!(self.mode, Mode::Desktop);
+         let mut dnd_items: Vec<(usize, (usize, usize), &Item)> = Vec::new();
+         let mut drag_w_i = usize::MAX;
+         let mut drag_n_i = usize::MAX;
+@@ -3483,9 +3486,16 @@
+                     continue;
+                 }
+                 item.state.pos_opt.set(Some((row, col)));
++                // Anchor each row at the same edge, including a partial last column.
++                let offset = col * (item_width + column_spacing as usize);
++                let x = if desktop {
++                    width - item_width - offset
++                } else {
++                    offset
++                };
+                 let item_rect = Rectangle::new(
+                     Point::new(
+-                        (col * (item_width + column_spacing as usize) + space_xxs as usize) as f32,
++                        (x + space_xxs as usize) as f32,
+                         (row * (item_height + grid_spacing as usize) + space_xxs as usize) as f32,
+                     ),
+                     Size::new(item_width as f32, item_height as f32),
+@@ -3499,6 +3509,17 @@
+
+                 // Only build elements if visible (for performance)
+                 if item_rect.intersects(&visible_rect) {
++                    let name = Item::grid_display_name(&item.display_name);
++                    let label: Element<Message> =
++                        if desktop && !item.state.selected && !item.state.highlighted {
++                            // A one-pixel shadow keeps text legible on light wallpaper.
++                            let alpha = if item.state.cut { 0.35 } else { 0.7 };
++                            let shadow = Item::grid_display_name(&item.display_name)
++                                .class(Color::from_rgba(0.0, 0.0, 0.0, alpha));
++                            stack![widget::container(shadow).padding(padding::top(1)), name].into()
++                        } else {
++                            name.into()
++                        };
+                     //TODO: one focus group per grid item (needs custom widget)
+                     let buttons: Vec<Element<Message>> = vec![
+                         widget::button::custom(
+@@ -3517,7 +3538,7 @@
+                         ))
+                         .into(),
+                         widget::tooltip(
+-                            widget::button::custom(Item::grid_display_name(&item.display_name))
++                            widget::button::custom(label)
+                                 .id(item.state.button_id.clone())
+                                 .padding([0, space_xxxs])
+                                 .class(button_style(
+@@ -3526,7 +3547,7 @@
+                                     item.state.cut,
+                                     true,
+                                     true,
+-                                    matches!(self.mode, Mode::Desktop),
++                                    desktop,
+                                 )),
+                             widget::text::body(&item.name),
+                             widget::tooltip::Position::Bottom,
+@@ -3556,6 +3577,7 @@
+                         };
+
+                     if item.state.selected {
++                        let col = if desktop { cols - 1 - col } else { col };
+                         dnd_items.push((i, (row, col), item));
+                         drag_w_i = drag_w_i.min(col);
+                         drag_n_i = drag_n_i.min(row);
+@@ -3582,10 +3604,10 @@
+                 }
+
+                 count += 1;
+-                if matches!(self.mode, Mode::Desktop) {
++                if desktop {
+                     row += 1;
+                     if row >= page_row + rows {
+-                        row = 0;
++                        row = page_row;
+                         col += 1;
+                     }
+                     if col >= cols {
+@@ -3602,18 +3624,38 @@
+                 }
+             }
+
+-            for row_elements in grid_elements {
+-                for element in row_elements {
+-                    grid = grid.push(element);
+-                }
+-                grid = grid.insert_row();
+-            }
+-
+             if count == 0 {
+                 return (None, self.empty_view(hidden > 0), false);
+             }
+
+-            column = column.push(grid);
++            if desktop {
++                let rows = grid_elements.into_iter().map(|elements| {
++                    widget::row::with_children(elements.into_iter().rev())
++                        .spacing(column_spacing)
++                        .into()
++                });
++                column = column.push(
++                    widget::column::with_children(rows)
++                        .width(Length::Fill)
++                        .align_x(Alignment::End)
++                        .padding(space_xxs)
++                        .spacing(grid_spacing),
++                );
++                // Drag previews consume cells in visual row-major order.
++                dnd_items.sort_unstable_by_key(|(_, pos, _)| *pos);
++            } else {
++                let mut grid = widget::grid()
++                    .column_spacing(column_spacing)
++                    .row_spacing(grid_spacing)
++                    .padding(space_xxs.into());
++                for row_elements in grid_elements {
++                    for element in row_elements {
++                        grid = grid.push(element);
++                    }
++                    grid = grid.insert_row();
++                }
++                column = column.push(grid);
++            }
+
+             //TODO: HACK If we don't reach the bottom of the view, go ahead and add a spacer to do that
+             {

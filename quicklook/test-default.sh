@@ -72,8 +72,8 @@ def key(code):
     for state in (1,0): t.XTestFakeKeyEvent(d,x.XKeysymToKeycode(d,code),state,0)
     x.XSync(d,0)
     time.sleep(.4)
-def double_click(row):
-    x0,y0 = (54,54) if row is None else (520,158+49*row)
+def double_click(row, *, desktop_x=1280-54):
+    x0,y0 = (desktop_x,54) if row is None else (520,158+49*row)
     t.XTestFakeMotionEvent(d,0,x0,y0,0)
     x.XSync(d,0)
     time.sleep(.15)
@@ -86,9 +86,12 @@ def double_click(row):
 
 home=Path.home()
 if os.getenv('TEST_DESKTOP'):
+    # The now-empty top left must not activate the file.
+    double_click(None, desktop_x=54)
+    assert not (home/'opened').exists()
     double_click(None)
     assert (home/'opened').read_text().splitlines()==['ZZZ '+str(next((home/'Desktop').iterdir()))]
-    print('PASS: desktop double click')
+    print('PASS: desktop top left empty, top right double click')
     raise SystemExit
 paths=sorted((home/'Samples').iterdir())[:6]
 for i in range(6):
