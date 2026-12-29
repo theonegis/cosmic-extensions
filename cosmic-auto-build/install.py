@@ -10,13 +10,18 @@ BASE = LIB / "cosmic-auto-build"
 UNITS = HOME / ".config/systemd/user"
 
 
+def previous_launcher(script):
+    """Only accept the exact pre-stock-mode panel/files launcher on upgrade."""
+    return script.replace(b'if [ ! -e "$HOME/.config/cosmic-stock-core" ] &&\n   ', b'if ', 1)
+
+
 def panel_launcher():
     panel = HOME / ".local/bin/cosmic-panel"
     if panel.is_symlink() or not panel.is_file():
         return {}
     launcher = (ROOT / "panel.launcher").read_bytes()
     standalone = (ROOT.parent / "cosmic-panel-ime/launcher").read_bytes()
-    if panel.read_bytes() not in (standalone, launcher):
+    if panel.read_bytes() not in (standalone, launcher, previous_launcher(launcher)):
         print("保留现有的自定义面板启动器，跳过面板安装")
         return {}
     return {panel: launcher}
@@ -30,17 +35,20 @@ def launchers():
         raise ValueError("请检查启动器符号链接")
     script = comp.read_text()
     block = (ROOT / "comp.block").read_text() + blur["SYSTEM"]
-    if script.count(blur["BLOCK"]) == 1:
-        script = script.replace(blur["BLOCK"], block)
+    for old in (blur["BLOCK"], (ROOT / "comp.v1.block").read_text() + blur["SYSTEM"]):
+        if script.count(old) == 1:
+            script = script.replace(old, block)
     if script.count(block) != 1 or script.count("# BEGIN blur-app-shell") != 1:
         raise ValueError("无法识别 cosmic-comp 启动器")
     launcher = (ROOT / "files.launcher").read_bytes()
-    if files.read_bytes() not in (launcher, (ROOT.parent / "quicklook/cosmic-files").read_bytes()):
+    if files.read_bytes() not in (launcher, previous_launcher(launcher),
+             (ROOT.parent / "quicklook/cosmic-files").read_bytes()):
         raise ValueError("无法识别 cosmic-files 启动器")
     applet = files.with_name("cosmic-files-applet")
     desktop = launcher.replace(b"/cosmic-files", b"/cosmic-files-applet")
     if applet.is_symlink() or (applet.exists() and applet.read_bytes() not in
-            (desktop, (ROOT.parent / "quicklook/cosmic-files-applet").read_bytes())):
+            (desktop, previous_launcher(desktop),
+             (ROOT.parent / "quicklook/cosmic-files-applet").read_bytes())):
         raise ValueError("无法识别 cosmic-files-applet 启动器")
     return {comp: script.encode(), files: launcher, applet: desktop, **panel_launcher()}
 

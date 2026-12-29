@@ -43,6 +43,43 @@ class TestMaintenance(unittest.TestCase):
         self.assertNotIn("exec /usr/bin/", script)
         return subprocess.check_output(["sh", "-c", script, "test", "a b"], text=True).strip()
 
+    def test_stock_mode_and_resume(self):
+        flag = self.home / ".config/cosmic-stock-core"
+        flag.parent.mkdir()
+        for kind in m.PATCHES:
+            t = self.fixture(kind)
+            t.maintain()
+            flag.touch()
+            self.assertEqual(self.launch(kind), "system a b")
+            flag.unlink()
+            self.assertEqual(self.launch(kind), "custom a b")
+
+    def test_launcher_upgrade(self):
+        folder = self.home / ".local/bin"
+        comp = folder / "cosmic-comp"
+        m.atomic(comp, (SOURCE / "comp.v1.block").read_bytes()+b'exec /usr/bin/cosmic-comp "$@"', 0o755)
+        for kind in ("panel", "files", "files-applet"):
+            launcher = (SOURCE / (kind.split("-")[0]+".launcher")).read_bytes()
+            if kind == "files-applet":
+                launcher = launcher.replace(b"/cosmic-files", b"/cosmic-files-applet")
+            m.atomic(folder / ("cosmic-"+kind), install.previous_launcher(launcher), 0o755)
+        with patch.object(install, "HOME", self.home):
+            updated = install.launchers()
+            self.assertEqual(len(updated), 4)
+            for path, data in updated.items():
+                self.assertIn(b"cosmic-stock-core", data)
+                m.atomic(path, data, 0o755)
+            self.assertEqual(install.launchers(), updated)
+            comp.write_bytes(updated[comp].replace(b"comp --valid", b"custom"))
+            with self.assertRaises(ValueError):
+                install.launchers()
+
+    def test_no_drag_preload_on_failed_check(self):
+        script = (SOURCE / "comp.block").read_text()
+        script = 'export LD_PRELOAD="$HOME/.local/lib/cosmic-local-build/releases/drag/v/drag.so:other"\n'+script
+        script += 'test -z "$LD_PRELOAD"'
+        subprocess.run(["sh", "-c", script], check=True)
+
     def test_upgrade_failure_and_retry(self):
         for kind in m.PATCHES:
             t = self.fixture(kind)

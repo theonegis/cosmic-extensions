@@ -1,5 +1,6 @@
 #!/bin/sh
-if [ ! -e "$HOME/.config/disable-cosmic-quicklook" ] &&
+if [ ! -e "$HOME/.config/cosmic-stock-core" ] &&
+   [ ! -e "$HOME/.config/disable-cosmic-quicklook" ] &&
    LD_PRELOAD= /usr/bin/python3 -B "$HOME/.local/lib/cosmic-auto-build/maintain.py" files --valid 2>/dev/null; then
     exec "$HOME/.local/lib/cosmic-quicklook/cosmic-files" "$@"
 fi

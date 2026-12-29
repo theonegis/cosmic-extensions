@@ -44,11 +44,13 @@ def manage(home, remove=False):
         raise SystemExit("启动器是符号链接，已停止以保护原文件。")
     original = launcher.read_text() if launcher.exists() else BASE
     block = BLOCK
-    auto = ROOT.parent / "cosmic-auto-build/comp.block"
-    if auto.is_file() and auto.read_text() + SYSTEM in original:
-        if not remove:
-            raise SystemExit("已由 DAM 自动维护，请使用 cosmic-auto-build/install.py 更新。")
-        block = auto.read_text() + SYSTEM
+    for filename in ("comp.block", "comp.v1.block"):
+        auto = ROOT.parent / "cosmic-auto-build" / filename
+        if auto.is_file() and auto.read_text() + SYSTEM in original:
+            if not remove:
+                raise SystemExit("已由 DAM 自动维护，请使用 cosmic-auto-build/install.py 更新。")
+            block = auto.read_text() + SYSTEM
+            break
     clean = original.replace(block, SYSTEM)
     if "BEGIN blur-app-shell" in clean or clean.splitlines().count(SYSTEM) != 1:
         raise SystemExit("无法识别 cosmic-comp 启动器，已保留原文件。")

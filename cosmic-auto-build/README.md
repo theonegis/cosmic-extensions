@@ -10,6 +10,12 @@
 
 面板任务按已安装的 `cosmic-panel` 源包版本构建，用一个补丁同时保留 Wayland 中文输入转发和弹窗首帧修复。成功后在下次登录或面板自然重启时加载。维护期间不主动退出面板、Dock 或通知进程。执行 `dam run panel` 检查，`dam logs panel` 查看日志，`dam disable panel` 或 `dam enable panel` 暂停或恢复自动维护。创建 `~/.config/disable-cosmic-panel-ime` 会让启动器直接使用系统面板。
 
+## 原版核心程序诊断
+
+运行 `touch ~/.config/cosmic-stock-core`，保存工作并重新登录。受管的 cosmic-comp、cosmic-panel、cosmic-files 和 cosmic-files-applet 会使用 /usr/bin 下的程序。新版 DAM 合成器启动器在手势注入前识别此开关。正常模式下，如果合成器校验失败，也会在进入系统版前清除本地 drag.so 和 libinput 预加载。此开关保留桌面设置、面板小程序、独立扩展及输入法。
+
+恢复时运行 `unlink ~/.config/cosmic-stock-core` 并重新登录。切换不修改构建缓存或已启动的进程。升级安装时只迁移已知旧版启动片段。
+
 ## 维护与回退
 
 复用 cosmic-local-build@ 的 dpkg 状态监听、登录检查和六小时定时器。所有实例用同一把文件锁串行构建。需要 APT 源码索引、可用的同版本原生 tar.xz 源包、Rust stable 和原项目构建依赖。合成器缺少的开发库按原项目方法解到临时目录。补丁禁止模糊匹配，文件管理器按锁文件选择已有的 zbus 6，Cargo 用随包的 vendor.tar 和 --frozen 离线编译。

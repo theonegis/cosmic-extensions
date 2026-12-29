@@ -1,0 +1,6 @@
+# BEGIN blur-app-shell
+if [ ! -e "$HOME/.config/disable-blur-app-shell" ] &&
+   LD_PRELOAD= /usr/bin/python3 -B "$HOME/.local/lib/cosmic-auto-build/maintain.py" comp --valid 2>/dev/null; then
+    exec "$HOME/.local/lib/blur-app-shell/cosmic-comp" "$@"
+fi
+# END blur-app-shell
