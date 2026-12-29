@@ -2,7 +2,15 @@
 
 在已有 blur-app-shell、cosmic-window-state、quicklook 与 DAM 的用户环境中运行 `python3 -B install.py`。安装器只接受已知启动器，保留光标、手势和系统回退入口。原启动器首次备份在 `~/.local/lib/cosmic-auto-build/previous/`。项目中的补丁有变动时重新运行安装器以同步到用户目录。日常运行不依赖本仓库。
 
-文件管理器任务同时构建、校验和发布 `cosmic-files` 和 `cosmic-files-applet`。两者共用 Quick Look 和默认应用补丁，任一程序校验失败时两个入口都回退。桌面图标进程需在重新登录或重启该进程后加载新版本。
+## 文件管理器和桌面图标
+
+`dam run files` 仍只占用一个维护任务。先构建桌面图标，再检查普通窗口。两者分别从同一发行版源包开始，各自校验和发布。任一构建失败，另一个仍可继续维护。两者共享 `default-open.patch` 的文件关联修复。桌面单独使用 `desktop.patch`，保留空格重命名、右键添加组件、图标布局和输入焦点。普通窗口保留 Peek 预览。校验记录分别为 `files-applet.json` 和 `files.json`。
+
+只回退普通窗口可创建 `~/.config/disable-cosmic-files-window`，只回退桌面图标可创建 `~/.config/disable-cosmic-desktop-icons`。原有的 `disable-cosmic-quicklook` 仍会同时禁用两项。移除相应标记即可恢复。程序下次启动时生效，桌面图标一般需重新登录。
+
+## 浮层磨砂
+
+默认沿用主题。仅当 `~/.config/blur-app-shell/rules.json` 中显式启用了 Search Light 或 Switcher 的独立浮层规则时，下一次维护才会加入 `panel-blur.patch`。规则变化不会立即使已验证的合成器失效。首次启用或最后一条规则停用后，可执行 `dam run comp` 并在构建成功后重新登录。普通应用的磨砂规则独立生效。
 
 ## 面板
 

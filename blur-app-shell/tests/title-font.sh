@@ -22,7 +22,7 @@ font() {
 }
 font 'OPPO Sans'
 echo "$HOME"
-build/cosmic-comp >"$HOME/render.log" 2>&1 & comp=$!
+"${TEST_COMP:-build/cosmic-comp}" >"$HOME/render.log" 2>&1 & comp=$!
 trap 'kill ${client:-} "$comp" 2>/dev/null || true' EXIT
 sleep 3
 display=$(ps -o args= --ppid "$comp" | awk '/Xwayland/ {print $2;exit}')

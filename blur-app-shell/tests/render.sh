@@ -16,7 +16,7 @@ python3 -m unittest -v test_blur
 export GDK_BACKEND=wayland
 dir="$XDG_CONFIG_HOME/blur-app-shell"
 mkdir -p "$dir"
-build/cosmic-comp --no-xwayland >"$HOME/render.log" 2>&1 & comp=$!
+"${TEST_COMP:-build/cosmic-comp}" --no-xwayland >"$HOME/render.log" 2>&1 & comp=$!
 trap 'kill ${fg:-} ${bg:-} "$comp" 2>/dev/null || true' EXIT
 sleep 2
 socket=$(find "$XDG_RUNTIME_DIR" -type s -name 'wayland-*' -print -quit)

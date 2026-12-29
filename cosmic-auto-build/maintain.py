@@ -11,14 +11,26 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parent
 LIB = Path.home() / ".local/lib"
-DEST = {"comp": "blur-app-shell", "files": "cosmic-quicklook", "panel": "cosmic-panel-ime"}
+DEST = {"comp": "blur-app-shell", "files": "cosmic-quicklook", "files-applet": "cosmic-quicklook", "panel": "cosmic-panel-ime"}
 PATCHES = {
     "comp": ["blur-app-shell/" + name + ".patch" for name in
-             ("cosmic-comp", "title-font", "wechat-dialog", "client-frames", "panel-blur")]
+             ("cosmic-comp", "title-font", "wechat-dialog", "client-frames")]
             + ["cosmic-window-state/window-state.patch"],
     "panel": ["cosmic-panel-ime/cosmic-panel-ime.patch"],
+    "files-applet": ["quicklook/default-open.patch", "quicklook/desktop.patch"],
     "files": ["quicklook/preview.patch", "quicklook/unified.patch", "quicklook/default-open.patch"],
 }
+
+
+def custom_layers():
+    """Compile independent layer strength only for users with an override."""
+    try:
+        rules = json.loads((Path.home() / ".config/blur-app-shell/rules.json").read_bytes())
+        return isinstance(rules, dict) and any(
+            isinstance(rules.get(key), dict) and rules[key].get("enabled") is True
+            for key in ("layer:cosmic-search-light", "layer:cosmic-switcher"))
+    except (OSError, ValueError):
+        return False
 
 
 def atomic(path, data, mode=0o600):
@@ -59,20 +71,32 @@ def apply_patches(src, patches):
 
 
 class Task:
-    def __init__(self, kind):
+    def __init__(self, kind, *, launch=False):
         self.kind = kind
         self.name = "cosmic-" + kind
         self.binary = LIB / DEST[kind] / self.name
-        self.applet = self.binary.with_name("cosmic-files-applet") if kind == "files" else None
+        self.package = "cosmic-files" if kind == "files-applet" else self.name
         self.ready = ROOT / (kind + ".json")
         self.patches = [ROOT / Path(p).name for p in PATCHES[kind]]
+        if kind == "comp":
+            # A settings edit should not invalidate a running build before
+            # maintenance has had a chance to switch recipes.
+            if launch:
+                try:
+                    layers = "panel-blur.patch" in json.loads(self.ready.read_bytes())["inputs"][2]
+                except (OSError, ValueError, KeyError, TypeError, IndexError):
+                    layers = False
+            else:
+                layers = custom_layers()
+            if layers:
+                self.patches.append(ROOT / "panel-blur.patch")
 
     def inputs(self):
         state, binary, source, version = subprocess.check_output([
             "/usr/bin/dpkg-query", "-W",
             "-f=${db:Status-Status} ${Version} ${source:Package} ${source:Version}",
-            self.name], text=True).split()
-        if state != "installed" or source != self.name:
+            self.package], text=True).split()
+        if state != "installed" or source != self.package:
             raise ValueError("系统包未配置完成或源码包已变化")
         recipe = [ROOT / "maintain.py", ROOT / "compile.sh", *self.patches]
         return [binary, version, {p.name: digest(p) for p in recipe}]
@@ -80,10 +104,6 @@ class Task:
     def valid(self, full=False):
         try:
             data = json.loads(self.ready.read_text())
-            if self.applet and (not os.access(self.applet, os.X_OK)
-                    or data["applet_stamp"] != stamp(self.applet)
-                    or (full and data["applet_sha256"] != digest(self.applet))):
-                return False
             return (data["inputs"] == self.inputs() and os.access(self.binary, os.X_OK)
                     and data["stamp"] == stamp(self.binary)
                     and (not full or data["sha256"] == digest(self.binary)))
@@ -99,18 +119,20 @@ class Task:
         elif self.kind == "panel":
             # Panel has no version mode. Never connect a verification process to the desktop.
             subprocess.run(["grep", "-aFq", "zwp_text_input_manager_v3", path], check=True)
+        elif self.kind == "files-applet":
+            subprocess.run(["grep", "-aFq", "cosmic-desktop-widgets", path], check=True)
         elif path.name == self.name:
             subprocess.run(["grep", "-aFq", "org.gnome.NautilusPreviewer2", path], check=True)
 
     def build(self, work, version):
         subprocess.run(["apt-get", "-o", "Acquire::Retries=2", "-o", "Acquire::http::Timeout=45",
-                        "source", "--only-source", "--download-only", self.name + "=" + version],
+                        "source", "--only-source", "--download-only", self.package + "=" + version],
                        cwd=work, check=True)
-        archive, = work.glob(self.name + "_*.tar.xz")
+        archive, = work.glob(self.package + "_*.tar.xz")
         src = work / "src"
         src.mkdir()
         subprocess.run(["tar", "xf", archive, "--strip-components=1"], cwd=src, check=True)
-        for field, expected in (("Version", version), ("Source", self.name)):
+        for field, expected in (("Version", version), ("Source", self.package)):
             if subprocess.check_output(["dpkg-parsechangelog", "-S", field],
                                        cwd=src, text=True).strip() != expected:
                 raise ValueError("源码包不匹配")
@@ -121,10 +143,6 @@ class Task:
     def publish(self, candidate, inputs):
         self.verify(candidate)
         checksum = digest(candidate)
-        if self.applet:
-            applet = candidate.with_name(self.applet.name)
-            self.verify(applet)
-            applet_hash = digest(applet)
         if self.inputs() != inputs:
             raise ValueError("构建期间系统包或补丁已变更")
         if candidate != self.binary:
@@ -134,10 +152,6 @@ class Task:
         elif self.kind == "panel":
             atomic(self.binary.parent / "version", (inputs[0] + "\n").encode())
         record = dict(inputs=inputs, stamp=stamp(self.binary), sha256=checksum)
-        if self.applet:
-            if applet != self.applet:
-                atomic(self.applet, applet.read_bytes(), 0o755)
-            record.update(applet_stamp=stamp(self.applet), applet_sha256=applet_hash)
         atomic(self.ready, json.dumps(record).encode())
         if not self.valid(full=True):
             raise ValueError("发布后校验失败")
@@ -158,21 +172,26 @@ class Task:
 
 
 def main():
-    task = Task(sys.argv[1])
+    kind = sys.argv[1]
     if sys.argv[2:] == ["--valid"]:
-        return 0 if task.valid() else 1
+        return 0 if Task(kind, launch=True).valid() else 1
     if sys.argv[2:]:
         return 2
     os.environ.update(PATH=str(Path.home() / ".cargo/bin") + ":/usr/bin:/bin", LC_ALL="C.UTF-8")
+    # Reuse the files unit, but give each binary independent inputs and recovery.
+    kinds = ("files-applet", "files") if kind == "files" else (kind,)
+    result = 0
     with (ROOT / "build.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        try:
-            task.maintain()
-        except Exception as exc:
-            task.ready.unlink(missing_ok=True)
-            print(task.name, "维护失败，下次启动使用系统原版", exc, file=sys.stderr)
-            return 1
-    return 0
+        for key in kinds:
+            task = Task(key)
+            try:
+                task.maintain()
+            except Exception as exc:
+                task.ready.unlink(missing_ok=True)
+                print(task.name, "维护失败，下次启动使用系统原版", exc, file=sys.stderr)
+                result = 1
+    return result
 
 
 if __name__ == "__main__":

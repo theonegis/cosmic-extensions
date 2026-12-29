@@ -13,11 +13,13 @@ if [[ ! -f "$archive" ]]; then
     apt-get source --download-only "cosmic-comp=$version"
 fi
 echo "c1b98a86e502508d92d8eb4d6853fe53ec74343000b93d5603c54e9336ad5329  $archive" | sha256sum -c -
-src="cosmic-comp-$version"
-if [[ ! -d "$src" ]]; then
-    mkdir -p "$src"
-    tar -xf "$archive" --strip-components=1 -C "$src"
-fi
+# Always apply the selected patches to the pristine package sources.
+# Keep only dependencies and Cargo output between builds.
+src=$(mktemp -d "$PWD/src.XXXXXXXX")
+trap 'rm -rf -- "$src"' EXIT
+tar -xf "$archive" --strip-components=1 -C "$src"
+export CARGO_TARGET_DIR="$PWD/cosmic-comp-$version/target"
+cache="$PWD/cosmic-comp-$version"
 # Keep missing development files local. Runtime libraries come from the OS.
 if ! pkg-config --exists libseat libdisplay-info gbm libinput libudev egl libdrm xkbcommon xcb wayland-client; then
     mkdir -p deps
@@ -39,23 +41,23 @@ if ! pkg-config --exists libseat libdisplay-info gbm libinput libudev egl libdrm
     popd >/dev/null
 fi
 cd "$src"
-if [[ ! -e .cargo/config.toml ]]; then tar xf vendor.tar; fi
-if ! patch --force --dry-run -R -p1 < ../../cosmic-comp.patch >/dev/null; then
-    patch --batch --forward -p1 < ../../cosmic-comp.patch
+if [[ -d "$cache/vendor" && -f "$cache/.cargo/config.toml" ]]; then
+    cp -a "$cache/.cargo" .
+    ln -s "$cache/vendor" vendor
+else
+    tar xf vendor.tar
 fi
-if ! patch --force --dry-run -R -p1 < ../../title-font.patch >/dev/null; then
-    patch --batch --forward -p1 < ../../title-font.patch
+for name in cosmic-comp title-font wechat-dialog client-frames; do
+    patch --batch --forward -F0 -p1 < "../../$name.patch"
+done
+if [[ ${WINDOW_STATE:-0} == 1 ]]; then
+    patch --batch --forward -F0 -p1 < ../../../cosmic-window-state/window-state.patch
 fi
-if ! patch --force --dry-run -R -p1 < ../../client-frames.patch >/dev/null; then
-    if ! patch --force --dry-run -R -p1 < ../../wechat-dialog.patch >/dev/null; then
-        patch --batch --forward -p1 < ../../wechat-dialog.patch
-    fi
-    patch --batch --forward -p1 < ../../client-frames.patch
-fi
-if ! patch --force --dry-run -R -p1 < ../../panel-blur.patch >/dev/null; then
+if [[ ${PANEL_BLUR:-auto} == 1 ]] || { [[ ${PANEL_BLUR:-auto} == auto ]] &&
+    PYTHONPATH=../../../cosmic-auto-build python3 -B -c 'import maintain; exit(not maintain.custom_layers())'; }; then
     patch --batch --forward -F0 -p1 < ../../panel-blur.patch
 fi
 export RUSTUP_TOOLCHAIN=stable CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_OPT_LEVEL=2
 cargo build --release --frozen -j "${JOBS:-5}"
-target/release/cosmic-comp --version
-install -m755 target/release/cosmic-comp ../cosmic-comp
+"$CARGO_TARGET_DIR/release/cosmic-comp" --version
+install -m755 "$CARGO_TARGET_DIR/release/cosmic-comp" ../cosmic-comp

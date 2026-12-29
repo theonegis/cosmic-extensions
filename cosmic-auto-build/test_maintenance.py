@@ -28,8 +28,6 @@ class TestMaintenance(unittest.TestCase):
             m.atomic(dst, (SOURCE.parent / src).read_bytes())
         candidate = self.home / t.name
         m.atomic(candidate, b'#!/bin/sh\necho custom "$@"\n', 0o755)
-        if t.applet:
-            m.atomic(candidate.with_name(t.applet.name), candidate.read_bytes(), 0o755)
         t.verify = lambda p: None
         t.build = lambda work, version: candidate
         return t
@@ -60,6 +58,7 @@ class TestMaintenance(unittest.TestCase):
         m.atomic(comp, (SOURCE / "comp.v1.block").read_bytes()+b'exec /usr/bin/cosmic-comp "$@"', 0o755)
         for kind in ("panel", "files", "files-applet"):
             launcher = (SOURCE / (kind.split("-")[0]+".launcher")).read_bytes()
+            launcher = launcher.replace(b'   [ ! -e "$HOME/.config/disable-cosmic-files-window" ] &&\n', b'')
             if kind == "files-applet":
                 launcher = launcher.replace(b"/cosmic-files", b"/cosmic-files-applet")
             m.atomic(folder / ("cosmic-"+kind), install.previous_launcher(launcher), 0o755)
@@ -140,14 +139,46 @@ class TestMaintenance(unittest.TestCase):
         self.assertEqual(self.launch("panel"), "system a b")
         self.assertFalse(t.ready.exists())
 
-    def test_desktop_applet(self):
-        t = self.fixture("files")
-        t.maintain()
-        self.assertTrue(t.valid(full=True))
-        t.applet.write_bytes(b"damaged")
-        self.assertFalse(t.valid())
-        t.maintain()
-        self.assertTrue(t.valid(full=True))
+    def test_desktop_independent_of_preview(self):
+        desktop = self.fixture("files-applet")
+        regular = self.fixture("files")
+        desktop.maintain()
+        regular.maintain()
+        self.assertEqual(self.launch("files-applet"), "custom a b")
+        self.assertEqual(self.launch("files"), "custom a b")
+        (m.ROOT / "preview.patch").write_bytes(b"changed")
+        self.assertTrue(desktop.valid(full=True))
+        self.assertFalse(regular.valid())
+        self.assertEqual(self.launch("files"), "system a b")
+        regular.maintain()
+        desktop.binary.write_bytes(b"damaged")
+        self.assertFalse(desktop.valid(full=True))
+        self.assertTrue(regular.valid(full=True))
+        desktop.maintain()
+        flag = self.home / ".config/disable-cosmic-desktop-icons"
+        flag.parent.mkdir()
+        flag.touch()
+        self.assertEqual(self.launch("files-applet"), "system a b")
+        self.assertEqual(self.launch("files"), "custom a b")
+
+    def test_layer_override_on_demand(self):
+        comp = self.fixture("comp")
+        self.assertNotIn("panel-blur.patch", comp.inputs()[2])
+        comp.maintain()
+        rules = self.home / ".config/blur-app-shell/rules.json"
+        m.atomic(rules, b'{"layer:cosmic-switcher":{"enabled":true}}')
+        m.atomic(m.ROOT/"panel-blur.patch", b"optional")
+        requested = m.Task("comp")
+        self.assertIn("panel-blur.patch", requested.inputs()[2])
+        self.assertFalse(requested.valid())
+        self.assertEqual(self.launch("comp"), "custom a b")
+        requested.verify = comp.verify
+        requested.build = comp.build
+        requested.maintain()
+        self.assertEqual(self.launch("comp"), "custom a b")
+        rules.write_text('{"layer:cosmic-switcher":{"enabled":false}}')
+        self.assertFalse(m.Task("comp").valid())
+        self.assertEqual(self.launch("comp"), "custom a b")
 
     def test_package_change_during_build(self):
         for kind in m.PATCHES:

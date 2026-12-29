@@ -18,7 +18,7 @@ if [[ ${1:-} != --inside ]]; then
 fi
 [[ $HOME == /tmp/cosmic-panels.* && $XDG_RUNTIME_DIR == "$HOME/run" ]]
 export GDK_BACKEND=wayland
-build/cosmic-comp --no-xwayland >"$HOME/render.log" 2>&1 & comp=$!
+"${TEST_COMP:-build/cosmic-comp}" --no-xwayland >"$HOME/render.log" 2>&1 & comp=$!
 trap 'kill ${light:-} ${switcher:-} ${bg:-} "$comp" 2>/dev/null || true' EXIT
 sleep 2
 socket=$(find "$XDG_RUNTIME_DIR" -type s -name 'wayland-*' -print -quit)
@@ -62,7 +62,8 @@ PY
     unset light
     sleep 0.5
 done
-python3 - <<'PY'
+python3 - "${SYSTEM_LAYER_STRENGTH:-0}" <<'PY'
+import sys
 from pathlib import Path
 from PIL import Image, ImageStat
 for name, area in [('search', (680, 257, 872, 289)), ('switch', (606, 322, 670, 331))]:
@@ -77,7 +78,12 @@ for name, area in [('search', (680, 257, 872, 289)), ('switch', (606, 322, 670, 
     _, low_rows = stats(1)
     high, high_rows = stats(14)
     print(name, 'row contrast', min(low_rows), max(high_rows), 'high mean', high.mean[0])
-    assert min(low_rows) > 15 and max(high_rows) < 4
+    if sys.argv[1] == "1":
+        # Native theme strength is shared by both requests.
+        assert max(abs(a-b) for a,b in zip(low_rows, high_rows)) < 3
+        assert max(high_rows) < 40
+    else:
+        assert min(low_rows) > 15 and max(high_rows) < 4
     # Both panel backgrounds should be halfway between the theme base and gray.
     assert (177 < high.mean[0] < 201) if name == 'search' else (62 < high.mean[0] < 93)
 PY

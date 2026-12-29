@@ -5,7 +5,8 @@ from gi.repository import Gtk, GLib
 
 first = sys.argv[1] == "1"
 fixed = sys.argv[1] == "fixed"
-app = Gtk.Application(application_id="org.example.Fixed" if fixed else "org.example.StateTest")
+app_id = {"fixed": "org.example.Fixed", "aux": "org.example.FilesDialog.Rename"}.get(sys.argv[1], "org.example.StateTest")
+app = Gtk.Application(application_id=app_id)
 
 def present(app):
     main = Gtk.ApplicationWindow(application=app, decorated=False)

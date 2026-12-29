@@ -55,12 +55,40 @@
              } else {
 --- /dev/null
 +++ b/src/shell/window_state.rs
-@@ -0,0 +1,121 @@
+@@ -0,0 +1,149 @@
 +// Remember only normal floating windows. Never use an arbitrary app ID as a path.
 +use super::*;
 +use std::{env, fs, path::PathBuf};
 +
-+struct StatePath(PathBuf);
++struct StatePath(PathBuf, String);
++
++// Some toolkits create dialogs without a parent or a modal hint. Reject
++// role-bearing IDs as a fallback, including e.g. FilesDialog.Rename.
++fn auxiliary_id(id: &str) -> bool {
++    id.split(['.', '-', '_']).any(|part| {
++        let part = part.to_ascii_lowercase();
++        ["dialog", "chooser", "popup", "splash", "tooltip"]
++            .iter()
++            .any(|role| part.ends_with(role))
++    })
++}
++
++fn eligible(window: &CosmicSurface, id: &str) -> bool {
++    use smithay::xwayland::xwm::WmWindowType;
++    if id.trim().is_empty() || auxiliary_id(id) || window.is_fullscreen(false) {
++        return false;
++    }
++    if let Some(x) = window.x11_surface()
++        && (x.is_transient_for().is_some()
++            || x.is_modal()
++            || !matches!(x.window_type(), None | Some(WmWindowType::Normal)))
++    {
++        return false;
++    }
++    let min = window.min_size_without_ssd().unwrap_or_default();
++    let max = window.max_size_without_ssd().unwrap_or_default();
++    !(min.w > 0 && min.w == max.w || min.h > 0 && min.h == max.h)
++}
 +
 +pub(super) fn restore(
 +    window: &CosmicSurface,
@@ -68,7 +96,7 @@
 +    output: &Output,
 +) -> Option<bool> {
 +    let id = window.app_id();
-+    if id.trim().is_empty() {
++    if !eligible(window, &id) {
 +        return None;
 +    }
 +    // IDs are supplied by clients. Encode separators, dots at the start,
@@ -100,7 +128,7 @@
 +        .join(format!("{key}.state"));
 +    window
 +        .user_data()
-+        .insert_if_missing_threadsafe(|| StatePath(path.clone()));
++        .insert_if_missing_threadsafe(|| StatePath(path.clone(), id.clone()));
 +    let text = match fs::read_to_string(&path) {
 +        Ok(text) => text,
 +        Err(_)
@@ -143,10 +171,10 @@
 +        return;
 +    }
 +    let window = mapped.active_window();
-+    let Some(StatePath(path)) = window.user_data().get::<StatePath>() else {
++    let Some(StatePath(path, id)) = window.user_data().get::<StatePath>() else {
 +        return;
 +    };
-+    if workspace.is_tiled(&window) {
++    if workspace.is_tiled(&window) || window.app_id() != *id || !eligible(&window, id) {
 +        return;
 +    }
 +    let Some(current) = workspace.floating_layer.element_geometry(mapped) else {

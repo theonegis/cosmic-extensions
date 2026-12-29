@@ -41,13 +41,15 @@ def launchers():
     if script.count(block) != 1 or script.count("# BEGIN blur-app-shell") != 1:
         raise ValueError("无法识别 cosmic-comp 启动器")
     launcher = (ROOT / "files.launcher").read_bytes()
-    if files.read_bytes() not in (launcher, previous_launcher(launcher),
-             (ROOT.parent / "quicklook/cosmic-files").read_bytes()):
+    legacy = launcher.replace(b'   [ ! -e "$HOME/.config/disable-cosmic-files-window" ] &&\n', b'')
+    if files.read_bytes() not in (launcher, legacy, previous_launcher(legacy),
+                                  (ROOT.parent / "quicklook/cosmic-files").read_bytes()):
         raise ValueError("无法识别 cosmic-files 启动器")
     applet = files.with_name("cosmic-files-applet")
-    desktop = launcher.replace(b"/cosmic-files", b"/cosmic-files-applet")
+    desktop = (ROOT / "files-applet.launcher").read_bytes()
+    old_desktop = legacy.replace(b"/cosmic-files", b"/cosmic-files-applet")
     if applet.is_symlink() or (applet.exists() and applet.read_bytes() not in
-            (desktop, previous_launcher(desktop),
+            (desktop, old_desktop, previous_launcher(old_desktop),
              (ROOT.parent / "quicklook/cosmic-files-applet").read_bytes())):
         raise ValueError("无法识别 cosmic-files-applet 启动器")
     return {comp: script.encode(), files: launcher, applet: desktop, **panel_launcher()}
@@ -55,15 +57,20 @@ def launchers():
 
 def deploy():
     scripts = launchers()
-    kinds = [k for k in PATCHES if k != "panel" or HOME / ".local/bin/cosmic-panel" in scripts]
+    kinds = ["comp", "files"]
+    if HOME / ".local/bin/cosmic-panel" in scripts:
+        kinds.append("panel")
     BASE.mkdir(parents=True, exist_ok=True)
     with (BASE / "build.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         for name in ("maintain.py", "compile.sh"):
             atomic(BASE / name, (ROOT / name).read_bytes())
+        patches = {"blur-app-shell/panel-blur.patch"}
+        for kind in [*kinds, "files-applet"]:
+            patches.update(PATCHES[kind])
+        for patch in sorted(patches):
+            atomic(BASE / Path(patch).name, (ROOT.parent / patch).read_bytes())
         for kind in kinds:
-            for patch in PATCHES[kind]:
-                atomic(BASE / Path(patch).name, (ROOT.parent / patch).read_bytes())
             unit = UNITS / f"cosmic-local-build@{kind}.service.d/auto.conf"
             atomic(unit, (ROOT / "auto.conf").read_bytes())
         for path, data in scripts.items():

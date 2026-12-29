@@ -15,7 +15,7 @@ fi
 [[ "$HOME" == /tmp/window-test-* && "$XDG_CONFIG_HOME" == "$HOME/.config" ]]
 echo "$HOME"
 export GDK_BACKEND=wayland
-build/cosmic-comp >"$HOME/render.log" 2>&1 & comp=$!
+"${TEST_COMP:-build/cosmic-comp}" >"$HOME/render.log" 2>&1 & comp=$!
 trap 'kill ${fg:-} "$comp" 2>/dev/null || true' EXIT
 sleep 2
 socket=$(find "$XDG_RUNTIME_DIR" -type s -name 'wayland-*' -print -quit)
@@ -56,6 +56,14 @@ done
 grep -q 'set_window_geometry(0, 0, 730, 460)' "$HOME/gtk2.log"
 python3 ../cosmic-window-state/client.py fixed >"$HOME/fixed.log" 2>&1
 [[ ! -f "$state/org.example.Fixed.state" ]]
+# A resizable, parentless top-level with a dialog role must ignore stale
+# state without deleting it or rewriting it on close.
+aux="$state/org.example.FilesDialog.Rename.state"
+echo '304 113 877 640 0' > "$aux"
+env WAYLAND_DEBUG=client python3 ../cosmic-window-state/client.py aux >"$HOME/aux.log" 2>&1
+grep -q 'set_window_geometry(0, 0, 400, 250)' "$HOME/aux.log"
+! grep -q 'set_window_geometry(0, 0, 877, 640)' "$HOME/aux.log" || exit 1
+[[ $(cat "$aux") == '304 113 877 640 0' ]]
 display=$(ps --ppid "$comp" -o args= | awk '/Xwayland /{print $2;exit}')
 echo "nested Xwayland $display"
 if [[ $display =~ ^:[0-9]+$ ]] && command -v xterm >/dev/null; then
