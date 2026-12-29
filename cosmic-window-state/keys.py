@@ -11,7 +11,7 @@ w=int(subprocess.check_output(["xwininfo","-name","Smithay"]).decode().split("Wi
 x.XSetInputFocus(d,w,2,0)
 x.XSync(d,0)
 import sys
-a,b = (133,58) if len(sys.argv)>1 else (64,70)
+a,b = {"toggle": (133,58), "left": (133,113), "right": (133,114)}[sys.argv[1]] if len(sys.argv)>1 else (64,70)
 for key,down in [(a,1),(b,1),(b,0),(a,0)]:
  t.XTestFakeKeyEvent(d,key,down,30)
  x.XSync(d,0)

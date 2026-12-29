@@ -15,6 +15,9 @@ fi
 [[ "$HOME" == /tmp/window-test-* && "$XDG_CONFIG_HOME" == "$HOME/.config" ]]
 echo "$HOME"
 export GDK_BACKEND=wayland
+shortcuts="$XDG_CONFIG_HOME/cosmic/com.system76.CosmicSettings.Shortcuts/v1"
+mkdir -p "$shortcuts"
+echo '{(modifiers:[Super],key:"Left"):Move(Left),(modifiers:[Super],key:"Right"):Move(Right),(modifiers:[Super],key:"m"):Maximize,}' >"$shortcuts/custom"
 "${TEST_COMP:-build/cosmic-comp}" >"$HOME/render.log" 2>&1 & comp=$!
 trap 'kill ${fg:-} "$comp" 2>/dev/null || true' EXIT
 sleep 2
@@ -75,4 +78,42 @@ if [[ $display =~ ^:[0-9]+$ ]] && command -v xterm >/dev/null; then
         if [[ $geometry == 90x26 ]]; then original=$(cat "$state/WindowStateXTerm.state"); else [[ $(cat "$state/WindowStateXTerm.state") == "$original" ]]; fi
     done
 fi
+# This maximized fixture acknowledges every configure but never resizes.
+# A snap must elicit exactly two identical size requests, never a loop.
+for proto in stable/xdg-shell/xdg-shell staging/xdg-dialog/xdg-dialog-v1 unstable/xdg-decoration/xdg-decoration-unstable-v1; do
+    xml=/usr/share/wayland-protocols/$proto.xml
+    dest=$HOME/$(basename "$(dirname "$proto")")
+    wayland-scanner client-header "$xml" "$dest.h"
+    wayland-scanner private-code "$xml" "$dest.c"
+done
+cc -I"$HOME" tests/frame-client.c "$HOME"/xdg-*.c -lwayland-client -o "$HOME/stale-size"
+for direction in left right responsive; do
+    if [[ $direction == responsive ]]; then
+        # A conforming GTK client accepts the very first snap.
+        WAYLAND_DEBUG=client python3 tests/window.py SnapControl >"$HOME/$direction.log" 2>&1 & fg=$!
+        sleep 1
+        python3 ../cosmic-window-state/keys.py toggle
+        python3 ../cosmic-window-state/keys.py right
+    else
+        WAYLAND_DEBUG=client "$HOME/stale-size" maximized >"$HOME/$direction.log" 2>&1 & fg=$!
+        sleep 1
+        python3 ../cosmic-window-state/keys.py "$direction"
+    fi
+    kill "$fg"
+    wait "$fg" || :
+    python3 - "$HOME/$direction.log" "$direction" <<'CHECK'
+import re,sys
+log=open(sys.argv[1]).read()
+sizes=[(int(w),int(h)) for w,h in re.findall(r'xdg_toplevel[@#]\d+\.configure\((\d+), (\d+),',log)]
+width,height=max(sizes)
+snaps=[s for s in sizes[sizes.index((width,height))+1:] if 0 < s[0] <= width//2 and s[1] > height//2]
+if sys.argv[2]=='responsive':
+    assert len(snaps)==1, sizes
+    w,h=snaps[0]
+    assert f'set_window_geometry(0, 0, {w}, {h})' in log, sizes
+else:
+    assert len(snaps)==2 and snaps[0]==snaps[1], sizes
+print('snap retry',sys.argv[1],snaps)
+CHECK
+done
 echo PASS

@@ -16,7 +16,7 @@ DEST = {"comp": "blur-app-shell", "files": "cosmic-quicklook", "files-applet": "
 PATCHES = {
     "comp": ["blur-app-shell/" + name + ".patch" for name in
              ("cosmic-comp", "title-font", "wechat-dialog", "client-frames")]
-            + ["cosmic-window-state/window-state.patch"],
+            + ["cosmic-window-state/window-state.patch", "cosmic-window-state/snap-size.patch"],
     "panel": ["cosmic-panel-ime/cosmic-panel-ime.patch", "cosmic-panel-ime/popup-frame.patch"],
     "files-applet": ["quicklook/default-open.patch", "quicklook/rename-dialog.patch", "quicklook/desktop.patch"],
     "files": ["quicklook/preview.patch", "quicklook/unified.patch", "quicklook/default-open.patch"],
@@ -31,6 +31,7 @@ RULES = {
     "wechat-dialog": ("兼容处理", "微信独立选择窗口"),
     "client-frames": ("功能定制", "窗口圆角、阴影和自绘边框"),
     "window-state": ("功能定制", "记忆普通主窗口"),
+    "snap-size": ("兼容处理", "退出最大化时分屏尺寸未生效，仅重试一次"),
     "panel-blur": ("功能定制", "浮层独立强度，仅显式开启时生效"),
     "cosmic-panel-ime": ("Bug 修复", "面板转发文字输入"),
     "popup-frame": ("Bug 修复", "弹窗首帧等待内容"),

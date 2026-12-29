@@ -53,6 +53,7 @@ done
 if [[ ${WINDOW_STATE:-0} == 1 ]]; then
     patch --batch --forward -F0 -p1 < ../../../cosmic-window-state/window-state.patch
 fi
+patch --batch --forward -F0 -p1 < ../../../cosmic-window-state/snap-size.patch
 if [[ ${PANEL_BLUR:-auto} == 1 ]] || { [[ ${PANEL_BLUR:-auto} == auto ]] &&
     PYTHONPATH=../../../cosmic-auto-build python3 -B -c 'import maintain; exit(not maintain.custom_layers())'; }; then
     patch --batch --forward -F0 -p1 < ../../panel-blur.patch
