@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import maintain as m
+import install
 
 SOURCE = m.ROOT
 
@@ -37,7 +38,7 @@ class TestMaintenance(unittest.TestCase):
         if kind == "comp":
             script = (SOURCE / "comp.block").read_text() + 'exec /usr/bin/cosmic-comp "$@"'
         else:
-            script = (SOURCE / "files.launcher").read_text()
+            script = (SOURCE / (kind + ".launcher")).read_text()
         script = script.replace("exec /usr/bin/cosmic-" + kind, "echo system")
         self.assertNotIn("exec /usr/bin/", script)
         return subprocess.check_output(["sh", "-c", script, "test", "a b"], text=True).strip()
@@ -62,6 +63,45 @@ class TestMaintenance(unittest.TestCase):
             t.maintain()
             t.binary.write_bytes(b"damaged")
             self.assertEqual(self.launch(kind), "system a b")
+
+    def test_panel_launch_and_opt_out(self):
+        t = self.fixture("panel")
+        self.assertEqual(t.binary, m.LIB / "cosmic-panel-ime/cosmic-panel")
+        self.assertEqual([p.name for p in t.patches], ["cosmic-panel-ime.patch"])
+        self.assertEqual(self.launch("panel"), "system a b")
+        t.maintain()
+        self.assertTrue(t.valid(full=True))
+        self.assertEqual(self.launch("panel"), "custom a b")
+        marker = self.home / ".config/disable-cosmic-panel-ime"
+        marker.parent.mkdir()
+        marker.touch()
+        self.assertEqual(self.launch("panel"), "system a b")
+        marker.unlink()
+        self.assertEqual(self.launch("panel"), "custom a b")
+
+    def test_panel_deployment(self):
+        panel = self.home / ".local/bin/cosmic-panel"
+        script = (SOURCE / "panel.launcher").read_bytes()
+        standalone = (SOURCE.parent / "cosmic-panel-ime/launcher").read_bytes()
+        with patch.object(install, "HOME", self.home):
+            self.assertEqual(install.panel_launcher(), {})
+            m.atomic(panel, b"custom launcher", 0o755)
+            self.assertEqual(install.panel_launcher(), {})
+            for existing in (standalone, script):
+                m.atomic(panel, existing, 0o755)
+                self.assertEqual(install.panel_launcher(), {panel: script})
+
+    def test_panel_patch_failure_preserves_installed_binary(self):
+        t = self.fixture("panel")
+        t.maintain()
+        before = t.binary.read_bytes()
+        t.patches[0].write_bytes(b"changed")
+        with patch.object(t, "build", side_effect=subprocess.CalledProcessError(1, "patch")):
+            with self.assertRaises(subprocess.CalledProcessError):
+                t.maintain()
+        self.assertEqual(t.binary.read_bytes(), before)
+        self.assertEqual(self.launch("panel"), "system a b")
+        self.assertFalse(t.ready.exists())
 
     def test_desktop_applet(self):
         t = self.fixture("files")

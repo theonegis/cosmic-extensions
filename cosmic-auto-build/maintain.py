@@ -1,4 +1,4 @@
-"""User-local maintenance of the patched COSMIC compositor and file manager."""
+"""User-local maintenance of the patched COSMIC compositor, file manager and panel."""
 import fcntl
 import hashlib
 import json
@@ -11,11 +11,12 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parent
 LIB = Path.home() / ".local/lib"
-DEST = {"comp": "blur-app-shell", "files": "cosmic-quicklook"}
+DEST = {"comp": "blur-app-shell", "files": "cosmic-quicklook", "panel": "cosmic-panel-ime"}
 PATCHES = {
     "comp": ["blur-app-shell/" + name + ".patch" for name in
              ("cosmic-comp", "title-font", "wechat-dialog", "client-frames", "panel-blur")]
             + ["cosmic-window-state/window-state.patch"],
+    "panel": ["cosmic-panel-ime/cosmic-panel-ime.patch"],
     "files": ["quicklook/preview.patch", "quicklook/unified.patch", "quicklook/default-open.patch"],
 }
 
@@ -95,6 +96,9 @@ class Task:
             raise ValueError(libs)
         if self.kind == "comp":
             subprocess.run([path, "--version"], check=True, timeout=10)
+        elif self.kind == "panel":
+            # Panel has no version mode. Never connect a verification process to the desktop.
+            subprocess.run(["grep", "-aFq", "zwp_text_input_manager_v3", path], check=True)
         elif path.name == self.name:
             subprocess.run(["grep", "-aFq", "org.gnome.NautilusPreviewer2", path], check=True)
 
@@ -127,6 +131,8 @@ class Task:
             atomic(self.binary, candidate.read_bytes(), 0o755)
         if self.kind == "comp":
             atomic(self.binary.parent / "installed", inputs[0].encode())
+        elif self.kind == "panel":
+            atomic(self.binary.parent / "version", (inputs[0] + "\n").encode())
         record = dict(inputs=inputs, stamp=stamp(self.binary), sha256=checksum)
         if self.applet:
             if applet != self.applet:

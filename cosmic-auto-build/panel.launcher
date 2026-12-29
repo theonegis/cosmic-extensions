@@ -1,0 +1,7 @@
+#!/bin/sh
+# cosmic-panel-ime (DAM)
+if [ ! -e "$HOME/.config/disable-cosmic-panel-ime" ] &&
+   LD_PRELOAD= /usr/bin/python3 -B "$HOME/.local/lib/cosmic-auto-build/maintain.py" panel --valid 2>/dev/null; then
+    exec "$HOME/.local/lib/cosmic-panel-ime/cosmic-panel" "$@"
+fi
+exec /usr/bin/cosmic-panel "$@"
