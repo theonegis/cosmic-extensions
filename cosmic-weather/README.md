@@ -26,7 +26,7 @@ make install PROFILE=debug
 ## 数据和网络
 
 - 地名与坐标来自 [Open-Meteo Geocoding / GeoNames](https://open-meteo.com/en/docs/geocoding-api)。点击搜索后才提交查询词。
-- 中国大陆城市优先使用 [UApi](https://uapis.cn/docs/api-reference/get-misc-weather)，发送城市名。接口未返回匹配的城市与省份、限流或出错时，使用坐标查询 [Open-Meteo](https://open-meteo.com/en/docs)。其他地区默认使用 Open-Meteo。不会请求设备定位。实际天气源标在预报底部。
+- 中国大陆城市优先使用 [UApi](https://uapis.cn/docs/api-reference/get-misc-weather)，发送城市名。接口未返回匹配的城市与省份、限流或出错时，使用坐标查询 [Open-Meteo](https://open-meteo.com/en/docs)。其他地区默认使用 Open-Meteo。不会请求设备定位。
 - 每 15 分钟检查一次，当前城市缓存满 90 分钟后才自动刷新。失败后会在下次检查时重试。仅自动刷新当前城市。匿名额度可能与同一公网 IP 的其他调用者共享，手动刷新和切换到无缓存的城市也会产生请求。
 - 选用 GNOME [libgweather](https://gnome.pages.gitlab.gnome.org/libgweather/method.Info.set_contact_info.html) 时，需要安装 gir1.2-gweather-4.0 和 python3-gi，并在启动面板前通过会话环境变量 COSMIC_WEATHER_CONTACT 提供真实、可公开的开发者邮件或联系表单地址。该值会随请求发给服务方。此模式优先使用 [MET Norway](https://www.met.no/)，失败后回到默认来源。默认模式不需要 GNOME 依赖或密钥。
 - 收藏及最近天气写入 ~/.config/cosmic-weather/cities.json，遵循 XDG_CONFIG_HOME。卸载时先从面板移除小程序，再运行 `make uninstall`。保留城市配置。

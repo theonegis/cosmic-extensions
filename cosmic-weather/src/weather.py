@@ -48,13 +48,13 @@ def symbol(code, day=True):
     return "未知", "severe-alert"
 
 
-def summarize(current, hours, days, source):
-    return dict(**current, hours=hours[:5], days=days[:5], source=source, fetched=int(time.time()))
+def summarize(current, hours, days, source, limit=5):
+    return dict(**current, hours=hours[:5], days=days[:limit], source=source, fetched=int(time.time()))
 
 
-def open_meteo(city):
+def open_meteo(city, limit=5):
     data = request("https://api.open-meteo.com/v1/forecast", latitude=city["lat"],
-                   longitude=city["lon"], timezone="auto", forecast_days=5,
+                   longitude=city["lon"], timezone="auto", forecast_days=limit,
                    current="temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m",
                    hourly="temperature_2m,weather_code,is_day",
                    daily="temperature_2m_max,temperature_2m_min,weather_code")
@@ -69,7 +69,9 @@ def open_meteo(city):
     days = [dict(date=t[5:], low=round(low), high=round(high), icon=symbol(code)[1], desc=symbol(code)[0])
             for t, low, high, code in zip(d["time"], d["temperature_2m_min"], d["temperature_2m_max"], d["weather_code"])
             if low is not None and high is not None]
-    return summarize(current, hours, days, "Open-Meteo")
+    if limit > 5:
+        current["utc_offset_seconds"] = data.get("utc_offset_seconds")
+    return summarize(current, hours, days, "Open-Meteo", limit)
 
 
 def gweather(city, contact):
@@ -181,4 +183,7 @@ def forecast(city):
 
 if __name__ == "__main__":
     op, value = sys.argv[1:]
+    if op == "desktop":
+        print(json.dumps(open_meteo(json.loads(value), limit=6)))
+        sys.exit(0)
     print(json.dumps(search(value) if op == "search" else forecast(json.loads(value))))

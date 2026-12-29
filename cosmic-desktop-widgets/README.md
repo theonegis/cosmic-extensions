@@ -1,0 +1,60 @@
+# COSMIC Desktop Widgets
+
+在 COSMIC 桌面上显示天气、月历和系统监控。每个组件独立使用 Wayland Layer Shell 的 Bottom 层，位于普通窗口下方，不占用平铺区域。磨砂效果由 COSMIC 合成器提供，卡片使用系统主题色、半透明背景和原生圆角。实际模糊程度取决于合成器和桌面背景。
+
+## 运行
+
+在 COSMIC 会话中进入本目录，运行以下命令。
+
+```sh
+cargo run --locked
+```
+
+需要 Rust stable、Cargo、libcosmic 编译依赖、系统 Python 3.9 以上和时区数据库。编译时会嵌入同仓库的 [cosmic-weather](../cosmic-weather/) 查询程序，请保留两个项目的相对路径。启动前在顶栏天气小程序中选择城市。没有选定城市时月历仍可使用。
+
+- 按住任一卡片的非按钮区域拖动，松开左键保存位置。高屏默认上下排列，较矮的屏幕默认左右排列。当前使用第一个报告逻辑尺寸的显示器，拖动限于该屏幕。
+- 天气显示城市当地日期、当前温度、天气状况、最高及最低温、体感、湿度、风速，以及从明天起五天的预报。右上角可以手动刷新。缺失的预报以短横线表示。
+- 月历从周一开始，按系统日期标记今天。点击左右箭头切换月份，点击「今天」返回本月。
+- 终端前台运行时按 Ctrl+C 退出。若需要安装到应用库，运行 `make install PROFILE=debug`，或用 `make install` 构建安装优化版。默认安装在 ~/.local，需将 ~/.local/bin 加入登录环境的 PATH。运行 `make uninstall` 移除程序及应用入口，配置保留。
+
+## 系统监控
+
+CPU 和 RAM 共用一个 264 × 220 的小号组件。芯片图标表示全部逻辑处理器的平均忙碌率，内存条图标表示已用内存占比。每两秒读取本机 /proc/stat 和 /proc/meminfo，以相邻样本计算 CPU 占用（空闲时间含 iowait），内存按 1 − MemAvailable / MemTotal 计算。首次采样或数据缺失时显示短横线。移除组件后停止采样。
+
+右键表盘 → 外形，可选花瓣、四叶草、方糖或圆盘。选择保存在 shape.json。表盘沿用天气和月历的系统主题、透明度及描边，按轮廓设置原生背景模糊和鼠标响应区域。拖动任一表盘可移动整组。
+
+## 尺寸与自动对齐
+
+右键卡片，展开「尺寸」选择档位。各组件在 src/kind.rs 声明支持的尺寸。多档组件才显示尺寸菜单。天气与月历支持全部四档，系统监控目前只支持小号。所有组件共用 6∶5 的外框比例。尺寸按逻辑像素计算，保存到 sizes.json。
+
+| 档位 | 宽 × 高 |
+| --- | --- |
+| 超大 | 528 × 440 |
+| 大 | 456 × 380 |
+| 中（默认） | 396 × 330 |
+| 小 | 264 × 220 |
+
+拖动时，距另一张卡片的边缘或中心线 12 个逻辑像素以内会自动对齐。并排或上下摆放时，靠近间距为 16 的位置会吸附。继续拖出吸附范围即可自由移动。相邻且对齐的卡片在切换尺寸时会自动调整间距。
+
+## 数据与布局
+
+每 30 秒检查顶栏选中的城市和日期。桌面版通过 [Open-Meteo](https://open-meteo.com/) 按城市坐标请求含今天的六天预报。正常情况下每 90 分钟刷新，失败时保留缓存，15 分钟后重试。首次启动时可暂用顶栏缓存。不会修改顶栏的城市列表，也不请求设备定位。
+
+配置目录遵循 XDG_CONFIG_HOME，默认位于 ~/.config。读取 cosmic-weather/cities.json 的首个城市，在 cosmic-desktop-widgets/ 中分别保存 layout.json 和 weather.json。退出后移走 layout.json 即可恢复默认位置。
+
+## 校验
+
+```sh
+make test
+cargo clippy --locked --all-targets -- -D warnings
+```
+
+测试覆盖位置限制、拖动偏移、布局序列化、月历日期和天气查询逻辑。桌面入口校验需安装 desktop-file-utils。
+
+## 右键管理和登录自启
+
+在桌面空白处右键，选择「添加桌面小组件」→「天气」「月历」或「系统监控」（英文界面为 Add Desktop Widget → Weather / Calendar / System Monitor）。在卡片上右键选择「删除小组件」。每种卡片保留一个实例，重新添加会恢复位置并将其移到桌面图标上方。删除只改变 visible.json 中的显示状态，不会清除城市或布局。全部删除后进程仍监听添加请求。
+
+桌面菜单由本仓库 [Quick Look 补丁](../quicklook/default-open.patch) 中的 cosmic-files-applet 提供，检测到 ~/.local/bin/cosmic-desktop-widgets 后显示。原版 COSMIC Files 不含此菜单。也可以运行 `cosmic-desktop-widgets --add weather` 或 `cosmic-desktop-widgets --remove calendar`，两种操作都接受 weather、calendar 和 monitor。
+
+安装至默认用户目录后，`make autostart` 启用并启动由 cosmic-session.target 管理的用户服务。用 `systemctl --user status cosmic-desktop-widgets` 查看状态。更新程序后可使用 `systemctl --user restart cosmic-desktop-widgets`。卸载前先用 `make disable-autostart` 停用服务。

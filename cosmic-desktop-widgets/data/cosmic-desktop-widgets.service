@@ -1,0 +1,18 @@
+[Unit]
+Description=COSMIC desktop weather and calendar widgets
+PartOf=cosmic-session.target
+After=graphical-session-pre.target
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+Type=dbus
+BusName=local.cosmic.DesktopWidgets
+# Map after the full-screen desktop icon surface on the same layer.
+ExecStartPre=/usr/bin/sleep 3
+ExecStart=%h/.local/bin/cosmic-desktop-widgets
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=cosmic-session.target

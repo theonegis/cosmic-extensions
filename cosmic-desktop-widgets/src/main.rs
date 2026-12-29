@@ -1,0 +1,680 @@
+mod kind;
+mod monitor;
+use kind::KINDS;
+use monitor::{Monitor, Shape};
+mod size;
+mod view;
+use size::{Size, layout, resize_pair};
+mod weather;
+
+use chrono::{Datelike, Local, Months, NaiveDate};
+use cosmic::{
+    Element,
+    app::{Core, CosmicFlags, Task},
+    cctk::{
+        sctk::shell::wlr_layer::{Anchor, KeyboardInteractivity, Layer},
+        wayland_client::protocol::wl_output::WlOutput,
+    },
+    iced::{
+        self, Point, Subscription,
+        event::wayland::{Event as WaylandEvent, OutputEvent},
+        mouse,
+        platform_specific::shell::commands::layer_surface::{destroy_layer_surface, set_margin},
+        runtime::platform_specific::wayland::{
+            CornerRadius,
+            layer_surface::{IcedMargin, IcedOutput, SctkLayerSurfaceSettings},
+        },
+        window::Id,
+    },
+    surface::{
+        self,
+        action::{LiveSettings, simple_layer_shell},
+    },
+};
+use serde::{Deserialize, Serialize};
+use std::{fs, path::PathBuf, time::Duration};
+use weather::{Forecast, Saved};
+
+fn config() -> PathBuf {
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| {
+            PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config")
+        })
+}
+fn save(name: &str, data: &impl Serialize) -> std::io::Result<()> {
+    let dir = config().join("cosmic-desktop-widgets");
+    fs::create_dir_all(&dir)?;
+    let tmp = dir.join(format!("{name}.tmp"));
+    fs::write(&tmp, serde_json::to_vec_pretty(data)?)?;
+    fs::rename(tmp, dir.join(name))
+}
+#[derive(Clone, Copy, Default, Serialize, Deserialize, Debug, PartialEq)]
+struct Pos {
+    x: i32,
+    y: i32,
+}
+struct Flags(Option<String>);
+fn command(action: &str) -> Option<(usize, bool)> {
+    let (op, name) = action.split_once('-')?;
+    let i = KINDS.iter().position(|k| k.name() == name)?;
+    match op {
+        "add" => Some((i, true)),
+        "remove" => Some((i, false)),
+        _ => None,
+    }
+}
+fn read<T: serde::de::DeserializeOwned>(name: &str) -> Option<T> {
+    let b = fs::read(config().join("cosmic-desktop-widgets").join(name)).ok()?;
+    serde_json::from_slice(&b).ok()
+}
+fn sizes() -> [Size; 3] {
+    let saved = read::<Vec<Size>>("sizes.json").unwrap_or_default();
+    std::array::from_fn(|i| KINDS[i].resolve(saved.get(i).copied().unwrap_or_default()))
+}
+fn visibility() -> [bool; 3] {
+    let saved = read::<Vec<bool>>("visible.json").unwrap_or_default();
+    std::array::from_fn(|i| saved.get(i).copied().unwrap_or(true))
+}
+impl CosmicFlags for Flags {
+    type SubCommand = String;
+    type Args = Vec<String>;
+    fn action(&self) -> Option<&String> {
+        self.0.as_ref()
+    }
+}
+#[derive(Clone, Debug)]
+enum Msg {
+    Output(OutputEvent, WlOutput),
+    Move(Id, Point),
+    Press(Id),
+    Release,
+    Frame,
+    Tick,
+    Sample,
+    Frost(Id),
+    Shape(usize, Shape),
+    Refresh,
+    Loaded(Result<Forecast, String>),
+    Month(i32),
+    Remove(usize),
+    Resize(usize, Size),
+    Surface(surface::Action),
+}
+struct Drag {
+    index: usize,
+    grab: Point,
+    origin: Pos,
+    source: Id,
+    pending: Option<Point>,
+}
+impl Drag {
+    fn next_position(&mut self) -> Option<Pos> {
+        let delta = self.pending.take()? - self.grab;
+        Some(Pos {
+            x: self.origin.x + delta.x.round() as i32,
+            y: self.origin.y + delta.y.round() as i32,
+        })
+    }
+}
+
+struct App {
+    core: Core,
+    ids: [Id; 3],
+    visible: [bool; 3],
+    sizes: [Size; 3],
+    outputs: Vec<(WlOutput, (i32, i32))>,
+    monitor: Monitor,
+    frost_pending: Option<Id>,
+    pos: [Pos; 3],
+    cursor: Option<(Id, Point)>,
+    drag: Option<Drag>,
+    today: NaiveDate,
+    month: NaiveDate,
+    saved: Option<Saved>,
+    busy: bool,
+    error: Option<String>,
+    retry_at: i64,
+}
+impl App {
+    fn open(&mut self) -> Task<Msg> {
+        let screen = self.outputs[0].1;
+        let saved = read::<Vec<Pos>>("layout.json").unwrap_or_default();
+        let defaults = layout(screen, [self.sizes[0], self.sizes[1]]);
+        for (i, default) in defaults.into_iter().enumerate() {
+            self.pos[i] = saved
+                .get(i)
+                .copied()
+                .unwrap_or(default)
+                .clamp(screen, self.sizes[i]);
+        }
+        self.pos[2] = saved
+            .get(2)
+            .copied()
+            .unwrap_or_else(|| self.monitor_position(screen));
+        Task::batch((0..KINDS.len()).map(|i| self.create(i)))
+    }
+    fn monitor_position(&self, screen: (i32, i32)) -> Pos {
+        let size = self.sizes[2];
+        let mut options = Vec::new();
+        for i in 0..2 {
+            let Pos { x, y } = self.pos[i];
+            options.extend([
+                Pos {
+                    x: x + self.sizes[i].width() + 16,
+                    y,
+                },
+                Pos {
+                    x,
+                    y: y + self.sizes[i].height() + 16,
+                },
+                Pos {
+                    x: x - size.width() - 16,
+                    y,
+                },
+            ]);
+        }
+        let fallback = Pos {
+            x: screen.0 - size.width() - 32,
+            y: 64,
+        };
+        options
+            .into_iter()
+            .find(|p| {
+                *p == p.clamp(screen, size)
+                    && (0..2).all(|i| {
+                        let q = self.pos[i];
+                        !self.visible[i]
+                            || p.x >= q.x + self.sizes[i].width()
+                            || q.x >= p.x + size.width()
+                            || p.y >= q.y + self.sizes[i].height()
+                            || q.y >= p.y + size.height()
+                    })
+            })
+            .unwrap_or(fallback)
+    }
+    fn create(&mut self, i: usize) -> Task<Msg> {
+        if !self.visible[i] || self.outputs.is_empty() {
+            return Task::none();
+        }
+        let (output, screen) = &self.outputs[0];
+        let output = output.clone();
+        let id = Id::unique();
+        self.ids[i] = id;
+        let size = self.sizes[i];
+        let kind = KINDS[i];
+        let shaped = kind.shaped(size);
+        let shape = self.monitor.shape;
+        if shaped {
+            self.frost_pending = Some(id)
+        }
+        let p = self.pos[i].clamp(*screen, size);
+        self.pos[i] = p;
+        surface::surface_task::<Msg>(simple_layer_shell::<Msg>(
+            move || LiveSettings {
+                padding: Some(Default::default()),
+                blur: (!shaped).then_some(true),
+                corners: (!shaped).then_some(CornerRadius {
+                    top_left: size.radius(),
+                    top_right: size.radius(),
+                    bottom_left: size.radius(),
+                    bottom_right: size.radius(),
+                }),
+            },
+            move || SctkLayerSurfaceSettings {
+                id,
+                namespace: format!("cosmic-desktop-{}", kind.name()),
+                input_zone: shaped.then(|| shape.input()),
+                layer: Layer::Bottom,
+                anchor: Anchor::TOP | Anchor::LEFT,
+                keyboard_interactivity: KeyboardInteractivity::None,
+                output: IcedOutput::Output(output.clone()),
+                exclusive_zone: -1,
+                size: Some((Some(size.width() as u32), Some(size.height() as u32))),
+                margin: IcedMargin {
+                    left: p.x,
+                    top: p.y,
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            None::<fn() -> Element<'static, cosmic::Action<Msg>>>,
+        ))
+    }
+    fn resize(&mut self, i: usize, size: Size) -> Task<Msg> {
+        if !KINDS[i].sizes().contains(&size) || self.sizes[i] == size || self.outputs.is_empty() {
+            return Task::none();
+        }
+        let old = self.sizes;
+        self.sizes[i] = size;
+        let other = if i < 2 && self.visible[1 - i] {
+            let mut pos = [self.pos[0], self.pos[1]];
+            resize_pair(
+                &mut pos,
+                [old[0], old[1]],
+                [self.sizes[0], self.sizes[1]],
+                self.outputs[0].1,
+            );
+            self.pos[i] = pos[i];
+            self.place(1 - i, pos[1 - i])
+        } else {
+            Task::none()
+        };
+        let close = destroy_layer_surface(self.ids[i]);
+        let open = self.create(i);
+        if let Err(e) = save("sizes.json", &self.sizes).and_then(|_| save("layout.json", &self.pos))
+        {
+            eprintln!("尺寸保存失败 {e}")
+        }
+        Task::batch([close, open, other])
+    }
+    fn show(&mut self, i: usize, enabled: bool) -> Task<Msg> {
+        let was_visible = self.visible[i];
+        if KINDS[i] == kind::Kind::Monitor && enabled && !was_visible {
+            self.monitor.restart();
+        }
+        self.visible[i] = enabled;
+        if let Err(e) = save("visible.json", &self.visible) {
+            eprintln!("无法保存组件状态 {e}")
+        }
+        let finish = self.end_drag();
+        let close = if was_visible && !self.outputs.is_empty() {
+            destroy_layer_surface(self.ids[i])
+        } else {
+            Task::none()
+        };
+        let open = self.create(i);
+        let update = if i == 0 && enabled {
+            self.refresh(false)
+        } else {
+            Task::none()
+        };
+        Task::batch([finish, close, open, update])
+    }
+    fn place(&mut self, i: usize, p: Pos) -> Task<Msg> {
+        let p = p.clamp(self.outputs[0].1, self.sizes[i]);
+        if !self.visible[i] || p == self.pos[i] {
+            return Task::none();
+        }
+        self.pos[i] = p;
+        set_margin(self.ids[i], p.y, 0, 0, p.x)
+    }
+    fn end_drag(&mut self) -> Task<Msg> {
+        self.cursor = None;
+        if let Some(d) = self.drag.take()
+            && d.source != self.ids[d.index]
+        {
+            return destroy_layer_surface(d.source);
+        }
+        Task::none()
+    }
+    fn move_card(&mut self) -> Task<Msg> {
+        // Keep the Wayland implicit pointer grab on a stationary, transparent
+        // surface. All motion then refers to the same origin, even if the
+        // compositor has not processed the last margin change yet.
+        if let Some(d) = &mut self.drag
+            && let Some(pos) = d.next_position()
+        {
+            let i = d.index;
+            let mut aligned = pos;
+            for j in 0..KINDS.len() {
+                if i == j || !self.visible[j] {
+                    continue;
+                }
+                let q = size::snap(
+                    pos,
+                    self.sizes[i],
+                    self.pos[j],
+                    self.sizes[j],
+                    self.outputs[0].1,
+                );
+                if q.x != pos.x
+                    && (aligned.x == pos.x || q.x.abs_diff(pos.x) < aligned.x.abs_diff(pos.x))
+                {
+                    aligned.x = q.x
+                }
+                if q.y != pos.y
+                    && (aligned.y == pos.y || q.y.abs_diff(pos.y) < aligned.y.abs_diff(pos.y))
+                {
+                    aligned.y = q.y
+                }
+            }
+            let pos = aligned;
+            if self.ids[i] == d.source {
+                if pos == d.origin {
+                    return Task::none();
+                }
+                self.pos[i] = pos;
+                let clear =
+                    iced::platform_specific::shell::commands::blur::blur(d.source, None).discard();
+                return Task::batch([clear, self.create(i)]);
+            }
+            return self.place(i, pos);
+        }
+        Task::none()
+    }
+    fn refresh(&mut self, force: bool) -> Task<Msg> {
+        if !self.visible[0] || self.busy {
+            return Task::none();
+        }
+        let selected = weather::selected();
+        if selected.as_ref().map(|s| &s.city) != self.saved.as_ref().map(|s| &s.city) {
+            self.saved = selected;
+            self.retry_at = 0;
+            self.error = None;
+        }
+        let Some(s) = &self.saved else {
+            return Task::none();
+        };
+        let now = Local::now().timestamp();
+        if !force
+            && (now < self.retry_at
+                || s.weather.as_ref().is_some_and(|f| {
+                    f.days.len() >= 6
+                        && now - (f.fetched as i64) < 5400
+                        && f.stamp
+                            .starts_with(&f.today(Local::now()).format("%m-%d").to_string())
+                }))
+        {
+            return Task::none();
+        }
+        self.busy = true;
+        self.error = None;
+        let city = s.city.clone();
+        cosmic::task::future(async move { Msg::Loaded(weather::fetch(city).await) })
+    }
+}
+impl cosmic::Application for App {
+    type Executor = cosmic::SingleThreadExecutor;
+    type Flags = Flags;
+    type Message = Msg;
+    const APP_ID: &'static str = "local.cosmic.DesktopWidgets";
+    fn core(&self) -> &Core {
+        &self.core
+    }
+    fn core_mut(&mut self) -> &mut Core {
+        &mut self.core
+    }
+    fn init(mut core: Core, flags: Flags) -> (Self, Task<Msg>) {
+        core.set_auto_blur(Default::default());
+        core.set_app_type(cosmic::core::AppType::System);
+        let today = Local::now().date_naive();
+        let mut app = Self {
+            core,
+            today,
+            month: today.with_day(1).unwrap(),
+            ids: std::array::from_fn(|_| Id::unique()),
+            visible: visibility(),
+            sizes: sizes(),
+            monitor: Monitor::default(),
+            frost_pending: None,
+            outputs: vec![],
+            pos: Default::default(),
+            cursor: None,
+            drag: None,
+            saved: None,
+            busy: false,
+            error: None,
+            retry_at: 0,
+        };
+        if let Some((i, enabled)) = flags.0.as_deref().and_then(command) {
+            app.visible[i] = enabled;
+            if let Err(e) = save("visible.json", &app.visible) {
+                eprintln!("无法保存组件状态 {e}")
+            }
+        }
+        app.monitor.shape = read("shape.json").unwrap_or_default();
+        if app.visible[2] {
+            app.monitor.sample()
+        }
+        let task = app.refresh(false);
+        (app, task)
+    }
+    fn subscription(&self) -> Subscription<Msg> {
+        let events = iced::event::listen_with(|e, status, id| match e {
+            iced::Event::PlatformSpecific(iced::event::PlatformSpecific::Wayland(
+                WaylandEvent::Output(event, out),
+            )) => Some(Msg::Output(event, out)),
+            iced::Event::Mouse(mouse::Event::CursorMoved { position }) => {
+                Some(Msg::Move(id, position))
+            }
+            iced::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+                if status == iced::event::Status::Ignored =>
+            {
+                Some(Msg::Press(id))
+            }
+            iced::Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
+                Some(Msg::Release)
+            }
+            _ => None,
+        });
+        let mut streams = vec![
+            events,
+            iced::time::every(Duration::from_secs(30)).map(|_| Msg::Tick),
+        ];
+        if self.visible[2] {
+            streams.push(iced::time::every(Duration::from_secs(2)).map(|_| Msg::Sample))
+        }
+        if self.frost_pending.is_some() && self.visible[2] && !self.outputs.is_empty() {
+            streams.push(iced::window::frames().map(|(id, _)| Msg::Frost(id)))
+        }
+        if self.drag.is_some() {
+            streams.push(iced::time::every(Duration::from_millis(16)).map(|_| Msg::Frame))
+        }
+        Subscription::batch(streams)
+    }
+    fn dbus_activation(&mut self, msg: cosmic::dbus_activation::Message) -> Task<Msg> {
+        if let cosmic::dbus_activation::Details::ActivateAction { action, .. } = msg.msg
+            && let Some((i, enabled)) = command(&action)
+        {
+            return self.show(i, enabled);
+        }
+        Task::none()
+    }
+    fn update(&mut self, msg: Msg) -> Task<Msg> {
+        match msg {
+            Msg::Frost(id) => {
+                if self.frost_pending == Some(id) {
+                    self.frost_pending = None;
+                    return iced::platform_specific::shell::commands::blur::blur(
+                        id,
+                        Some(self.monitor.shape.input()),
+                    )
+                    .discard();
+                }
+            }
+            Msg::Sample => self.monitor.sample(),
+            Msg::Shape(i, shape) => {
+                if KINDS[i].shaped(self.sizes[i]) && shape != self.monitor.shape {
+                    self.monitor.shape = shape;
+                    if let Err(e) = save("shape.json", &shape) {
+                        eprintln!("无法保存监控外形 {e}")
+                    }
+                    return self.show(i, true);
+                }
+            }
+            Msg::Surface(action) => return surface::surface_task(action),
+            Msg::Resize(i, size) => return self.resize(i, size),
+            Msg::Remove(i) => return self.show(i, false),
+            Msg::Output(event, out) => {
+                let size = match event {
+                    OutputEvent::Created(info) => info.and_then(|v| v.logical_size),
+                    OutputEvent::InfoUpdate(info) => info.logical_size,
+                    OutputEvent::Removed => {
+                        let active = self.outputs.first().is_some_and(|o| o.0 == out);
+                        self.outputs.retain(|o| o.0 != out);
+                        if active {
+                            let finish = self.end_drag();
+                            let close = Task::batch(
+                                self.ids
+                                    .into_iter()
+                                    .enumerate()
+                                    .filter(|(i, _)| self.visible[*i])
+                                    .map(|(_, id)| destroy_layer_surface(id)),
+                            );
+                            if self.outputs.is_empty() {
+                                return Task::batch([finish, close]);
+                            }
+                            return Task::batch([finish, close, self.open()]);
+                        }
+                        return Task::none();
+                    }
+                };
+                if let Some(size) = size {
+                    if let Some(i) = self.outputs.iter().position(|o| o.0 == out) {
+                        self.outputs[i].1 = size;
+                        if i == 0 {
+                            return Task::batch([
+                                self.place(0, self.pos[0]),
+                                self.place(1, self.pos[1]),
+                                self.place(2, self.pos[2]),
+                            ]);
+                        }
+                    } else {
+                        self.outputs.push((out, size));
+                        if self.outputs.len() == 1 {
+                            return self.open();
+                        }
+                    }
+                }
+            }
+            Msg::Move(id, p) => {
+                self.cursor = Some((id, p));
+                if let Some(d) = &mut self.drag
+                    && d.source == id
+                {
+                    d.pending = Some(p)
+                }
+            }
+            Msg::Press(id) => {
+                if let Some((surface, grab)) = self.cursor
+                    && id == surface
+                    && let Some(index) = self.ids.iter().position(|s| *s == id)
+                {
+                    self.drag = Some(Drag {
+                        index,
+                        grab,
+                        origin: self.pos[index],
+                        source: id,
+                        pending: None,
+                    })
+                }
+            }
+            Msg::Frame => return self.move_card(),
+            Msg::Release if self.drag.is_some() => {
+                let task = self.move_card();
+                let finish = self.end_drag();
+                if let Err(e) = save("layout.json", &self.pos) {
+                    eprintln!("布局保存失败 {e}")
+                }
+                return Task::batch([task, finish]);
+            }
+            Msg::Release => {}
+            Msg::Tick => {
+                let today = Local::now().date_naive();
+                if self.month == self.today.with_day(1).unwrap() {
+                    self.month = today.with_day(1).unwrap()
+                }
+                self.today = today;
+                return self.refresh(false);
+            }
+            Msg::Refresh => return self.refresh(true),
+            Msg::Loaded(result) => {
+                self.busy = false;
+                self.retry_at = Local::now().timestamp() + 900;
+                match result {
+                    Ok(f) => {
+                        if let Some(s) = &mut self.saved {
+                            s.weather = Some(f);
+                            if let Err(e) = save("weather.json", s) {
+                                eprintln!("天气缓存失败 {e}")
+                            }
+                        }
+                    }
+                    Err(e) => self.error = Some(e),
+                }
+            }
+            Msg::Month(step) => {
+                self.month = match step {
+                    -1 => self.month.checked_sub_months(Months::new(1)),
+                    1 => self.month.checked_add_months(Months::new(1)),
+                    _ => self.today.with_day(1),
+                }
+                .unwrap_or(self.month)
+            }
+        }
+        Task::none()
+    }
+    fn view(&self) -> Element<'_, Msg> {
+        cosmic::widget::Space::new().into()
+    }
+    fn view_window(&self, id: Id) -> Element<'_, Msg> {
+        if !self.ids.contains(&id) {
+            return self.view();
+        }
+        view::card(self, id)
+    }
+}
+fn main() -> iced::Result {
+    let args = std::env::args().skip(1).collect::<Vec<_>>();
+    let action = match args.as_slice() {
+        [] => None,
+        [op, kind]
+            if matches!(op.as_str(), "--add" | "--remove")
+                && KINDS.iter().any(|k| k.name() == kind) =>
+        {
+            Some(format!("{}-{kind}", &op[2..]))
+        }
+        _ => {
+            eprintln!("cosmic-desktop-widgets [--add|--remove weather|calendar|monitor]");
+            std::process::exit(2)
+        }
+    };
+    cosmic::app::run_single_instance::<App>(
+        cosmic::app::Settings::default()
+            .no_main_window(true)
+            .exit_on_close(false),
+        Flags(action),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn drag_consumes_each_offset_once() {
+        let mut drag = Drag {
+            index: 1,
+            grab: Point::new(12., 36.),
+            origin: Pos { x: 10, y: 50 },
+            source: Id::unique(),
+            pending: Some(Point::new(35., 12.)),
+        };
+        let p = drag.next_position().unwrap();
+        assert_eq!(p, Pos { x: 33, y: 26 });
+        assert_eq!(drag.next_position(), None);
+        drag.pending = Some(drag.grab);
+        assert_eq!(drag.next_position(), Some(drag.origin));
+    }
+    #[test]
+    fn layout_remains_visible_after_resize() {
+        for size in Size::ALL {
+            let pos = Pos { x: 2000, y: -30 }.clamp((1280, 720), size);
+            assert_eq!(
+                pos,
+                Pos {
+                    x: 1280 - size.width(),
+                    y: 0
+                }
+            );
+            assert_eq!(pos.clamp((240, 200), size), Pos::default());
+        }
+        let positions = layout((1560, 960), [Size::Medium; 2]);
+        assert!(positions[0].y + Size::Medium.height() < positions[1].y);
+        let short = layout((1280, 720), [Size::Medium; 2]);
+        assert!(short[1].x + Size::Medium.width() < short[0].x);
+        let saved = serde_json::to_vec(&short).unwrap();
+        assert_eq!(serde_json::from_slice::<[Pos; 2]>(&saved).unwrap(), short);
+    }
+}

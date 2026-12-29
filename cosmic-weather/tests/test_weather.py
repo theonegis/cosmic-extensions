@@ -7,6 +7,21 @@ CITY = dict(name="上海", country="CN", province="上海市", lat=31.22, lon=12
 
 
 class WeatherTest(unittest.TestCase):
+    def test_desktop_includes_five_days_after_today(self):
+        dates = [f"2026-12-{d}" for d in range(29, 32)] + [f"2027-01-0{d}" for d in range(1, 4)]
+        response = dict(
+            current=dict(time="2026-12-29T12:00", weather_code=0, is_day=1, temperature_2m=8,
+                         apparent_temperature=7, relative_humidity_2m=70, wind_speed_10m=18),
+            hourly=dict(time=[], temperature_2m=[], weather_code=[], is_day=[]),
+            daily=dict(time=dates, temperature_2m_min=[1]*6, temperature_2m_max=[10]*6,
+                       weather_code=[0]*6), utc_offset_seconds=28800)
+        with patch.object(weather, "request", return_value=response) as request:
+            self.assertEqual(len(weather.open_meteo(CITY)["days"]), 5)
+            result = weather.open_meteo(CITY, limit=6)
+            self.assertEqual(request.call_args.kwargs["forecast_days"], 6)
+            self.assertEqual([d["date"] for d in result["days"]], [d[5:] for d in dates])
+            self.assertEqual(result["utc_offset_seconds"], 28800)
+
     def test_hourly_and_sunset(self):
         response = dict(city="上海", province="上海市", report_time="2026-12-28 21:00:00",
                         temperature=4, weather="晴", humidity=49, aqi=65,

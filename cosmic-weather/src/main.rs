@@ -543,10 +543,7 @@ impl App {
                         );
                     }
                 }
-                body = body.push(text::caption(format!(
-                    "{}  ·  {}  当地时间",
-                    f.source, f.stamp
-                )));
+                body = body.push(text::caption(format!("当地时间  {}", f.stamp)));
             }
         }
         body.into()

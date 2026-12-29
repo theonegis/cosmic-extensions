@@ -1,6 +1,30 @@
 --- a/src/app.rs
 +++ b/src/app.rs
-@@ -393,6 +393,7 @@
+@@ -139,6 +139,7 @@
+     CosmicSettingsDesktop,
+     CosmicSettingsDisplays,
+     CosmicSettingsWallpaper,
++    AddDesktopWidget(&'static str),
+     DesktopViewOptions,
+     Delete,
+     EditHistory,
+@@ -212,6 +213,7 @@
+             Self::Cut => Message::Cut(entity_opt),
+             Self::CosmicSettingsDesktop => Message::CosmicSettings("desktop"),
+             Self::CosmicSettingsDisplays => Message::CosmicSettings("displays"),
++            Self::AddDesktopWidget(kind) => Message::AddDesktopWidget(kind),
+             Self::CosmicSettingsWallpaper => Message::CosmicSettings("wallpaper"),
+             Self::Delete => Message::Delete(entity_opt),
+             Self::DesktopViewOptions => Message::DesktopViewOptions,
+@@ -345,6 +347,7 @@
+     CopyTo(Option<Entity>),
+     CopyToResult(DialogResult),
+     CosmicSettings(&'static str),
++    AddDesktopWidget(&'static str),
+     Cut(Option<Entity>),
+     Delete(Option<Entity>),
+     DesktopConfig(DesktopConfig),
+@@ -393,6 +396,7 @@
      OpenInNewTab(Option<Entity>),
      OpenInNewWindow(Option<Entity>),
      OpenItemLocation(Option<Entity>),
@@ -8,7 +32,7 @@
      OpenWithBrowse,
      OpenWithDialog(Option<Entity>),
      OpenWithSelection(usize),
-@@ -797,28 +798,16 @@
+@@ -797,28 +801,16 @@
          // This allows handling paths as groups if possible, such as launching a single video
          // player that is passed every path.
          let mut groups: FxHashMap<Mime, Vec<PathBuf>> = FxHashMap::default();
@@ -38,7 +62,7 @@
              // First launch apps that can be launched directly
              if mime == "application/x-desktop" {
                  #[cfg(feature = "desktop")]
-@@ -850,38 +839,42 @@
+@@ -850,38 +842,42 @@
                  continue;
              }
  
@@ -106,7 +130,7 @@
          }
  
          Task::batch(tasks)
-@@ -935,52 +928,6 @@
+@@ -935,52 +931,6 @@
                  }
              }
          }
@@ -159,7 +183,21 @@
      }
  
      #[cfg(feature = "desktop")]
-@@ -3776,6 +3723,22 @@
+@@ -3019,6 +2969,13 @@
+                     return self.update_desktop();
+                 }
+             }
++            Message::AddDesktopWidget(kind) => {
++                let mut cmd = std::process::Command::new(home_dir().join(".local/bin/cosmic-desktop-widgets"));
++                cmd.args(["--add", kind]);
++                if let Err(err) = spawn_detached(&mut cmd) {
++                    log::warn!("Failed to add desktop widget: {err}");
++                }
++            }
+             Message::DesktopViewOptions => {
+                 let mut settings = window::Settings {
+                     decorations: true,
+@@ -3776,6 +3733,22 @@
                          .map(|parent| self.open_tab(Location::Path(parent), true, Some(vec![path])))
                  }));
              }
@@ -182,3 +220,59 @@
              Message::OpenWithBrowse => match self.dialog_pages.pop_front() {
                  Some((
                      DialogPage::OpenWith {
+--- a/src/menu.rs
++++ b/src/menu.rs
+@@ -290,6 +290,16 @@
+                 //TODO: only show if cosmic-settings is found?
+                 if matches!(tab.mode, tab::Mode::Desktop) {
+                     children.push(menu::Item::Divider);
++                    if crate::home_dir().join(".local/bin/cosmic-desktop-widgets").is_file() {
++                        children.push(menu::Item::Folder(
++                            fl!("add-desktop-widget"),
++                            vec![
++                                menu_item(fl!("widget-weather"), Action::AddDesktopWidget("weather")),
++                                menu_item(fl!("widget-calendar"), Action::AddDesktopWidget("calendar")),
++                                menu_item(fl!("widget-monitor"), Action::AddDesktopWidget("monitor")),
++                            ],
++                        ));
++                    }
+                     children.push(menu_item(
+                         fl!("change-wallpaper"),
+                         Action::CosmicSettingsWallpaper,
+--- a/i18n/en/cosmic_files.ftl
++++ b/i18n/en/cosmic_files.ftl
+@@ -16,4 +16,8 @@
+ # Desktop view options
++add-desktop-widget = Add Desktop Widget
++widget-weather = Weather
++widget-calendar = Calendar
++widget-monitor = System Monitor · CPU + RAM
+ desktop-view-options = Desktop view options...
+ show-on-desktop = Show on Desktop
+ desktop-folder-content = Desktop folder content
+--- a/i18n/zh-CN/cosmic_files.ftl
++++ b/i18n/zh-CN/cosmic_files.ftl
+@@ -11,6 +11,10 @@
+ undo = 撤销
+ today = 今天
+ # Desktop view options
++add-desktop-widget = 添加桌面小组件
++widget-weather = 天气
++widget-calendar = 月历
++widget-monitor = 系统监控 · CPU + RAM
+ desktop-view-options = 桌面视图选项…
+ show-on-desktop = 在桌面显示
+ desktop-folder-content = 桌面文件夹内容
+--- a/i18n/zh-TW/cosmic_files.ftl
++++ b/i18n/zh-TW/cosmic_files.ftl
+@@ -282,6 +282,10 @@
+        *[other] 項目
+     }
+ repository = 原始碼儲存庫
++add-desktop-widget = 新增桌面小工具
++widget-weather = 天氣
++widget-calendar = 月曆
++widget-monitor = 系統監控 · CPU + RAM
+ desktop-view-options = 桌面檢視選項...
+ show-on-desktop = 顯示在桌面
+ desktop-folder-content = 桌面資料夾內容
