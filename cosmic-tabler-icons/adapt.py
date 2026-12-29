@@ -26,6 +26,8 @@ for app, file, args in [
     for arg in args:
         replace(f'.icon_button({arg})',f'.icon_button_from_handle(topbar_icon({arg}))')
     if app=='battery':
+        import battery
+        s=battery.adapt(s)
         replace('icon::from_name(self.panel_icon_name())','cosmic::widget::icon(topbar_icon(self.panel_icon_name()))')
     if app=='button':
         replace('entry.icon().map(|x| icon::from_name(x).handle())','entry.icon().map(topbar_icon)')

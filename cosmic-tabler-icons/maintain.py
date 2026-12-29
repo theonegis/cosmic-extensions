@@ -15,7 +15,7 @@ HOME = Path.home()
 LIB = HOME/'.local/lib/cosmic-tabler-icons'
 RECIPE = Path(__file__).resolve().parent
 HISTORY = HOME/'.local/lib/desktop-repair/customize.py'
-SCRIPTS = ('build-applets', 'generate.py', 'check.py', 'adapt.py', 'compile.sh')
+SCRIPTS = ('build-applets', 'generate.py', 'check.py', 'adapt.py', 'battery.py', 'compile.sh')
 BINARY = LIB/'cosmic-applets'
 READY = LIB/'ready.json'
 
@@ -112,6 +112,9 @@ def build(destination):
         subprocess.run(['/bin/bash', work/'build-applets', versions[1]], cwd=work, env=env, check=True)
         product = work/'cosmic-applets'
         meta = dict(package=versions, inputs=hashes, sha256=digest(product))
+        report = work/'build/features.json'
+        if report.is_file():
+            meta['history'] = json.loads(report.read_bytes())
         if destination:
             destination.mkdir(parents=True, exist_ok=True)
             atomic(destination/'cosmic-applets', product, 0o755)
@@ -150,14 +153,16 @@ def refresh():
             try:
                 if exe.samefile(desired):
                     continue
-                # A network-only rebuild leaves other panel applets, including
+                # A targeted rebuild leaves other panel applets, including
                 # notification history, untouched until logout or a new version.
                 keep = LIB/'keep-panel.json'
-                if use_tabler and keep.exists() and (proc/'cmdline').read_bytes().split(b'\0')[0] != b'cosmic-applet-network':
+                if use_tabler and keep.exists():
                     try:
                         old = json.loads(keep.read_text())
                         st = exe.stat()
-                        if (old['old'] == [st.st_dev, st.st_ino] and
+                        name = (proc/'cmdline').read_bytes().split(b'\0')[0].decode()
+                        if (name != old.get('reload','cosmic-applet-network') and
+                                old['old'] == [st.st_dev, st.st_ino] and
                                 old['sha256'] == json.loads(READY.read_text())['sha256']):
                             continue
                     except (OSError, ValueError, KeyError, TypeError):
