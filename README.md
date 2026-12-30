@@ -14,7 +14,7 @@
 | [COSMIC Window State](cosmic-window-state/) | 按应用记住 Wayland 与 XWayland 浮动主窗口的位置、大小和最大化状态，修复部分 Wayland 窗口从最大化切到分屏时尺寸不变的问题。 |
 | [COSMIC Tabler Icons](cosmic-tabler-icons/) | 仅在顶栏使用 Tabler 线性图标，动态显示信号、电量、充电、天气和通知状态。 |
 | [COSMIC Weather](cosmic-weather/) | 在顶栏显示天气，支持多城市收藏、中文和拼音搜索、未来 5 小时及最多 5 天的预报。 |
-| [COSMIC Desktop Widgets](cosmic-desktop-widgets/) | 在桌面添加和拖动天气、月历及 CPU 与内存监控组件，支持自动对齐、布局记忆和表盘外形选择。 |
+| [COSMIC Desktop Widgets](cosmic-desktop-widgets/) | 在桌面添加天气、月历、CPU 与内存监控和设备状态卡片。支持拖动对齐、布局记忆和监控表盘外形选择。 |
 | [COSMIC Panel IME](cosmic-panel-ime/) | 为面板小程序转发 Wayland `text-input-v3`，支持系统输入法候选窗，并修复顶栏弹窗先显示空白背景的问题。 |
 | [Quicklook](quicklook/) | 双击文件时使用系统默认应用。在 COSMIC Files 中按空格用 Peek 预览，在桌面按空格重命名。 |
 | [Unite App Icons](unite-app-icons/) | 配合 Colloid 统一应用图标的视觉尺寸，图标或托管启动项更新后自动刷新 Dock 应用列表。 |
@@ -34,6 +34,12 @@
 - **通知历史** 的字体补丁检查结果会随 [Tabler 顶栏图标](cosmic-tabler-icons/) 的构建记录保存。构建生成检测报告时，可在 `ready.json` 的 `history` 字段查看。
 - **小程序弹窗** 等待首帧内容就绪后再显示背景和文字，避免先闪出空白磨砂面板。[面板补丁](cosmic-panel-ime/) 将这项修复与中文输入转发分开维护。
 - **天气** 支持多城市收藏。在支持文字输入协议的面板上，「管理城市」搜索框可显示 Fcitx5 原生候选窗和 WowType 主题。中国大陆城市优先使用 UApi，失败时回退到 Open-Meteo，其他地区默认使用 Open-Meteo。
+
+### 桌面设备状态
+
+在桌面空白处右键选择「添加桌面小组件 → 设备状态」，或运行 `cosmic-desktop-widgets --add status`。这张 [264 × 220 的卡片](cosmic-desktop-widgets/README.md#设备状态) 显示电量、充电状态和默认输入、输出音量。图标随实际使用的扬声器、耳机或麦克风切换。音频状态读取需要支持 JSON 的 `pactl`。
+
+卡片每秒更新下载和上传速率，并显示最近 24 秒的趋势。只统计已连接的实体网卡，避免代理隧道重复计数。
 
 ### 文件打开、预览与桌面操作
 

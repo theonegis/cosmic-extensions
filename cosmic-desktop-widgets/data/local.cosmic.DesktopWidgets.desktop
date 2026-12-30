@@ -2,10 +2,10 @@
 Type=Application
 Name=COSMIC Desktop Widgets
 Name[zh_CN]=桌面小组件
-Comment=Show weather, a monthly calendar and system usage on the desktop
-Comment[zh_CN]=在桌面显示天气、月历和系统监控
+Comment=Show weather, a monthly calendar system usage and device status on the desktop
+Comment[zh_CN]=在桌面显示天气、月历、系统监控和设备状态
 Exec=cosmic-desktop-widgets
 Icon=weather-few-clouds
 Categories=Utility;
-Keywords=Weather;Calendar;COSMIC;天气;日历;系统监控;CPU;RAM;
+Keywords=Weather;Calendar;COSMIC;天气;日历;系统监控;CPU;RAM;Battery;Audio;Network;设备状态;电池;音量;网速;
 OnlyShowIn=COSMIC;

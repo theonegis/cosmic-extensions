@@ -49,13 +49,19 @@ pub fn card(app: &App, id: Id) -> Element<'_, Msg> {
     let content: Element<'_, Msg> = match kind {
         Kind::Weather => weather(app, scale),
         Kind::Calendar => calendar(app, scale),
+        Kind::Status => w::canvas(app.status.values).width(Fill).height(Fill).into(),
         Kind::Monitor => w::canvas(app.monitor).width(Fill).height(Fill).into(),
+    };
+    let padding = if kind == Kind::Status {
+        [12., 12.]
+    } else {
+        [16. * scale, 20. * scale]
     };
     let card: Element<'_, Msg> = if kind.shaped(size) {
         content
     } else {
         w::container(content)
-            .padding([16. * scale, 20. * scale])
+            .padding(padding)
             .width(Fill)
             .height(Fill)
             .class(theme::Container::custom(move |theme| {

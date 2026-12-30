@@ -3,6 +3,7 @@ mod monitor;
 use kind::KINDS;
 use monitor::{Monitor, Shape};
 mod size;
+mod status;
 mod view;
 use size::{Size, layout, resize_pair};
 mod weather;
@@ -69,11 +70,11 @@ fn read<T: serde::de::DeserializeOwned>(name: &str) -> Option<T> {
     let b = fs::read(config().join("cosmic-desktop-widgets").join(name)).ok()?;
     serde_json::from_slice(&b).ok()
 }
-fn sizes() -> [Size; 3] {
+fn sizes() -> [Size; KINDS.len()] {
     let saved = read::<Vec<Size>>("sizes.json").unwrap_or_default();
     std::array::from_fn(|i| KINDS[i].resolve(saved.get(i).copied().unwrap_or_default()))
 }
-fn visibility() -> [bool; 3] {
+fn visibility() -> [bool; KINDS.len()] {
     let saved = read::<Vec<bool>>("visible.json").unwrap_or_default();
     std::array::from_fn(|i| saved.get(i).copied().unwrap_or(true))
 }
@@ -93,6 +94,8 @@ enum Msg {
     Frame,
     Tick,
     Sample,
+    StatusTick,
+    Audio(status::audio::Audio),
     Frost(Id),
     Shape(usize, Shape),
     Refresh,
@@ -121,13 +124,14 @@ impl Drag {
 
 struct App {
     core: Core,
-    ids: [Id; 3],
-    visible: [bool; 3],
-    sizes: [Size; 3],
+    ids: [Id; KINDS.len()],
+    visible: [bool; KINDS.len()],
+    sizes: [Size; KINDS.len()],
     outputs: Vec<(WlOutput, (i32, i32))>,
     monitor: Monitor,
+    status: status::Status,
     frost_pending: Option<Id>,
-    pos: [Pos; 3],
+    pos: [Pos; KINDS.len()],
     cursor: Option<(Id, Point)>,
     drag: Option<Drag>,
     today: NaiveDate,
@@ -149,16 +153,19 @@ impl App {
                 .unwrap_or(default)
                 .clamp(screen, self.sizes[i]);
         }
-        self.pos[2] = saved
-            .get(2)
-            .copied()
-            .unwrap_or_else(|| self.monitor_position(screen));
+        for i in 2..KINDS.len() {
+            self.pos[i] = saved
+                .get(i)
+                .copied()
+                .unwrap_or_else(|| self.next_position(screen, i))
+                .clamp(screen, self.sizes[i]);
+        }
         Task::batch((0..KINDS.len()).map(|i| self.create(i)))
     }
-    fn monitor_position(&self, screen: (i32, i32)) -> Pos {
-        let size = self.sizes[2];
+    fn next_position(&self, screen: (i32, i32), index: usize) -> Pos {
+        let size = self.sizes[index];
         let mut options = Vec::new();
-        for i in 0..2 {
+        for i in (0..index).rev() {
             let Pos { x, y } = self.pos[i];
             options.extend([
                 Pos {
@@ -173,6 +180,10 @@ impl App {
                     x: x - size.width() - 16,
                     y,
                 },
+                Pos {
+                    x,
+                    y: y - size.height() - 16,
+                },
             ]);
         }
         let fallback = Pos {
@@ -183,7 +194,7 @@ impl App {
             .into_iter()
             .find(|p| {
                 *p == p.clamp(screen, size)
-                    && (0..2).all(|i| {
+                    && (0..index).all(|i| {
                         let q = self.pos[i];
                         !self.visible[i]
                             || p.x >= q.x + self.sizes[i].width()
@@ -273,6 +284,12 @@ impl App {
         let was_visible = self.visible[i];
         if KINDS[i] == kind::Kind::Monitor && enabled && !was_visible {
             self.monitor.restart();
+        }
+        if KINDS[i] == kind::Kind::Status && enabled != was_visible {
+            self.status = status::Status::default();
+            if enabled {
+                self.status.sample();
+            }
         }
         self.visible[i] = enabled;
         if let Err(e) = save("visible.json", &self.visible) {
@@ -408,6 +425,7 @@ impl cosmic::Application for App {
             visible: visibility(),
             sizes: sizes(),
             monitor: Monitor::default(),
+            status: status::Status::default(),
             frost_pending: None,
             outputs: vec![],
             pos: Default::default(),
@@ -427,6 +445,9 @@ impl cosmic::Application for App {
         app.monitor.shape = read("shape.json").unwrap_or_default();
         if app.visible[2] {
             app.monitor.sample()
+        }
+        if app.visible[3] {
+            app.status.sample();
         }
         let task = app.refresh(false);
         (app, task)
@@ -455,6 +476,10 @@ impl cosmic::Application for App {
         ];
         if self.visible[2] {
             streams.push(iced::time::every(Duration::from_secs(2)).map(|_| Msg::Sample))
+        }
+        if self.visible[3] {
+            streams.push(iced::time::every(Duration::from_secs(1)).map(|_| Msg::StatusTick));
+            streams.push(Subscription::run(status::audio::watch).map(Msg::Audio));
         }
         if self.frost_pending.is_some() && self.visible[2] && !self.outputs.is_empty() {
             streams.push(iced::window::frames().map(|(id, _)| Msg::Frost(id)))
@@ -485,6 +510,12 @@ impl cosmic::Application for App {
                 }
             }
             Msg::Sample => self.monitor.sample(),
+            Msg::StatusTick => {
+                if self.visible[3] {
+                    self.status.sample()
+                }
+            }
+            Msg::Audio(audio) => self.status.values.audio = audio,
             Msg::Shape(i, shape) => {
                 if KINDS[i].shaped(self.sizes[i]) && shape != self.monitor.shape {
                     self.monitor.shape = shape;
@@ -525,11 +556,9 @@ impl cosmic::Application for App {
                     if let Some(i) = self.outputs.iter().position(|o| o.0 == out) {
                         self.outputs[i].1 = size;
                         if i == 0 {
-                            return Task::batch([
-                                self.place(0, self.pos[0]),
-                                self.place(1, self.pos[1]),
-                                self.place(2, self.pos[2]),
-                            ]);
+                            return Task::batch(
+                                (0..KINDS.len()).map(|i| self.place(i, self.pos[i])),
+                            );
                         }
                     } else {
                         self.outputs.push((out, size));
@@ -627,7 +656,7 @@ fn main() -> iced::Result {
             Some(format!("{}-{kind}", &op[2..]))
         }
         _ => {
-            eprintln!("cosmic-desktop-widgets [--add|--remove weather|calendar|monitor]");
+            eprintln!("cosmic-desktop-widgets [--add|--remove weather|calendar|monitor|status]");
             std::process::exit(2)
         }
     };

@@ -229,7 +229,7 @@
      bind!([Ctrl], Key::Character("a".into()), SelectAll);
 --- a/src/menu.rs
 +++ b/src/menu.rs
-@@ -290,6 +290,16 @@
+@@ -290,6 +290,17 @@
                  //TODO: only show if cosmic-settings is found?
                  if matches!(tab.mode, tab::Mode::Desktop) {
                      children.push(menu::Item::Divider);
@@ -240,6 +240,7 @@
 +                                menu_item(fl!("widget-weather"), Action::AddDesktopWidget("weather")),
 +                                menu_item(fl!("widget-calendar"), Action::AddDesktopWidget("calendar")),
 +                                menu_item(fl!("widget-monitor"), Action::AddDesktopWidget("monitor")),
++                                menu_item(fl!("widget-status"), Action::AddDesktopWidget("status")),
 +                            ],
 +                        ));
 +                    }
@@ -248,7 +249,7 @@
                          Action::CosmicSettingsWallpaper,
 --- a/i18n/en/cosmic_files.ftl
 +++ b/i18n/en/cosmic_files.ftl
-@@ -14,6 +14,10 @@
+@@ -14,6 +14,11 @@
  today = Today
 
  # Desktop view options
@@ -256,12 +257,13 @@
 +widget-weather = Weather
 +widget-calendar = Calendar
 +widget-monitor = System Monitor · CPU + RAM
++widget-status = Device Status
  desktop-view-options = Desktop view options...
  show-on-desktop = Show on Desktop
  desktop-folder-content = Desktop folder content
 --- a/i18n/zh-CN/cosmic_files.ftl
 +++ b/i18n/zh-CN/cosmic_files.ftl
-@@ -11,6 +11,10 @@
+@@ -11,6 +11,11 @@
  undo = 撤销
  today = 今天
  # Desktop view options
@@ -269,12 +271,13 @@
 +widget-weather = 天气
 +widget-calendar = 月历
 +widget-monitor = 系统监控 · CPU + RAM
++widget-status = 设备状态
  desktop-view-options = 桌面视图选项…
  show-on-desktop = 在桌面显示
  desktop-folder-content = 桌面文件夹内容
 --- a/i18n/zh-TW/cosmic_files.ftl
 +++ b/i18n/zh-TW/cosmic_files.ftl
-@@ -282,6 +282,10 @@
+@@ -282,6 +282,11 @@
         *[other] 項目
      }
  repository = 原始碼儲存庫
@@ -282,6 +285,7 @@
 +widget-weather = 天氣
 +widget-calendar = 月曆
 +widget-monitor = 系統監控 · CPU + RAM
++widget-status = 裝置狀態
  desktop-view-options = 桌面檢視選項...
  show-on-desktop = 顯示在桌面
  desktop-folder-content = 桌面資料夾內容
