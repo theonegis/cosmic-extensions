@@ -10,7 +10,7 @@
 | [COSMIC Auto Build](cosmic-auto-build/) | 升级后逐项检查补丁，按需重建合成器、文件管理器、桌面图标和已接入的面板。支持原版回退与视觉回归测试。 |
 | [COSMIC Search Light](cosmic-search-light/) | 按 `Super + Space` 搜索应用、设置和文件，计算或运行命令。单按 Super 保留系统搜索。 |
 | [COSMIC Icon Fix](cosmic-icon-fix/) | 修复工作区预览、应用切换与窗口切换中误显示通用齿轮的问题，兼容 Unite App Icons。 |
-| [COSMIC Switcher](cosmic-switcher/) | 用 `Super + Tab` 按应用切换，或用 `Alt + Tab` 跨显示器和工作区查看窗口标题与实时缩略图。 |
+| [COSMIC Switcher](cosmic-switcher/) | 用 `Super + Tab` 按应用切换，或用 `Alt + Tab` 跨显示器和工作区查看窗口。实时预览在固定底板内等比居中，支持 DAM 服务管理。 |
 | [COSMIC Window State](cosmic-window-state/) | 按应用记住 Wayland 与 XWayland 浮动主窗口的位置、大小和最大化状态，修复部分 Wayland 窗口从最大化切到分屏时尺寸不变的问题。 |
 | [COSMIC Tabler Icons](cosmic-tabler-icons/) | 仅在顶栏使用 Tabler 线性图标，动态显示信号、电量、充电、天气和通知状态。 |
 | [COSMIC Weather](cosmic-weather/) | 在顶栏显示天气，支持多城市收藏、中文和拼音搜索、未来 5 小时及最多 5 天的预报。 |

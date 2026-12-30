@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use crate::{App, Mode, Msg, Session, Window};
+use cosmic::cctk::wayland_client::protocol::wl_output::Transform;
 use cosmic::{Element, iced, widget};
 use iced::core::text::{Ellipsize, EllipsizeHeightLimit};
 #[cfg(not(feature = "no-subsurfaces"))]
 use iced::platform_specific::shell::subsurface_widget::Subsurface;
 use iced::widget::{column, row};
-use iced::{Alignment, Border, Length, Rectangle};
+use iced::{Alignment, Border, Length, Rectangle, Size};
 
 const RADIUS: f32 = 20.;
+const PREVIEW_INSET: f32 = 8.;
 
 // Wayland blur regions are unions of integer rectangles in surface coordinates.
 pub(super) fn frost_region(bounds: Rectangle) -> Vec<Rectangle> {
@@ -56,20 +58,45 @@ fn icon(app: &App, w: &Window, size: u16) -> Element<'static, Msg> {
     }
 }
 
-fn preview(app: &App, w: &Window) -> Element<'static, Msg> {
-    let Some(img) = &w.image else {
-        return icon(app, w, 48);
+// The Wayland viewport uses the widget's layout bounds directly. With Fill
+// on both axes, Contain alone still stretches the buffer to the entire tile.
+fn preview_size(frame: Size, source: Size, transform: Transform) -> Size {
+    let source = match transform {
+        Transform::_90 | Transform::_270 | Transform::Flipped90 | Transform::Flipped270 => {
+            Size::new(source.height, source.width)
+        }
+        _ => source,
     };
+    let inner = Size::new(
+        frame.width - 2. * PREVIEW_INSET,
+        frame.height - 2. * PREVIEW_INSET,
+    );
+    let fit = iced::ContentFit::Contain.fit(source, inner);
+    // Wayland requires a positive integer destination, even for very thin windows.
+    Size::new(fit.width.round().max(1.), fit.height.round().max(1.))
+}
+
+fn preview(app: &App, w: &Window, frame: Size) -> Element<'static, Msg> {
+    let Some(img) = w.image.as_ref().filter(|i| i.width > 0 && i.height > 0) else {
+        return icon(app, w, (frame.height - 2. * PREVIEW_INSET).min(48.) as u16);
+    };
+    let source = Size::new(img.width as f32, img.height as f32);
     #[cfg(feature = "no-subsurfaces")]
     {
-        widget::Image::new(img.image.clone()).into()
+        // This renderer displays the raw pixel buffer without a surface transform.
+        let size = preview_size(frame, source, Transform::Normal);
+        widget::Image::new(img.image.clone())
+            .width(Length::Fixed(size.width))
+            .height(Length::Fixed(size.height))
+            .content_fit(iced::ContentFit::Contain)
+            .into()
     }
     #[cfg(not(feature = "no-subsurfaces"))]
     {
+        let size = preview_size(frame, source, img.transform);
         Subsurface::new(img.wl_buffer.clone())
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .content_fit(iced::ContentFit::Contain)
+            .width(Length::Fixed(size.width))
+            .height(Length::Fixed(size.height))
             .transform(img.transform)
             .into()
     }
@@ -80,9 +107,21 @@ fn tile(app: &App, w: &Window, mode: Mode, selected: bool, width: u16) -> Elemen
         Mode::Apps => icon(app, w, width),
         Mode::Windows => {
             let width = f32::from(width);
-            let body = widget::container(preview(app, w))
-                .center_x(Length::Fixed(width))
-                .center_y(Length::Fixed((width * 9. / 16.).round()));
+            let frame = Size::new(width, (width * 9. / 16.).round());
+            let body = widget::container(preview(app, w, frame))
+                .center_x(Length::Fixed(frame.width))
+                .center_y(Length::Fixed(frame.height))
+                .class(cosmic::theme::Container::custom(|theme| {
+                    let neutral: iced::Color = theme.cosmic().background(false).on.into();
+                    iced::widget::container::Style {
+                        background: Some(iced::Color { a: 0.08, ..neutral }.into()),
+                        border: Border {
+                            radius: 8.0.into(),
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    }
+                }));
             let label = row![
                 icon(app, w, 20),
                 widget::text::body(w.info.title.clone())
@@ -186,6 +225,42 @@ pub fn strip<'a>(app: &'a App, s: &Session) -> Element<'a, Msg> {
         .center_x(Length::Fill)
         .center_y(Length::Fill)
         .into()
+}
+
+#[test]
+fn preview_fills_one_inner_axis_and_preserves_the_other() {
+    let frame = Size::new(352., 198.);
+    for (w, h, width, height) in [
+        (2560., 1080., 336., 142.),
+        (1920., 1080., 324., 182.),
+        (800., 600., 243., 182.),
+        (1080., 1920., 102., 182.),
+        (64., 64., 182., 182.),
+        (1., 5000., 1., 182.),
+    ] {
+        assert_eq!(
+            preview_size(frame, Size::new(w, h), Transform::Normal),
+            Size::new(width, height)
+        );
+    }
+}
+
+#[test]
+fn preview_uses_displayed_orientation() {
+    let frame = Size::new(240., 135.);
+    let source = Size::new(800., 400.);
+    for transform in [
+        Transform::_90,
+        Transform::_270,
+        Transform::Flipped90,
+        Transform::Flipped270,
+    ] {
+        assert_eq!(preview_size(frame, source, transform), Size::new(60., 119.));
+    }
+    assert_eq!(
+        preview_size(frame, source, Transform::_180),
+        Size::new(224., 112.)
+    );
 }
 
 #[test]

@@ -31,7 +31,16 @@ def control(*args):
     subprocess.run(['systemctl', '--user', *args], check=True)
 
 
+def installed_manifest():
+    path = Path(json.loads(ACTIVE.read_text())['backup']) / 'manifest.json'
+    entries = json.loads(path.read_bytes())
+    if BINARY.is_symlink() or entries.get(str(BINARY.relative_to(HOME))) != digest(BINARY.read_bytes()):
+        raise RuntimeError('Installed Switcher differs from the DAM restore manifest')
+    return path, entries
+
+
 def verify():
+    installed_manifest()
     routes = []
     caps.window_keys(HOME, routes, caps.ORIGIN)
     outputs = {r['output_symbol'] for r in routes}
@@ -45,6 +54,31 @@ def verify():
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def update(binary):
+    """Keep the original uninstall snapshot and the current shortcut policy."""
+    if not binary.is_file() or not os.access(binary, os.X_OK):
+        raise RuntimeError('Build cosmic-switcher before updating')
+    verify()
+    manifest, entries = installed_manifest()
+    before, original = BINARY.read_bytes(), manifest.read_bytes()
+    candidate = binary.read_bytes()
+    if candidate == before:
+        print('Switcher already up to date')
+        return
+    entries[str(BINARY.relative_to(HOME))] = digest(candidate)
+    try:
+        put(BINARY, candidate, 0o755)
+        put(manifest, json.dumps(entries, indent=2).encode())
+        control('restart', UNIT)
+        verify()
+    except BaseException:
+        put(BINARY, before, 0o755)
+        put(manifest, original)
+        control('restart', UNIT)
+        raise
+    print('Updated', BINARY)
 
 
 def restore():
@@ -119,7 +153,9 @@ if __name__ == '__main__':
         restore()
     elif sys.argv[1:] == ['verify']:
         verify()
+    elif len(sys.argv) == 3 and sys.argv[1] == 'update':
+        update(Path(sys.argv[2]))
     elif len(sys.argv) == 3 and sys.argv[1] == 'install':
         install(Path(sys.argv[2]))
     else:
-        sys.exit('Usage: dam.py install BINARY | verify | restore')
+        sys.exit('Usage: dam.py install BINARY | update BINARY | verify | restore')
