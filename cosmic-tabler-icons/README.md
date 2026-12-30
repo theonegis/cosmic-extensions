@@ -9,7 +9,7 @@
 ```sh
 ./build.sh
 python3 test-install.py
-python3 -m unittest test_maintenance
+python3 -m unittest test_maintenance test_weather
 ./install.py
 ```
 
@@ -19,7 +19,7 @@ python3 -m unittest test_maintenance
 
 - 仅改 `com.system76.CosmicPanel.Panel/v1` 的 plugins_wings、plugins_center。11 个独立的 local.Tabler.Topbar 入口保留原小程序的通知、悬停、缩放等元数据。安装程序不修改系统二进制、Dock、全局图标主题或原 desktop 文件。
 - 工作区、应用库、平铺、音量及播放控件、蓝牙、网络、电池、通知、电源使用同版 cosmic-applets 的专用构建。保留原小程序消息与状态逻辑，只在顶栏视图使用内嵌 SVG。Wi-Fi 继承本机四档透明度，电池保留 9 档电量、充电闪电和限充下划线。未知图标回退原主题。
-- 天气基于相邻 cosmic-weather 源码构建，只有顶栏使用新图标，弹窗保留原图标。Status Hub 使用 Flatpak 应用自己的 data/tabler 目录，仅提供入口图标。输入法状态字、其他应用的托盘图标和时钟保持原样。
+- 天气基于相邻 cosmic-weather 源码以 Release 模式构建，独立使用 `build/weather/target`，避免复用同名原版程序。只有顶栏使用新图标，弹窗保留原图标。Status Hub 使用 Flatpak 应用自己的 data/tabler 目录，仅提供入口图标。输入法状态字、其他应用的托盘图标和时钟保持原样。
 
 ## 自动维护
 
@@ -40,6 +40,8 @@ dam enable tabler
 依赖 APT 源码索引、用户 Rust stable、dpkg-dev、libudev 和 D-Bus 开发文件、桌面维护中的 desktop-repair/customize.py、librsvg、GdkPixbuf 及 Pillow。缺少 libudev 开发文件时会尝试在临时目录解包。手工构建天气还需相邻 cosmic-weather 项目和已缓存的天气依赖。
 
 ## 测试
+
+`python3 -m unittest test_weather` 在临时目录中模拟 Cargo 调用，检查即使设置了共享的 `CARGO_TARGET_DIR`，天气仍使用独立的 Release 目录。测试还会运行打包脚本，验证 Debug 和 Release 同时存在时只打包 Release，缺少 Release 时直接报错。整个测试无需编译或安装小程序。
 
 `python3 check.py` 对 98 个状态做 SVG 渲染检查，检查信号强度递增以及电池、音量、通知等分档，输出 build/states.png。测试图使用浅深两种前景色。实际颜色由面板主题提供。测试安装脚本在临时 HOME 中重复安装并卸载，验证还原与 Dock 隔离。
 

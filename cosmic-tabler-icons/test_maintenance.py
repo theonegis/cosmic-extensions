@@ -59,6 +59,8 @@ class Upgrade(unittest.TestCase):
         self.assertFalse(m.valid())
 
     def test_staging_failure_then_success(self):
+        weather = self.lib/'cosmic-weather'
+        weather.write_bytes(b'independent weather release')
         recipe = self.home/'fixture'
         (recipe/'assets').mkdir(parents=True)
         for name in m.SCRIPTS:
@@ -73,6 +75,7 @@ class Upgrade(unittest.TestCase):
             script.write_text('set -e; test "$1" = 4; echo updated > cosmic-applets')
             m.maintain()
         self.assertEqual(m.BINARY.read_bytes(), b'updated\n')
+        self.assertEqual(weather.read_bytes(), b'independent weather release')
         self.assertTrue(m.valid(full=True))
         self.assertEqual(list((self.home/'.cache').iterdir()), [])
 
