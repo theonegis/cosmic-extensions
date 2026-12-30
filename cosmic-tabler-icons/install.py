@@ -3,7 +3,6 @@
 from pathlib import Path
 import argparse, os, re, subprocess, tempfile, fcntl, json
 import maintain
-from datetime import datetime
 
 root=Path(__file__).resolve().parent
 home=Path.home()
@@ -63,7 +62,7 @@ def configure(remove):
             new=new.replace(f'"{a}"',f'"{b}"')
         if new!=current: changes[path]=(current,new)
     if not changes:return
-    backup=home/'.local/state/cosmic-tabler-icons'/datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+    backup=home/'.local/state/cosmic-tabler-icons/panel-previous'
     for path,(old,_) in changes.items(): put(backup/path.name,old.encode(),0o600)
     print('Backup',backup)
     for path,(old,new) in changes.items():

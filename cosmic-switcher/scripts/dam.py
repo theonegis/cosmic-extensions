@@ -92,7 +92,10 @@ def restore():
             raise RuntimeError(f'File changed since installation: {path}. Backup: {backup}')
     for path in (PROFILE, CUSTOM, TEMPLATE, WRAPPER):
         old = backup / path.relative_to(HOME)
-        put(path, old.read_bytes(), old.stat().st_mode & 0o777)
+        if path in (TEMPLATE, WRAPPER) and not old.exists():
+            path.unlink(missing_ok=True)
+        else:
+            put(path, old.read_bytes(), old.stat().st_mode & 0o777)
     control('start', 'dam-caps.service', 'dam-keyboards.service')
     if SERVICE.exists():
         control('disable', '--now', UNIT)
@@ -120,7 +123,8 @@ def install(binary):
     for path, text in [(PROFILE, policy), (CUSTOM, policy.replace('@HOME@', str(HOME)))]:
         merged = shortcuts.merge(path.read_text(), text)[0]
         changes[path] = (merged.encode(), path.stat().st_mode & 0o777)
-    if any(p.is_symlink() for p in changes) or TEMPLATE.read_bytes() != WRAPPER.read_bytes():
+    if (any(p.is_symlink() for p in changes) or TEMPLATE.exists() != WRAPPER.exists()
+            or (TEMPLATE.exists() and TEMPLATE.read_bytes() != WRAPPER.read_bytes())):
         raise RuntimeError('Expected regular files and matching DAM wrappers')
     backup = STATE / time.strftime('backup-%Y%m%d-%H%M%S')
     backup.mkdir(mode=0o700, parents=True)
@@ -153,9 +157,10 @@ if __name__ == '__main__':
         restore()
     elif sys.argv[1:] == ['verify']:
         verify()
-    elif len(sys.argv) == 3 and sys.argv[1] == 'update':
-        update(Path(sys.argv[2]))
-    elif len(sys.argv) == 3 and sys.argv[1] == 'install':
-        install(Path(sys.argv[2]))
+    elif len(sys.argv) == 3 and sys.argv[1] in ('install', 'update'):
+        binary = Path(sys.argv[2]).resolve()
+        if binary != ROOT / 'target/release/cosmic-switcher':
+            sys.exit('请通过 make install 或 make update 安装 Release 构建。')
+        (update if sys.argv[1] == 'update' else install)(binary)
     else:
         sys.exit('Usage: dam.py install BINARY | update BINARY | verify | restore')

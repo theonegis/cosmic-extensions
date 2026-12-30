@@ -1,17 +1,25 @@
 """Exercise the DAM adapter against isolated copies of the local profile."""
-import runpy, tempfile, shutil, os
+import runpy, tempfile, os
 from pathlib import Path
 
 with tempfile.TemporaryDirectory() as directory:
     home=Path.home()
-    for rel in ['.config/cosmic/com.system76.CosmicSettings.Shortcuts/v1/custom','.config/desktop-appearance-manager/shortcuts.ron','.local/lib/desktop-appearance-manager/policy/dam-window-picker','.local/bin/dam-window-picker']:
+    for rel in ['.config/cosmic/com.system76.CosmicSettings.Shortcuts/v1/custom','.config/desktop-appearance-manager/shortcuts.ron']:
         dst=Path(directory)/rel
         dst.parent.mkdir(parents=True,exist_ok=True)
         dst.write_bytes((home/rel).read_bytes().replace(bytes(home),bytes(Path(directory))))
-    (Path(directory)/'.local/lib/desktop-appearance-manager/dam').symlink_to(home/'.local/lib/desktop-appearance-manager/dam')
+    dam = Path(directory)/'.local/lib/desktop-appearance-manager'
+    dam.mkdir(parents=True)
+    (dam/'dam').symlink_to(home/'.local/lib/desktop-appearance-manager/dam')
     os.environ['HOME']=directory
     m=runpy.run_path('scripts/dam.py')
     m['install'].__globals__['control']=lambda *args:None
+    # Simulate a previous picker even on a machine with only the new DAM.
+    for path in (m['TEMPLATE'], m['WRAPPER']):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b'#!/bin/sh\nexit 0\n')
+        path.chmod(0o755)
+    original = {m[k]:m[k].read_bytes() for k in ('TEMPLATE','WRAPPER','PROFILE','CUSTOM')}
     m['install'](Path('/usr/bin/true'))
     policy = {m[k]:m[k].read_bytes() for k in ('PROFILE','CUSTOM','TEMPLATE','WRAPPER','SERVICE','ACTIVE')}
     m['update'](Path('/usr/bin/echo'))
@@ -36,6 +44,13 @@ with tempfile.TemporaryDirectory() as directory:
     assert m['BINARY'].read_bytes() == Path('/usr/bin/echo').read_bytes()
     assert all(path.read_bytes() == data for path,data in policy.items())
     m['restore']()
-    for path in [m[k] for k in ('TEMPLATE','WRAPPER','PROFILE','CUSTOM')]:
-        assert path.read_bytes()==(home/path.relative_to(directory)).read_bytes().replace(bytes(home),bytes(Path(directory)))
+    assert all(path.read_bytes() == data for path,data in original.items())
+    # Clean DAM installations no longer include the older picker wrappers.
+    m['install'].__globals__['STATE']=Path(directory)/'clean-install'
+    m['TEMPLATE'].unlink()
+    m['WRAPPER'].unlink()
+    m['install'](Path('/usr/bin/true'))
+    m['verify']()
+    m['restore']()
+    assert not m['TEMPLATE'].exists() and not m['WRAPPER'].exists()
     print('DAM install and rollback OK')

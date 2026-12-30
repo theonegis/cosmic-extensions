@@ -18,7 +18,7 @@ python3 generate.py --applets-only
 python3 adapt.py
 python3 check.py
 bash compile.sh
-strip -o cosmic-applets "${CARGO_TARGET_DIR:-build/cosmic-applets-src/target}/debug/cosmic-applets"
+strip -o cosmic-applets "${CARGO_TARGET_DIR:-build/cosmic-applets-src/target}/release/cosmic-applets"
 ldd -r ./cosmic-applets > linkage
 if grep -E 'not found|undefined symbol' linkage; then exit 1; fi
 # The dispatcher ignores an unknown argv[0], so this also checks the dynamic loader.

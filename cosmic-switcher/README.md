@@ -25,12 +25,12 @@ Alt+Tab 中每个窗口都有同样大小的 16∶9 圆角底板。预览图按�
 
 当前机器使用支持 ALT_HOLD 的 Desktop Appearance Manager 和 input-remapper。安装前需已有匹配的 DAM 配置和启动脚本。下列命令在项目根目录执行。
 
-- `make build` 构建本地版，`make release` 构建全量优化版。本机使用 `CARGO_PROFILE_RELEASE_OPT_LEVEL=1 ./scripts/build build --release --locked --no-default-features`，用 tiny-skia 绘制底板与图标，窗口预览仍走 Wayland 子表面。
+- `make build` 构建本地版，`make release` 构建本机使用的 Release 版。本机使用 `CARGO_PROFILE_RELEASE_OPT_LEVEL=1 ./scripts/build build --release --locked --no-default-features`，用 tiny-skia 绘制底板与图标，窗口预览仍走 Wayland 子表面。
 - `make test` 运行 Rust 测试。`python3 -B scripts/test_dam.py` 在临时目录测试本机配置的合并和恢复。
 - `make install` 首次安装用户服务，接入 DAM。已安装时无需再次执行。
-- 已安装时，运行 `python3 -B scripts/dam.py update target/release/cosmic-switcher` 升级已构建的程序。仅替换程序和恢复清单中的对应校验值，保留快捷键与初始备份。服务验证失败时恢复上一个版本。
+- 已安装时，运行 `make update` 构建并升级 Release 程序。仅替换程序和恢复清单中的对应校验值，保留快捷键与初始备份。服务验证失败时恢复上一个版本。
 - `make verify` 核对服务、程序校验值、DAM 清单与活动快捷键。
-- `make restore` 还原安装前的两个启动脚本和两份快捷键配置，停用服务并移除安装的二进制。如果配置在安装后又有改动，会停止并提示备份位置，避免覆盖改动。
+- `make restore` 还原两份快捷键配置，并恢复安装前的启动脚本。首次安装前没有脚本时会移除新建的入口，停用服务并移除安装的二进制。如果配置在安装后又有改动，会停止并提示备份位置，避免覆盖改动。
 
 备份保存在 `~/.local/state/cosmic-switcher/backup-*`。程序在 `~/.local/bin/cosmic-switcher`，服务名为 `cosmic-switcher.service`。排查时使用 `journalctl --user -b -u cosmic-switcher.service`。
 
@@ -38,7 +38,7 @@ Alt+Tab 中每个窗口都有同样大小的 16∶9 圆角底板。预览图按�
 
 ### 回归测试
 
-在打开至少两个窗口的 COSMIC 会话中运行 `python3 scripts/test_alt.py target/debug/cosmic-switcher data`，测试 Alt 状态为空时预览保持、反向切换与独立确认。运行 `python3 scripts/test_preview.py target/debug/cosmic-switcher 10` 反复检查预览帧。运行 `python3 scripts/test_tap.py target/debug/cosmic-switcher` 检查两种模式从提交首个 Wayland 缓冲区到销毁浮层的间隔、松键后输入穿透和快速重新打开。以上测试使用私有 D-Bus，会短暂显示浮层。
+在打开至少两个窗口的 COSMIC 会话中运行 `python3 scripts/test_alt.py target/release/cosmic-switcher data`，测试 Alt 状态为空时预览保持、反向切换与独立确认。运行 `python3 scripts/test_preview.py target/release/cosmic-switcher 10` 反复检查预览帧。运行 `python3 scripts/test_tap.py target/release/cosmic-switcher` 检查两种模式从提交首个 Wayland 缓冲区到销毁浮层的间隔、松键后输入穿透和快速重新打开。以上测试使用私有 D-Bus，会短暂显示浮层。
 
 ## 独立使用
 

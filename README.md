@@ -94,6 +94,8 @@
 
 ### 自动维护与回退
 
+[桌面外观管理器（DAM）](https://github.com/theonegis/linux-config-tweak/tree/main/cosmic) 通过 `dam tasks` 管理应用网格、Search Light 和 Switcher 的常驻服务。[Switcher](cosmic-switcher/) 可在未安装旧版切换器的环境中直接安装和回退。[Tabler](cosmic-tabler-icons/) 统一维护网络图标和通知历史，移除了对这两项旧服务的启动依赖。Switcher、Tabler 和桌面小组件的安装入口使用 Release 构建。
+
 已安装 Blur App Shell、COSMIC Window State 和 Quicklook，并使用 Desktop Appearance Manager（DAM）时，可按 [COSMIC Auto Build 安装说明](cosmic-auto-build/) 启用自动维护。已安装本项目面板启动器时，还可接入面板维护。更新仓库中的补丁后，在仓库根目录运行 `python3 -B cosmic-auto-build/install.py` 同步到用户目录。
 
 系统包变更、登录和每六小时的定时检查都会触发校验。维护器逐项检查补丁，跳过上游已合入的修复。文件管理器与桌面图标分别构建、验证和回退。测试环境可用时，还会对照系统原版检查文件能否交给默认应用打开。

@@ -49,6 +49,9 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not (h/cfg.maintain.READY.relative_to(cfg.home)).exists()
     run('--remove')
     assert not (h/cfg.dropin.relative_to(cfg.home)).exists()
+    backups=h/'.local/state/cosmic-tabler-icons'
+    assert {p.name for p in backups.iterdir()}=={'panel-previous'}
+    assert (backups/'panel-previous/plugins_wings').read_bytes()==during[str((panel/'plugins_wings').relative_to(h))]
     after=snapshot(h)
     assert all(before[k]==after[k] for k in before)
     assert not list((h/'.local/share/applications').glob('local.Tabler*'))

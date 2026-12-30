@@ -4,7 +4,7 @@
 
 ## 安装与恢复
 
-本机已安装。首次构建或修改项目后，在已配置 cosmic-local-build 用户服务模板的本机执行以下命令。
+本机已安装。顶栏图标和天气程序均使用 Release 构建。首次构建或修改项目后，在已配置 cosmic-local-build 用户服务模板的本机执行以下命令。
 
 ```sh
 ./build.sh
@@ -13,7 +13,7 @@ python3 -m unittest test_maintenance test_weather
 ./install.py
 ```
 
-使用 `./install.py --remove` 恢复原入口。安装器保留组件顺序和未涉及的条目，在 `~/.local/state/cosmic-tabler-icons/` 备份改动前的顶栏列表。首次切换会重新加载相关小程序。安装器同时启用自动检查。使用 --no-systemd 只部署文件，适用于测试环境。
+使用 `./install.py --remove` 恢复原入口。安装器保留组件顺序和未涉及的条目，在 `~/.local/state/cosmic-tabler-icons/panel-previous/` 按文件只保留上次变更前的顶栏列表。首次切换会重新加载相关小程序。安装器同时启用自动检查。使用 --no-systemd 只部署文件，适用于测试环境。
 
 ## 作用范围
 
