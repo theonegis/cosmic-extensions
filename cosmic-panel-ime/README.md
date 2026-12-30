@@ -14,11 +14,11 @@
 
 ```sh
 ./build.sh
-cargo build --locked --manifest-path ../cosmic-weather/Cargo.toml
-./install.sh ../cosmic-weather/target/debug/cosmic-weather
+cargo build --release --locked --manifest-path ../cosmic-weather/Cargo.toml
+./install.sh ../cosmic-weather/target/release/cosmic-weather
 ```
 
-构建脚本校验源码包 SHA-256，使用包内 vendor 依赖。重复构建会把旧构建目录保留在 build/panel.previous.*。安装脚本只安装到当前用户目录，不写入面板配置。原有天气程序和面板配置首次备份在 ~/.local/lib/cosmic-panel-ime 下。重新登录后启用。独立安装绑定当前版本，更新系统面板后会回到系统版。
+构建脚本校验源码包 SHA-256，使用包内 vendor 依赖。构建成功后替换原构建目录，失败时保留原目录。安装脚本只安装到当前用户目录，不写入面板配置。原有天气程序和面板配置首次备份在 ~/.local/lib/cosmic-panel-ime 下。重新登录后启用。独立安装绑定当前版本，更新系统面板后会回到系统版。
 
 ## Desktop Appearance Manager
 

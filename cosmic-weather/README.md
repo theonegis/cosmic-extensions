@@ -4,13 +4,13 @@
 
 ## 本机安装
 
-在项目目录运行以下命令安装已编译的调试版，不需要管理员权限。
+在项目目录运行以下命令编译并安装 Release 版本，不需要管理员权限。
 
 ```sh
-make install PROFILE=debug
+make install
 ```
 
-也可使用 `make install` 从源码构建并安装优化版。需要 Rust stable、Cargo、libcosmic 编译依赖、Python 3.9 以上及系统时区数据库。默认安装到 ~/.local/bin 与 ~/.local/share/applications，登录环境 PATH 需要包含 ~/.local/bin。
+需要 Rust stable、Cargo、libcosmic 编译依赖、Python 3.9 以上及系统时区数据库。默认安装到 ~/.local/bin 与 ~/.local/share/applications，登录环境 PATH 需要包含 ~/.local/bin。
 
 在 COSMIC 设置中进入「桌面 → 面板 → 配置面板小程序」，添加「天气」或「COSMIC Weather」。如果面板只在登录时刷新列表，重新登录再添加。它不会作为独立应用显示在应用库。
 

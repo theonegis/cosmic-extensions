@@ -1,13 +1,11 @@
 PREFIX ?= $(HOME)/.local
 APP_ID = io.github.CosmicWeather
-PROFILE ?= release
-BIN = target/$(PROFILE)/cosmic-weather
-CARGO_FLAGS = $(if $(filter release,$(PROFILE)),--release,)
+BIN = target/release/cosmic-weather
 
 .PHONY: build test install uninstall
 
 build:
-	cargo build --locked $(CARGO_FLAGS)
+	cargo build --locked --release --target-dir target
 
 test:
 	cargo test --locked

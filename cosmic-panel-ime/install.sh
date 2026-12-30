@@ -23,6 +23,12 @@ if [[ ${1:-} == --remove ]]; then
 fi
 [[ $(dpkg-query -W -f='${Version}' cosmic-panel) == "$(cat version)" ]]
 [[ -x build/panel/target/release/cosmic-panel && -x "$weather" ]]
+if [[ -n ${1:-} ]]; then
+    [[ $(realpath "$1") == "$(realpath ../cosmic-weather/target/release/cosmic-weather)" && -x "$1" ]] || {
+        echo "请先构建并指定 cosmic-weather 的 Release 版本" >&2
+        exit 1
+    }
+fi
 mkdir -p "$base"
 if [[ ! -f "$base/weather.previous" ]]; then cp -p "$weather" "$base/weather.previous"; fi
 if [[ ! -d "$base/backup" ]]; then
