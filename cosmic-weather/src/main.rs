@@ -21,6 +21,14 @@ fn now() -> u64 {
         .as_secs()
 }
 
+fn city_date(zone: &str, instant: jiff::Timestamp) -> String {
+    let zone = jiff::tz::TimeZone::get(zone).unwrap_or_else(|_| jiff::tz::TimeZone::system());
+    let date = instant.to_zoned(zone);
+    let weekday =
+        ["一", "二", "三", "四", "五", "六", "日"][date.weekday().to_monday_zero_offset() as usize];
+    format!("{}月{}日 星期{weekday}", date.month(), date.day())
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 struct City {
     name: String,
@@ -134,6 +142,7 @@ enum Msg {
     Remove(usize),
     Refresh,
     Tick,
+    DateTick,
     Weather(u64, Result<Forecast, String>),
 }
 struct App {
@@ -228,7 +237,15 @@ impl cosmic::Application for App {
         (app, task)
     }
     fn subscription(&self) -> Subscription<Msg> {
-        cosmic::iced::time::every(Duration::from_secs(900)).map(|_| Msg::Tick)
+        let poll = cosmic::iced::time::every(Duration::from_secs(900)).map(|_| Msg::Tick);
+        if self.popup.is_some() && !self.manage {
+            Subscription::batch([
+                poll,
+                cosmic::iced::time::every(Duration::from_secs(30)).map(|_| Msg::DateTick),
+            ])
+        } else {
+            poll
+        }
     }
     fn on_close_requested(&self, id: Id) -> Option<Msg> {
         Some(Msg::Close(id))
@@ -300,6 +317,7 @@ impl cosmic::Application for App {
             }
             Msg::Refresh => return self.refresh(true),
             Msg::Tick => return self.refresh(false),
+            Msg::DateTick => {} // Redraw across local midnight without fetching weather.
             Msg::Weather(id, r) if id == self.request_id => {
                 self.busy = false;
                 match r {
@@ -543,7 +561,10 @@ impl App {
                         );
                     }
                 }
-                body = body.push(text::caption(format!("当地时间  {}", f.stamp)));
+                body = body.push(text::caption(city_date(
+                    &s.city.zone,
+                    jiff::Timestamp::now(),
+                )));
             }
         }
         body.into()
@@ -553,6 +574,16 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn date_follows_city_midnight_and_weekday() {
+        let midnight = "2026-12-31T16:00:00Z".parse().unwrap();
+        assert_eq!(city_date("Asia/Shanghai", midnight), "1月1日 星期五");
+        assert_eq!(city_date("America/New_York", midnight), "12月31日 星期四");
+        let summer = "2026-07-05T04:30:00Z".parse().unwrap();
+        assert_eq!(city_date("America/New_York", summer), "7月5日 星期日");
+    }
+
     fn city(name: &str) -> City {
         City {
             name: name.into(),

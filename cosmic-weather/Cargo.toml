@@ -5,6 +5,7 @@ edition = "2024"
 license = "GPL-3.0-only"
 
 [dependencies]
+jiff = "0.2"
 libcosmic = { git = "https://github.com/pop-os/libcosmic", default-features = false, features = ["applet", "single-instance"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
