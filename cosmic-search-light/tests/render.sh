@@ -8,7 +8,7 @@ if [[ ${1:-} != --inside ]]; then
     export HOME="$(mktemp -d /tmp/light-render.XXXXXXXX)"
     echo "Test images in $HOME"
     export XDG_RUNTIME_DIR="$HOME/run" GDK_BACKEND=x11 COSMIC_BACKEND=winit LIBGL_ALWAYS_SOFTWARE=1
-    export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache" XDG_DATA_HOME="$HOME/.local/share"
+    export XDG_STATE_HOME="$HOME/.local/state" XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache" XDG_DATA_HOME="$HOME/.local/share"
     export GIO_USE_VFS=local GDK_DEBUG=no-portals GTK_A11Y=none XDG_CURRENT_DESKTOP=Test NO_AT_BRIDGE=1
     mkdir -m700 "$XDG_RUNTIME_DIR"
     exec xvfb-run -a -e /dev/stderr -s '-screen 0 1280x900x24' dbus-run-session -- bash tests/render.sh --inside
@@ -25,7 +25,7 @@ echo init > "$HOME/phase"
 python3 tests/scene.py backdrop & bg=$!
 sleep 1.5
 python3 tests/scene.py panel 2>"$HOME/panel.log" & fg=$!
-for mode in init open blue small; do
+for mode in init open blue small suggestions; do
     echo "$mode" > "$HOME/phase"
     if [[ $mode == init ]]; then sleep 3; else sleep 1.5; fi
     cp "$HOME/geometry" "$HOME/$mode.txt"

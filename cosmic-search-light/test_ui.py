@@ -1,7 +1,13 @@
 """Offscreen tests. No global keys, clipboard or live apps are invoked."""
+import json
+from pathlib import Path
+import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+
+from frequent import FrequentApps
+from search import Result
 
 from light import Gdk, Gtk, Light, GLib, style
 
@@ -13,6 +19,18 @@ class OverlayTest(unittest.TestCase):
         style()
 
     def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.home = Path(folder.name)
+        self.launchers = [Mock() for _ in range(9)]
+        self.apps = {}
+        for i, info in enumerate(self.launchers):
+            info.get_id.return_value = f'test{i}.desktop'
+            self.apps[info.get_id()] = Result(str(i), '应用', 'folder', 'app', info)
+        self.store = FrequentApps(self.apps, self.home, self.home)
+        self.store.pins.parent.mkdir(parents=True)
+        self.store.pins.write_text(json.dumps(list(self.apps)))
+        self.enterContext(patch('light.FrequentApps', return_value=self.store))
         self.win = Gtk.OffscreenWindow()
         self.ui = Light(self.win, True)
         self.win.show()
@@ -38,10 +56,50 @@ class OverlayTest(unittest.TestCase):
         self.key(Gdk.KEY_Up)
         self.assertEqual(ui.index, len(ui.items) - 1)
         self.key(Gdk.KEY_Escape)
-        self.assertFalse(ui.body.get_visible())
+        self.assertTrue(ui.body.get_visible())
+        self.assertEqual(len(ui.items), 7)
+        self.assertEqual(ui.index, 0)
         self.assertTrue(self.win.get_visible())
         self.key(Gdk.KEY_Escape)
         self.assertFalse(self.win.get_visible())
+
+    def test_click_suggestion_and_resize(self):
+        ui = self.ui
+        self.tick(80)
+        self.assertEqual(len(ui.items), 7)
+        self.assertGreaterEqual(ui.scroll.get_allocated_height(), 7 * 54)
+        self.assertFalse(ui.options.get_visible())
+        self.key(Gdk.KEY_Tab)
+        self.assertTrue(ui.options.get_visible())
+        ui.less.clicked()
+        self.key(Gdk.KEY_Left)
+        self.key(Gdk.KEY_Escape)
+        self.assertEqual(len(ui.items), 5)
+        self.assertEqual(FrequentApps(self.apps, self.home, self.home).count, 5)
+        self.assertFalse(self.store.history.exists())
+        ui.rows.emit('row-activated', ui.rows.get_row_at_index(3))
+        self.launchers[3].launch.assert_called_once()
+        self.assertFalse(self.win.get_visible())
+        self.assertEqual(self.store.suggestions()[0].title, '3')
+
+    def test_empty_modes_and_record_search(self):
+        ui = self.ui
+        for text in ('f ', '=', 'r '):
+            ui.entry.set_text(text)
+            self.assertFalse(ui.body.get_visible())
+        ui.entry.set_text('a ')
+        self.assertEqual(len(ui.items), 7)
+        with patch.object(ui.catalog, 'search', return_value=[self.apps['test8.desktop']]):
+            ui.entry.set_text('a test')
+            self.assertFalse(self.store.history.exists())
+            ui.entry.emit('activate')
+        self.assertEqual(self.store.suggestions()[0].title, '8')
+
+    def test_failed_launch_does_not_count(self):
+        self.launchers[0].launch.return_value = False
+        self.ui.entry.emit('activate')
+        self.assertFalse(self.store.history.exists())
+        self.assertTrue(self.ui.status.get_visible())
 
     def test_cancel_files_and_ime(self):
         ui = self.ui

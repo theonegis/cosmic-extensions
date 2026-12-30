@@ -13,6 +13,7 @@ gi.require_version('Gdk', '3.0')
 from gi.repository import Gtk, Gdk, Gio, GLib, Pango
 
 from appearance import PANEL_RADIUS, style
+from frequent import DEFAULT_COUNT, MAX_COUNT, FrequentApps
 from search import Catalog, MODES, Result, calculate, command, file_command, file_results, parse
 
 APP_ID = 'io.github.theonegis.CosmicSearchLight'
@@ -80,12 +81,13 @@ class Light:
     def __init__(self, window, preview=False, frost=True):
         self.window = window
         self.catalog = Catalog()
+        self.frequent = FrequentApps(self.catalog.applications)
         self.selected = 'all'
         self.picking = self.composing = False
         self.timer = self.job = None
         self.items = []
         self.index = 0
-        self.limit = 6
+        self.limit = DEFAULT_COUNT if preview else 1
         window.set_name('search-light')
         window.set_decorated(False)
         window.set_title('COSMIC Search Light')
@@ -139,11 +141,41 @@ class Light:
         self.rows = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, activate_on_single_click=True)
         self.rows.connect('row-activated', lambda box, row: self.activate(row.get_index()))
         self.scroll.add(self.rows)
+        self.options = Gtk.Box(name='options', spacing=8)
+        self.options.pack_start(label('name', '常用应用数量', True), True, True, 0)
+        self.less = self.count_button('−', '减少常用应用数量', -1)
+        self.count = label('name', '')
+        self.count.set_width_chars(2)
+        self.count.set_xalign(0.5)
+        self.options.add(self.count)
+        self.more = self.count_button('+', '增加常用应用数量', 1)
+        self.options.set_tooltip_text('← → 调整数量，设为 0 关闭常用应用')
+        self.adjust_count(0)
+        self.body.add(self.options)
         if not preview and frost:
             self.frost = attach_frost(self.panel)
         outer.show_all()
         self.changed()
         self.entry.grab_focus()
+
+    def count_button(self, text, title, delta):
+        button = Gtk.Button(label=text, can_focus=False, name='step')
+        button.get_accessible().set_name(title)
+        button.connect('clicked', lambda *_: self.adjust_count(delta))
+        self.options.add(button)
+        return button
+
+    def adjust_count(self, delta):
+        try:
+            self.frequent.set_count(self.frequent.count + delta)
+        except OSError:
+            self.status.set_text('无法保存常用应用数量')
+            self.status.show()
+            return
+        self.status.hide()
+        self.count.set_text(str(self.frequent.count))
+        self.less.set_sensitive(self.frequent.count > 0)
+        self.more.set_sensitive(self.frequent.count < MAX_COUNT)
 
     def layout(self, window, rect):
         if rect.height < 100 or self.viewport == (rect.width, rect.height):
@@ -157,11 +189,11 @@ class Light:
         width = max(250, min(648, w - 48))
         if self.panel.get_size_request().width != width:
             self.panel.set_size_request(width, -1)
-        top = max(16, min(round(h * 0.30), h - 480))
+        top = max(16, min(round(h * 0.30), h - DEFAULT_COUNT * ROW_HEIGHT - 116))
         if self.panel.get_margin_top() != top:
             self.panel.set_margin_top(top)
         self.panel.set_opacity(1)
-        limit = max(1, min(6, (h - top - 116) // ROW_HEIGHT))
+        limit = max(1, (h - top - 116) // ROW_HEIGHT)
         if limit != self.limit:
             self.limit = limit
             self.resize_results()
@@ -194,6 +226,8 @@ class Light:
                 self.window.destroy()
         elif k in (Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab):
             self.toggle_modes()
+        elif self.picking and k in (Gdk.KEY_Left, Gdk.KEY_Right):
+            self.adjust_count(1 if k == Gdk.KEY_Right else -1)
         elif k in (Gdk.KEY_Down, Gdk.KEY_Up, Gdk.KEY_KP_Down, Gdk.KEY_KP_Up):
             self.select(self.index + (1 if k in (Gdk.KEY_Down, Gdk.KEY_KP_Down) else -1))
         else:
@@ -233,7 +267,7 @@ class Light:
         self.entry.set_placeholder_text('搜索应用、文件或计算…' if mode == 'all' else title)
         self.hint.set_text('Tab' if mode == 'all' else title)
         if not query:
-            self.render([])
+            self.render(self.frequent.suggestions() if mode in ('all', 'apps') else [], suggested=True)
             return
         items, status = [], '没有找到匹配的结果'
         if mode == 'run':
@@ -283,9 +317,14 @@ class Light:
             self.render(initial + files, keep=True)
 
     def resize_results(self):
-        self.scroll.set_min_content_height(min(len(self.items), self.limit) * ROW_HEIGHT)
+        limit = self.limit if self.suggested else min(6, self.limit)
+        if self.picking:
+            limit = max(1, limit - 1)
+        self.scroll.set_min_content_height(min(len(self.items), limit) * ROW_HEIGHT)
 
-    def render(self, items, status='', keep=False):
+    def render(self, items, status='', keep=False, suggested=False):
+        self.suggested = suggested
+        self.options.set_visible(self.picking)
         old = self.index if keep else 0
         for child in self.rows.get_children():
             child.destroy()
@@ -352,7 +391,9 @@ class Light:
             context = self.window.get_display().get_app_launch_context()
             context.set_timestamp(Gtk.get_current_event_time())
             if item.kind == 'app':
-                value.launch([], context)
+                if not value.launch([], context):
+                    raise OSError('无法启动应用')
+                self.frequent.record(value.get_id())
             elif item.kind == 'file':
                 Gio.AppInfo.launch_default_for_uri(value.as_uri(), context)
             elif item.kind == 'run':

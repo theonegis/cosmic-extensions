@@ -168,6 +168,7 @@ def normalize(text):
 class Catalog:
     def __init__(self):
         self.apps = []
+        self.applications = {}
         for info in Gio.AppInfo.get_all():
             ident = (info.get_id() or '').removesuffix('.desktop')
             page = ident.startswith('com.system76.CosmicSettings.')
@@ -179,6 +180,8 @@ class Catalog:
             labels += list(info.get_keywords() or [])
             item = Result(title, '系统设置' if page else '应用', info.get_icon() or 'application-x-executable',
                           'app', info)
+            if not page and info.get_id():
+                self.applications[info.get_id()] = item
             self.apps.append((item, {normalize(x) for x in labels if x}))
         self.transliterated = False
 

@@ -28,7 +28,7 @@ SPAWN = 'Spawn("@HOME@/.local/bin/cosmic-search-light")'
 WRAPPER = b'''#!/bin/sh
 exec /usr/bin/python3 -B -s "$HOME/.local/lib/cosmic-search-light/light.py"
 '''
-SOURCES = ('light.py', 'appearance.py', 'search.py')
+SOURCES = ('light.py', 'appearance.py', 'search.py', 'frequent.py')
 BRIDGE = ROOT / 'build/frost.so'
 
 

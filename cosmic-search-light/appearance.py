@@ -84,6 +84,11 @@ def style(dark=None):
     #panel #choose {{ border-radius: 9px; padding: 9px 7px; }}
     #panel #choose image {{ color: @accent; }}
     #panel #choose:hover, #panel #choose.active {{ background: alpha(@accent,0.10); }}
+    #panel #options {{ margin: 6px 13px 3px; padding-top: 7px; border-top: 1px solid alpha(@ink,0.11); }}
+    #panel #step {{ min-width: 32px; min-height: 30px; border-radius: 8px; background: alpha(@accent,0.09); }}
+    #panel #step label {{ color: @accent; font-size: 18px; }}
+    #panel #step:hover {{ background: alpha(@accent,0.18); }}
+    #panel #step:disabled {{ opacity: 0.4; }}
     #panel #key {{
         border-radius: 6px; border: 1px solid alpha(@ink,0.14);
         padding: 2px 7px; color: alpha(@ink,0.55); font-size: 12px; font-weight: 500;

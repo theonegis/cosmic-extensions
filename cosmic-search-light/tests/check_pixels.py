@@ -10,6 +10,13 @@ for phase in ('init', 'open', 'blue', 'small', 'plain'):
     frames[phase] = Image.open(home / f'{phase}.png').convert('RGB')
 
 
+suggestions = list(map(int, (home / 'suggestions.txt').read_text().split()))
+small = list(map(int, (home / 'small.txt').read_text().split()))
+assert suggestions[3] >= small[3] + 7 * 54
+assert suggestions[1] + suggestions[3] <= frames['init'].height
+assert suggestions[4] == 1
+
+
 def sample(phase, dy, dx=364):
     area = (x + dx, y + dy, x + dx + 168, y + dy + 18)
     return ImageStat.Stat(frames[phase].crop(area))
