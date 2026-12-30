@@ -2,7 +2,7 @@
 
 为 COSMIC 桌面做的独立 Wayland 搜索浮层。交互参考 [Search Light 的 Spotlight 分支布局](https://github.com/theonegis/gnome-extensions/tree/main/search-light)。使用 GTK 3 和 gtk-layer-shell，从 COSMIC 当前主题读取明暗模式、强调色、字体和图标。面板使用合成器提供的实时背景模糊，内容和图标保持清晰。
 
-按 **Alt+Space** 打开或收起 Search Light。**Super+Space** 打开 [COSMIC App Grid](../cosmic-app-grid/)，单按 **Super** 和 **Super+/** 已禁用。搜索面板只使用一层磨砂底色，面板外的桌面不再变暗。浮层关闭后退出，不需要额外的常驻服务。搜索在本机完成，不保存查询记录。
+按 **Alt+Space** 打开或收起 Search Light。**Super+Space** 打开 [COSMIC App Grid](../cosmic-app-grid/)，单按 **Super** 和 **Super+/** 已禁用。搜索面板只使用一层磨砂底色，面板外的桌面不再变暗。用户服务 `cosmic-search-light.service` 随图形会话启动，在后台准备搜索界面与应用目录，按快捷键通过 D-Bus 显示。收起后会终止未完成的文件查询、清空输入并重置搜索范围。应用目录变更时自动刷新。搜索在本机完成，不保存查询记录。
 
 ![应用搜索](preview.png)
 
@@ -14,7 +14,7 @@
 
 - 输入关键词后，点击或回车成功打开某个应用，计为一次有效搜索。每次计 1 分，过去的分数每 7 天减半。直接点击常用应用、只输入文字或浏览结果不会增加分数。
 - 没有记录时只显示搜索框。搜索过的应用不足 7 个时按实际数量显示，超过 7 个时按得分动态取前 7 名。Dock 固定项不参与排序，已卸载的应用会自动跳过。
-- 默认配置文件为 `~/.config/cosmic-search-light/frequent-count`。统计文件为 `~/.local/state/cosmic-search-light/frequent.json`，只保存应用 ID、权重和上次从搜索结果启动的时间。关闭搜索面板后删除此统计文件即可清空记录。搜索词、文件、设置子页、命令和计算内容均不记录。
+- 默认配置文件为 `~/.config/cosmic-search-light/frequent-count`。统计文件为 `~/.local/state/cosmic-search-light/frequent.json`，只保存应用 ID、权重和上次从搜索结果启动的时间。收起搜索面板后删除此统计文件即可清空记录。搜索词、文件、设置子页、命令和计算内容均不记录。
 
 ## 操作
 
@@ -41,13 +41,14 @@
 
 ```sh
 ./build-frost && ./light.py  # 试用，不改快捷键
-./install.py install      # 首次安装或更新
+./install.py install      # 首次安装
+./install.py update       # 保留已有快捷键，仅更新程序和用户服务
 ./install.py verify       # 检查入口、DAM 和 COSMIC 绑定
 ./install.py restore      # 将 Alt+Space 恢复为系统 Launcher
 /usr/bin/python3 -B -m unittest
 ```
 
-安装器把程序放在 `~/.local/lib/cosmic-search-light`，入口为 `~/.local/bin/cosmic-search-light`。更新前将快捷键文件备份到 `~/.local/state/cosmic-search-light/`。只合并 DAM 个人清单和 COSMIC 自定义映射中的 Alt+Space。恢复时同样只改这一个组合，保留其他快捷键。安装器遇到第三方自定义操作会停止。
+安装器把程序放在 `~/.local/lib/cosmic-search-light`，入口为 `~/.local/bin/cosmic-search-light`。更新前将快捷键文件备份到 `~/.local/state/cosmic-search-light/`。只合并 DAM 个人清单和 COSMIC 自定义映射中的 Alt+Space。恢复时同样只改这一个组合，保留其他快捷键。安装器遇到第三方自定义操作会停止。安装与更新会立即启动后台服务，恢复会停用并删除该服务。
 
 
 ## 渲染验证

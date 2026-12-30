@@ -1,0 +1,33 @@
+#!/bin/sh
+# cosmic-app-grid: exclusive user-session routing
+set -eu
+case "${0##*/}" in
+    cosmic-app-library) id=CosmicAppGrid; app=cosmic-app-grid ;;
+    cosmic-launcher) id=CosmicSearchLight; app=cosmic-search-light ;;
+    *) exit 64 ;;
+esac
+
+# The session supervisor starts both stock daemons without arguments.
+# Do not toggle either replacement at login.
+if [ "$#" -eq 0 ] && [ "$(readlink "/proc/$PPID/exe")" = /usr/bin/cosmic-session ]; then
+    exit 0
+fi
+
+action() {
+    busctl --user --auto-start=no --timeout=5 -- call "io.github.theonegis.$id" \
+        "/io/github/theonegis/$id" org.freedesktop.Application ActivateAction 'sava{sv}' "$@"
+}
+case "${1:-}" in
+    ''|run) exec "$HOME/.local/bin/$app" ;;
+    close) action close 0 0 2>/dev/null || : ;;
+    input)
+        # Workspaces sends characters as arguments. Keep them literal.
+        action input 1 s "${2:-}" 0 2>/dev/null && exit 0
+        systemctl --user start "$app.service"
+        action input 1 s "${2:-}" 0
+        ;;
+    alt-tab) exec "$HOME/.local/bin/dam-window-picker" windows ;;
+    shift-alt-tab) exec "$HOME/.local/bin/dam-window-picker" windows-prev ;;
+    help|--help|-h) echo "$app [input TEXT | close]" ;;
+    *) echo "Unsupported $app action: $1" >&2; exit 64 ;;
+esac

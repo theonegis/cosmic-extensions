@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""COSMIC Search Light — a one-shot Wayland overlay."""
+"""COSMIC Search Light — a resident Wayland overlay."""
 import ctypes as C
 import os
 from pathlib import Path
@@ -12,6 +12,7 @@ gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 from gi.repository import Gtk, Gdk, Gio, GLib, Pango
 
+from resident import run
 from appearance import PANEL_RADIUS, style
 from frequent import DEFAULT_COUNT, MAX_COUNT, FrequentApps
 from search import Catalog, MODES, Result, calculate, command, file_command, file_results, parse
@@ -158,6 +159,30 @@ class Light:
         self.changed()
         self.entry.grab_focus()
 
+    def prepare(self, rect, scale):
+        self.viewport = rect.width, rect.height
+        self.position()
+
+    def reset(self):
+        self.stop_search()
+        self.entry.reset_im_context()
+        self.composing = False
+        self.selected = 'all'
+        if self.entry.get_text():
+            self.entry.set_text('')
+        else:
+            self.changed()
+
+    def before_show(self):
+        # The user can edit or clear frequency data while the panel is hidden.
+        self.frequent = FrequentApps(self.catalog.applications)
+        self.adjust_count(0)
+        if self.frequent.suggestions() != self.items:
+            self.changed()
+
+    def can_toggle(self):
+        return True
+
     def count_button(self, text, title, delta):
         button = Gtk.Button(label=text, can_focus=False, name='step')
         button.get_accessible().set_name(title)
@@ -204,7 +229,7 @@ class Light:
             return False
         r = self.panel.get_allocation()
         if not (r.x <= event.x < r.x+r.width and r.y <= event.y < r.y+r.height):
-            window.destroy()
+            window.hide()
             return True
         return False
 
@@ -214,7 +239,7 @@ class Light:
     def key(self, entry, event):
         k = event.keyval
         if k == Gdk.KEY_space and event.state & Gdk.ModifierType.MOD1_MASK:
-            self.window.destroy()
+            self.window.hide()
         elif self.composing:
             return False
         elif k == Gdk.KEY_Escape:
@@ -223,7 +248,7 @@ class Light:
             elif entry.get_text():
                 entry.set_text('')
             else:
-                self.window.destroy()
+                self.window.hide()
         elif k in (Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab):
             self.toggle_modes()
         elif self.picking and k in (Gdk.KEY_Left, Gdk.KEY_Right):
@@ -409,26 +434,12 @@ class Light:
             self.stop_search()
             self.render([], str(error))
             return
-        self.window.destroy()
+        self.window.hide()
 
 
-def activate(app):
-    current = app.get_windows()
-    if current:
-        current[0].destroy()
-        return
-    frost = style()
-    win = Gtk.ApplicationWindow(application=app)
-    try:
-        win.light = Light(win, frost=frost)
-    except Exception:
-        win.destroy()
-        raise
-    win.show()
+def build(window, plain=False):
+    return Light(window, frost=style() and not plain)
 
 
 if __name__ == '__main__':
-    GLib.set_prgname('cosmic-search-light')
-    app = Gtk.Application(application_id=APP_ID)
-    app.connect('activate', activate)
-    sys.exit(app.run(sys.argv))
+    sys.exit(run('cosmic-search-light', APP_ID, build))

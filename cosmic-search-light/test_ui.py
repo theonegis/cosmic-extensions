@@ -150,3 +150,26 @@ class OverlayTest(unittest.TestCase):
             start.assert_not_called()
             ui.entry.emit('activate')
             self.assertEqual(start.call_args.args[0], ['echo', 'hello cosmic'])
+
+    def test_reopen_cancels_pending_query_and_resets_scope(self):
+        ui = self.ui
+        ui.selected = 'files'
+        ui.entry.set_text('unfinished')
+        self.assertIsNotNone(ui.timer)
+        ui.preedit(ui.entry, '字')
+        ui.reset()
+        ui.before_show()
+        self.assertEqual(ui.entry.get_text(), '')
+        self.assertEqual(ui.selected, 'all')
+        self.assertFalse(ui.composing)
+        self.assertIsNone(ui.timer)
+        self.assertIsNone(ui.job)
+        self.assertTrue(ui.suggested)
+        self.assertEqual(ui.index, 0)
+        self.assertEqual(self.store.history.read_bytes(), self.before)
+
+    def test_reopen_notices_deleted_history(self):
+        self.store.history.unlink()
+        self.ui.before_show()
+        self.assertEqual(self.ui.items, [])
+        self.assertFalse(self.ui.body.get_visible())

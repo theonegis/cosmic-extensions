@@ -26,12 +26,16 @@ LAUNCHER = 'System(Launcher)'
 LIGHT = 'Spawn("@HOME@/.local/bin/cosmic-search-light")'
 APP = 'System(AppLibrary)'
 GRID = 'Spawn("@HOME@/.local/bin/cosmic-app-grid")'
-WRAPPER = b'''#!/bin/sh
+LEGACY = b'''#!/bin/sh
 # The panel button inherits a private Wayland socket. Use the desktop display.
 unset WAYLAND_SOCKET X_PRIVILEGED_WAYLAND_SOCKET COSMIC_PANEL_NAME COSMIC_TABLER_MANAGED
 exec /usr/bin/python3 -B -s "$HOME/.local/lib/cosmic-app-grid/grid.py"
 '''
-SOURCES = [ROOT / 'grid.py', SHARED / 'search.py', SHARED / 'appearance.py', SHARED / 'build/frost.so']
+sys.path.insert(0, str(SHARED))
+from service import Service
+SERVICE = Service('cosmic-app-grid', 'grid.py', 'io.github.theonegis.CosmicAppGrid')
+WRAPPER = SERVICE.wrapper
+SOURCES = [ROOT / 'grid.py', SHARED / 'search.py', SHARED / 'resident.py', SHARED / 'appearance.py', SHARED / 'build/frost.so']
 
 
 def binding(path, action):
@@ -45,10 +49,10 @@ def binding(path, action):
     }}"""
 
 
-def updates(restore):
+def updates(restore, keep_button=False):
     result = {}
     for path in (PROFILE, CUSTOM, BUTTON):
-        if path == BUTTON and not path.exists():
+        if path == BUTTON and (keep_button or not path.exists()):
             continue
         if path.is_symlink() or not path.is_file():
             raise ValueError(f'需要常规文件 {path}')
@@ -83,8 +87,8 @@ def updates(restore):
     return result
 
 
-def verify(restore=False):
-    if updates(restore):
+def verify(restore=False, keep_button=True):
+    if updates(restore, keep_button):
         raise ValueError('请核对 DAM、Super 快捷键或个人顶栏按钮')
     if not restore:
         if BIN.read_bytes() != WRAPPER or not os.access(BIN, os.X_OK):
@@ -94,16 +98,18 @@ def verify(restore=False):
             if not installed.is_file() or (source.exists() and source.read_bytes() != installed.read_bytes()):
                 raise ValueError(f'需更新 {installed}')
     print('Super 和 Super+/ 禁用，Super+Space →', APP if restore else 'cosmic-app-grid')
-    if BUTTON.exists():
+    if BUTTON.exists() and not keep_button:
         print('顶栏个人按钮 →', 'cosmic-app-library' if restore else 'cosmic-app-grid')
 
 
-def apply(restore=False):
+def apply(restore=False, update=False):
     if os.geteuid() == 0:
         raise ValueError('请使用普通桌面用户')
-    if BIN.is_symlink() or LIB.is_symlink() or (BIN.exists() and BIN.read_bytes() != WRAPPER):
+    if BIN.is_symlink() or LIB.is_symlink() or (BIN.exists() and BIN.read_bytes() not in (LEGACY, WRAPPER)):
         raise ValueError('已保留其他安装入口')
-    changes = updates(restore)
+    changes = updates(restore, keep_button=update)
+    if update and changes:
+        raise ValueError("更新模式保留现有快捷键，请核对个人映射")
     if not restore:
         if LIB.exists() and not BIN.exists() and any(LIB.iterdir()):
             raise ValueError('安装目录已被占用')
@@ -122,7 +128,7 @@ def apply(restore=False):
             if path.read_bytes() not in (old, new):
                 raise ValueError(f'配置已变化 {path}')
             put(path, new, mode)
-        verify(restore)
+        verify(restore, keep_button=update)
     except Exception:
         for path, (old, new, mode) in changes.items():
             if path.read_bytes() == new:
@@ -133,7 +139,11 @@ def apply(restore=False):
 if __name__ == '__main__':
     if sys.argv[1:] == ['verify']:
         verify()
-    elif sys.argv[1:] in (['install'], ['restore']):
-        apply(sys.argv[1:] == ['restore'])
+        SERVICE.verify()
+    elif sys.argv[1:] in (['install'], ['update'], ['restore']):
+        restore = sys.argv[1:] == ['restore']
+        SERVICE.check()
+        apply(restore, update=sys.argv[1:] == ['update'])
+        SERVICE.configure(put, restore)
     else:
-        sys.exit('用法 ./install.py install|verify|restore')
+        sys.exit('用法 ./install.py install|update|verify|restore')

@@ -8,8 +8,8 @@
 | --- | --- |
 | [Blur App Shell](blur-app-shell/) | 分别调整普通应用、Search Light 和 Switcher 的磨砂强度与不透明度。标题栏字体跟随主题，窗口按类型处理圆角、描边和阴影。 |
 | [COSMIC Auto Build](cosmic-auto-build/) | 升级后逐项检查补丁，按需重建合成器、文件管理器、桌面图标和已接入的面板。支持原版回退与视觉回归测试。 |
-| [COSMIC App Grid](cosmic-app-grid/) | 按 `Super + Space` 或点击顶栏「应用程序」打开居中的磨砂网格。每行 10 个应用，按行调整高度，最高占屏幕 80%。顶部可直接搜索，长名称悬停时原位展开。 |
-| [COSMIC Search Light](cosmic-search-light/) | `Alt + Space` 根据近期搜索频率动态推荐应用，默认最多显示 7 个，单击即可启动，按 Tab 可调整数量。支持搜索应用、设置和文件，计算或运行命令。单按 Super 和 Super+/ 已禁用。 |
+| [COSMIC App Grid](cosmic-app-grid/) | 按 `Super + Space` 或点击顶栏「应用程序」唤醒常驻的磨砂网格。每行 10 个应用，按行调整高度，最高占屏幕 80%。顶部可直接搜索，长名称悬停时原位展开。 |
+| [COSMIC Search Light](cosmic-search-light/) | 按 `Alt + Space` 唤醒常驻搜索面板。根据近期搜索频率动态推荐应用，默认最多显示 7 个，单击即可启动，按 Tab 可调整数量。支持搜索应用、设置和文件，计算或运行命令。单按 Super 和 Super+/ 已禁用。 |
 | [COSMIC Icon Fix](cosmic-icon-fix/) | 修复工作区预览、应用切换与窗口切换中误显示通用齿轮的问题，兼容 Unite App Icons。 |
 | [COSMIC Switcher](cosmic-switcher/) | 用 `Super + Tab` 按应用切换，或用 `Alt + Tab` 跨显示器和工作区查看窗口。实时预览在固定底板内等比居中，支持 DAM 服务管理。 |
 | [COSMIC Window State](cosmic-window-state/) | 按应用记住 Wayland 与 XWayland 浮动主窗口的位置、大小和最大化状态，修复部分 Wayland 窗口从最大化切到分屏时尺寸不变的问题。 |
@@ -21,6 +21,21 @@
 | [Unite App Icons](unite-app-icons/) | 配合 Colloid 统一应用图标的视觉尺寸，图标或托管启动项更新后自动刷新 Dock 应用列表。 |
 
 ## 近期更新
+
+### Launcher 和 Search Light 常驻加速
+
+[App Grid（Launcher）](cosmic-app-grid/) 和 [Search Light](cosmic-search-light/) 随图形会话在后台启动。按快捷键时通过 D-Bus 显示已准备好的面板，省去重复加载 GTK 和扫描应用的时间。网格缓存应用图标，安装或卸载应用后两个面板都会刷新列表。收起面板会释放键盘焦点、清空输入并停止尚未完成的文件搜索。
+
+已安装两个自定义面板时，可在仓库根目录执行以下命令。首次安装请按两个项目的说明使用 `install`。
+
+```sh
+./cosmic-app-grid/install.py update
+./cosmic-search-light/install.py update
+./cosmic-app-grid/stock.py exclusive
+./cosmic-app-grid/stock.py verify
+```
+
+`update` 保留已有快捷键和顶栏按钮配置。`exclusive` 跳过原版应用库和搜索器的登录预加载，将顶栏按钮和工作区输入转给对应的自定义面板。接管仅对当前用户生效，需要 `~/.local/bin` 在 `/usr/bin` 之前。系统软件包和工作区服务均保留。要恢复原版命令入口，运行 `./cosmic-app-grid/stock.py restore`。详见[接管与回退说明](cosmic-app-grid/README.md#接管原版应用库和搜索器的入口)。
 
 ### 窗口圆角、阴影与布局恢复
 
@@ -65,7 +80,7 @@
 
 ### 搜索与切换浮层的磨砂效果
 
-打开「应用背景模糊 → COSMIC 浮层」，可分别设置 Search Light 和 Switcher 的磨砂开关、强度和底板不透明度。两者初始不透明度分别为 82% 和 88%。应用切换与窗口切换共用 Switcher 设置，文字、图标和预览保持清晰。
+打开「应用背景模糊 → COSMIC 浮层」，可分别设置 Search Light 和 Switcher 的磨砂开关、强度和底板不透明度。两者初始不透明度分别为 64% 和 88%。应用切换与窗口切换共用 Switcher 设置，文字、图标和预览保持清晰。
 
 磨砂强度默认跟随系统主题。自动维护仅在启用独立浮层规则时加入[浮层磨砂补丁](blur-app-shell/panel-blur.patch)。首次启用或停用最后一条规则后，可运行 `dam run comp`，构建成功后重新登录。已加载补丁时，调整强度或不透明度后重新打开浮层即可。
 

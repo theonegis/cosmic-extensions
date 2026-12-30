@@ -81,13 +81,25 @@ def theme(dark=None):
     family = re.search('family: "([^"\\\\]+)"', setting(group, 'font'))
     font = family[1] if family else 'Sans'
     icon = setting(group, 'icon_theme').strip('"')
-    if icon:
+    if icon and icon != Gtk.Settings.get_default().get_property('gtk-icon-theme-name'):
         Gtk.Settings.get_default().set_property('gtk-icon-theme-name', icon)
     return dark, font, f"""
     @define-color ink {ink};
     @define-color accent {accent};
     @define-color surface {surface};
     """
+
+
+_providers = {}
+
+
+def apply_css(css, priority):
+    # Theme changes must not stack a new provider on every refresh.
+    if priority not in _providers:
+        provider = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, priority)
+        _providers[priority] = provider
+    _providers[priority].load_from_data(css.encode())
 
 
 def style(dark=None):
@@ -143,7 +155,5 @@ def style(dark=None):
     #panel #enter {{ font-family: "DejaVu Sans"; font-size: 18px; }}
     #panel undershoot {{ background: none; }}
     """
-    provider = Gtk.CssProvider()
-    provider.load_from_data(css.encode())
-    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, 800)
+    apply_css(css, 800)
     return opacity is not None

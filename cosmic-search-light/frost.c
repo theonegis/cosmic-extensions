@@ -45,6 +45,9 @@ static void refresh(Frost *f) {
 // Use logical coordinates, even on HiDPI screens. Send state before GTK
 // commits its buffer. Never commit the wl_surface independently of GTK.
 static gboolean draw(GtkWidget *panel, cairo_t *cr, Frost *f) {
+    // On remap GTK can emit map before the new wl_surface exists.
+    if (f->supported && !f->effect && gtk_widget_get_mapped(panel))
+        refresh(f);
     if (!f->effect || gtk_widget_get_opacity(panel) == 0)
         return FALSE;
     GdkRectangle rect = { .width = gtk_widget_get_allocated_width(panel),

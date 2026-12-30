@@ -1,6 +1,7 @@
 #!/usr/bin/python3
-"""A single-instance, on-demand COSMIC application grid."""
+"""A single-instance, resident COSMIC application grid."""
 import ctypes as C
+from functools import lru_cache
 from pathlib import Path
 import sys
 
@@ -14,7 +15,8 @@ SHARED = ROOT.parent / 'cosmic-search-light'
 if not (ROOT / 'search.py').exists():
     sys.path.insert(1, str(SHARED))
 from search import Catalog
-from appearance import glass_css, theme
+from appearance import apply_css, glass_css, theme
+from resident import run
 
 COLUMNS = 10
 TILE_WIDTH = 120
@@ -44,7 +46,6 @@ def geometry(width, height, count):
 
 def style(dark=None):
     dark, font, palette = theme(dark)
-    provider = Gtk.CssProvider()
     css = palette + glass_css('#grid-panel', dark) + f"""
     window#app-grid {{ background: rgba(0,0,0,.12); }}
     #grid-panel {{
@@ -76,8 +77,7 @@ def style(dark=None):
     #grid-panel scrollbar {{ background: transparent; border: none; }}
     #grid-panel scrollbar slider {{ background: alpha(@ink,.28); min-width: 5px; }}
     """
-    provider.load_from_data(css.encode())
-    Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), provider, 850)
+    apply_css(css, 850)
 
 
 def native(widget):
@@ -111,7 +111,19 @@ def overlay(window, panel):
         return None
 
 
-def icon_for(item, size):
+@lru_cache(maxsize=128)
+def load_icon(icon, size, scale):
+    theme = Gtk.IconTheme.get_default()
+    info = theme.lookup_by_gicon_for_scale(icon, size, scale, Gtk.IconLookupFlags.FORCE_SIZE)
+    if info and not info.is_symbolic():
+        try:
+            return Gdk.cairo_surface_create_from_pixbuf(info.load_icon(), scale, None)
+        except GLib.Error:
+            pass
+    return None
+
+
+def icon_for(item, size, scale):
     theme = Gtk.IconTheme.get_default()
     icon = item.icon
     if isinstance(icon, str):
@@ -122,6 +134,9 @@ def icon_for(item, size):
         if isinstance(icon, Gio.ThemedIcon):
             names += [Path(n).stem for n in icon.get_names()]
         icon = Gio.ThemedIcon.new_from_names(names + ['application-x-executable'])
+    surface = load_icon(icon, size, scale)
+    if surface is not None:
+        return Gtk.Image.new_from_surface(surface)
     picture = Gtk.Image.new_from_gicon(icon, Gtk.IconSize.DIALOG)
     picture.set_pixel_size(size)
     return picture
@@ -174,6 +189,7 @@ class Grid:
         self.buttons = []
         self.index = -1
         self.viewport = None
+        self.scale = window.get_scale_factor()
         self.pending = 0
         self.first_frame = None
         self.composing = False
@@ -212,9 +228,37 @@ class Grid:
         window.connect('button-press-event', self.outside)
         window.connect('key-press-event', self.key)
         window.connect('size-allocate', self.resize)
+        window.connect('notify::scale-factor', self.rescale)
         window.connect('destroy', self.cleanup)
         backdrop.show_all()
         self.entry.grab_focus()
+
+    def prepare(self, rect, scale):
+        self.viewport = rect.width, rect.height
+        self.scale = scale
+        self.render()
+
+    def rescale(self, window, *_):
+        if self.scale != window.get_scale_factor():
+            self.scale = window.get_scale_factor()
+            self.schedule()
+
+    def reset(self):
+        self.first_frame = None
+        self.entry.reset_im_context()
+        self.composing = False
+        self.entry.set_text('')
+        self.hint.set_text('搜索应用程序')
+        self.hint.show()
+        if 0 <= self.index < len(self.buttons):
+            self.buttons[self.index].get_style_context().remove_class('chosen')
+        self.index = -1
+        self.scroll.get_vadjustment().set_value(0)
+
+    def before_show(self):
+        if self.pending:
+            self.cleanup()
+            self.render()
 
     def drawn(self, panel, cr):
         if self.first_frame is None and panel.get_opacity() and self.viewport:
@@ -236,7 +280,7 @@ class Grid:
             return False
         r = self.panel.get_allocation()
         if not (r.x <= event.x < r.x+r.width and r.y <= event.y < r.y+r.height):
-            window.destroy()
+            window.hide()
             return True
         return False
 
@@ -280,7 +324,7 @@ class Grid:
             button.set_size_request(-1, self.row)
             content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8,
                               margin_top=max(4, (self.row - size - 48) // 2))
-            content.pack_start(icon_for(item, size), False, False, 0)
+            content.pack_start(icon_for(item, size, self.scale), False, False, 0)
             content.pack_start(AppName(button, item.title), True, True, 0)
             button.add(content)
             button.connect('clicked', lambda _, n=i: self.launch(n))
@@ -310,7 +354,7 @@ class Grid:
     def key(self, window, event):
         key = event.keyval
         if key == Gdk.KEY_Escape:
-            window.destroy()
+            window.hide()
             return True
         if self.composing:
             return False
@@ -338,28 +382,14 @@ class Grid:
             self.entry.set_text('')
             self.hint.set_text(str(error))
             return
-        self.win.destroy()
+        self.win.hide()
 
 
-def activate(app):
-    windows = app.get_windows()
-    if windows:
-        grid = getattr(windows[0], 'grid', None)
-        if grid and grid.can_toggle():
-            windows[0].destroy()
-        return
+def build(window, plain=False):
     style()
-    window = Gtk.ApplicationWindow(application=app)
-    try:
-        window.grid = Grid(window)
-        window.show()
-    except Exception:
-        window.destroy()
-        raise
+    load_icon.cache_clear()
+    return Grid(window)
 
 
 if __name__ == '__main__':
-    GLib.set_prgname('cosmic-app-grid')
-    app = Gtk.Application(application_id=APP_ID)
-    app.connect('activate', activate)
-    sys.exit(app.run(sys.argv))
+    sys.exit(run('cosmic-app-grid', APP_ID, build))

@@ -106,3 +106,21 @@ class GridTests(unittest.TestCase):
         ui.buttons[0].clicked()
         ui.apps[17].value.launch.assert_called_once()
         self.assertFalse(win.get_visible())
+
+    @unittest.skipUnless(Gdk.Display.get_default(), 'GTK display required')
+    def test_reopen_keeps_catalog_and_resets_selection(self):
+        win = Gtk.OffscreenWindow()
+        self.addCleanup(win.destroy)
+        ui = Grid(win, preview=True)
+        catalog = ui.catalog
+        ui.prepare(Mock(width=1280, height=800), 1)
+        ui.entry.set_text('不存在的应用')
+        ui.preedit(ui.entry, '字')
+        ui.reset()
+        ui.before_show()
+        self.assertIs(ui.catalog, catalog)
+        self.assertEqual(ui.entry.get_text(), '')
+        self.assertEqual(ui.index, -1)
+        self.assertFalse(ui.composing)
+        self.assertFalse(ui.pending)
+        self.assertEqual(len(ui.buttons), len(ui.apps))

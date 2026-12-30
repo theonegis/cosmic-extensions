@@ -23,10 +23,13 @@ STATE = HOME / '.local/state/cosmic-search-light'
 KEY = (frozenset(['Alt']), 'space')
 STOCK = 'System(Launcher)'
 SPAWN = 'Spawn("@HOME@/.local/bin/cosmic-search-light")'
-WRAPPER = b'''#!/bin/sh
+LEGACY = b'''#!/bin/sh
 exec /usr/bin/python3 -B -s "$HOME/.local/lib/cosmic-search-light/light.py"
 '''
-SOURCES = ('light.py', 'appearance.py', 'search.py', 'frequent.py')
+from service import Service
+SERVICE = Service('cosmic-search-light', 'light.py', 'io.github.theonegis.CosmicSearchLight')
+WRAPPER = SERVICE.wrapper
+SOURCES = ('light.py', 'resident.py', 'appearance.py', 'search.py', 'frequent.py')
 BRIDGE = ROOT / 'build/frost.so'
 
 
@@ -66,10 +69,10 @@ def verify(action=SPAWN):
     print('Alt+Space →', action)
 
 
-def apply(restore=False):
+def apply(restore=False, update=False):
     if os.geteuid() == 0:
         raise ValueError('请用当前桌面用户安装')
-    if BIN.is_symlink() or LIB.is_symlink() or (BIN.exists() and BIN.read_bytes() != WRAPPER):
+    if BIN.is_symlink() or LIB.is_symlink() or (BIN.exists() and BIN.read_bytes() not in (LEGACY, WRAPPER)):
         raise ValueError('已有其他安装入口，未覆盖')
     profile, custom = inspect(PROFILE), inspect(CUSTOM)
     action = STOCK if restore else SPAWN
@@ -77,6 +80,8 @@ def apply(restore=False):
     for path, (text, key) in ((PROFILE, profile), (CUSTOM, custom)):
         if key != tokens(path, action):
             changes[path] = (text, shortcuts.merge(text, policy(path, action))[0])
+    if update and changes:
+        raise ValueError("更新模式保留现有快捷键，请核对个人映射")
     if changes:
         STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
         backup = Path(tempfile.mkdtemp(prefix='backup-', dir=STATE))
@@ -121,7 +126,11 @@ def apply(restore=False):
 if __name__ == '__main__':
     if sys.argv[1:] == ['verify']:
         verify()
-    elif sys.argv[1:] in ([], ['install'], ['restore']):
-        apply(sys.argv[1:] == ['restore'])
+        SERVICE.verify()
+    elif sys.argv[1:] in (['install'], ['update'], ['restore'], []):
+        restore = sys.argv[1:] == ['restore']
+        SERVICE.check()
+        apply(restore, update=sys.argv[1:] == ['update'])
+        SERVICE.configure(put, restore)
     else:
-        sys.exit('用法 ./install.py [install|verify|restore]')
+        sys.exit('用法 ./install.py install|update|verify|restore')

@@ -34,3 +34,16 @@ hover = ImageChops.difference(frame('hover'), frame('key1'))
 assert ImageStat.Stat(hover.crop((1128,244,1230,277))).mean[0] > 16
 assert ImageStat.Stat(hover.crop((1070,229,1114,273))).mean[0] < 4
 print('PASS inline hover and outside clicks, with and without a search')
+
+def change(left, right):
+    return sum(ImageStat.Stat(ImageChops.difference(frame(left), frame(right))).mean)
+
+assert change('step0', 'step1') < 4 and change('step0', 'step3') < 4
+assert change('step0', 'step2') > 1
+print('PASS resident Alt+Space toggle, disabled Super and Super+/')
+
+for app in ['cosmic-app-grid', 'cosmic-search-light']:
+    assert change(app+'-before', app+'-during') > 0.2, app
+    assert change(app+'-before', app+'-after') < 0.2, app
+assert change('step2', 'plain') > 0.2
+print('PASS live desktop catalog reload and per-invocation blur preference')
