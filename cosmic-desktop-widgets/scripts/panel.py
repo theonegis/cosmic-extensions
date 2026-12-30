@@ -2,7 +2,6 @@
 from pathlib import Path
 import argparse
 import re
-import shutil
 import tempfile
 
 APP = "local.cosmic.WorkspaceDots"
@@ -58,8 +57,13 @@ def main():
         return
     dest = home / '.local/state/cosmic-desktop-widgets'
     dest.mkdir(parents=True, exist_ok=True)
-    backup = Path(tempfile.mkdtemp(prefix='panel-', dir=dest)) / path.name
-    shutil.copy2(path, backup)
+    backup = dest / 'panel-previous' / path.name
+    backup.parent.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dest) as stage:
+        previous = Path(stage) / path.name
+        previous.write_text(old)
+        previous.chmod(0o600)
+        previous.replace(backup)
     print('原顶栏备份', backup)
     with tempfile.TemporaryDirectory(dir=panel) as stage:
         tmp = Path(stage) / path.name

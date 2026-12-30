@@ -209,26 +209,10 @@ impl canvas::Program<Msg, Theme> for Monitor {
 impl Monitor {
     fn paint(&self, f: &mut Frame, base: Color, rim: Color, ink: Color, dark: bool) {
         for (i, c) in CENTERS.into_iter().enumerate() {
-            let (accent, value, label) = if i == 0 {
-                (
-                    if dark {
-                        Color::from_rgb8(122, 229, 196)
-                    } else {
-                        Color::from_rgb8(0, 111, 91)
-                    },
-                    self.usage.cpu,
-                    "CPU",
-                )
+            let (value, label, accent) = if i == 0 {
+                (self.usage.cpu, "CPU", crate::view::jade(dark))
             } else {
-                (
-                    if dark {
-                        Color::from_rgb8(199, 175, 255)
-                    } else {
-                        Color::from_rgb8(99, 65, 169)
-                    },
-                    self.usage.ram,
-                    "RAM",
-                )
+                (self.usage.ram, "RAM", crate::view::blue(dark))
             };
             let points = self.shape.outline(c);
             let path = Path::new(|b| {

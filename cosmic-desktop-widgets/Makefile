@@ -1,5 +1,4 @@
 PREFIX ?= $(HOME)/.local
-PROFILE ?= release
 APP = cosmic-desktop-widgets
 ENTRY = local.cosmic.DesktopWidgets.desktop
 DOTS = cosmic-workspace-dots
@@ -7,7 +6,7 @@ DOTS_ENTRY = local.cosmic.WorkspaceDots.desktop
 
 .PHONY: build test install uninstall
 build:
-	cargo build --locked $(if $(filter release,$(PROFILE)),--release,)
+	cargo build --locked --release --target-dir target
 
 test:
 	cargo test --locked
@@ -16,9 +15,9 @@ test:
 	python3 -B scripts/test_panel.py
 
 install: build
-	install -Dm755 target/$(PROFILE)/$(APP) "$(DESTDIR)$(PREFIX)/bin/$(APP)"
+	install -Dm755 target/release/$(APP) "$(DESTDIR)$(PREFIX)/bin/$(APP)"
 	install -Dm644 data/$(ENTRY) "$(DESTDIR)$(PREFIX)/share/applications/$(ENTRY)"
-	install -Dm755 target/$(PROFILE)/$(DOTS) "$(DESTDIR)$(PREFIX)/bin/$(DOTS)"
+	install -Dm755 target/release/$(DOTS) "$(DESTDIR)$(PREFIX)/bin/$(DOTS)"
 	install -Dm644 data/$(DOTS_ENTRY) "$(DESTDIR)$(PREFIX)/share/applications/$(DOTS_ENTRY)"
 
 .PHONY: panel remove-panel

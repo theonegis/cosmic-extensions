@@ -28,6 +28,49 @@ impl w::menu::action::MenuAction for Menu {
         }
     }
 }
+// Use the same two accents for paired readings. Keep the glass and numbers neutral.
+pub fn blue(dark: bool) -> Color {
+    if dark {
+        Color::from_rgb8(126, 211, 255)
+    } else {
+        Color::from_rgb8(0, 75, 136)
+    }
+}
+pub fn jade(dark: bool) -> Color {
+    if dark {
+        Color::from_rgb8(115, 231, 203)
+    } else {
+        Color::from_rgb8(0, 81, 71)
+    }
+}
+// Battery, playback and microphone follow the same order as the gauges.
+pub fn device_accents(dark: bool) -> [Color; 3] {
+    let violet = if dark {
+        Color::from_rgb8(207, 191, 255)
+    } else {
+        Color::from_rgb8(82, 49, 135)
+    };
+    [jade(dark), blue(dark), violet]
+}
+
+pub fn warning(dark: bool) -> Color {
+    if dark {
+        Color::from_rgb8(255, 161, 148)
+    } else {
+        Color::from_rgb8(145, 30, 30)
+    }
+}
+// The smaller calendar text needs a darker shade on light glass.
+fn jade_text(dark: bool) -> Color {
+    if dark {
+        jade(dark)
+    } else {
+        Color::from_rgb8(0, 57, 50)
+    }
+}
+fn on_jade(dark: bool) -> Color {
+    if dark { Color::BLACK } else { Color::WHITE }
+}
 pub fn glass(theme: &cosmic::Theme) -> (Color, Color) {
     let t = theme.cosmic();
     (
@@ -133,9 +176,21 @@ pub fn card(app: &App, id: Id) -> Element<'_, Msg> {
         .into()
 }
 fn symbol(name: &str, size: u16) -> w::Icon {
-    icon::from_name(format!("weather-{name}-symbolic"))
+    let icon: w::Icon = icon::from_name(format!("weather-{name}-symbolic"))
         .size(size)
-        .into()
+        .into();
+    icon.class(theme::Svg::custom(|theme| iced::widget::svg::Style {
+        color: Some(blue(theme.cosmic().is_dark)),
+    }))
+}
+
+fn weather_date(date: NaiveDate) -> String {
+    format!(
+        "{}月{}日 星期{}",
+        date.month(),
+        date.day(),
+        WEEK[date.weekday().num_days_from_monday() as usize]
+    )
 }
 
 fn weather(app: &App, s: f32) -> Element<'_, Msg> {
@@ -144,12 +199,7 @@ fn weather(app: &App, s: f32) -> Element<'_, Msg> {
         .as_ref()
         .and_then(|s| s.weather.as_ref())
         .map_or(app.today, |f| f.today(chrono::Local::now()));
-    let date = format!(
-        "{}月{}日  星期{}",
-        today.month(),
-        today.day(),
-        WEEK[today.weekday().num_days_from_monday() as usize]
-    );
+    let date = weather_date(today);
     let name = app
         .saved
         .as_ref()
@@ -223,16 +273,15 @@ fn weather(app: &App, s: f32) -> Element<'_, Msg> {
         forecast = forecast.push(cell);
     }
     let state = if app.busy {
-        "更新中"
+        Some("更新中")
     } else {
-        app.error.as_deref().unwrap_or("当地时间")
+        app.error.as_deref()
     };
     body.push(conditions)
         .push(text(&f.metrics).size((14. * s).max(10.)))
         .push(w::divider::horizontal::light())
-        .push(forecast)
-        .push(w::Space::new().height(Fill))
-        .push(text(format!("{state}  {}", f.stamp)).size((12. * s).max(10.)))
+        .push(w::container(forecast).width(Fill).center_y(Fill))
+        .push_maybe(state.map(|msg| text(msg).size((12. * s).max(10.))))
         .into()
 }
 fn first_cell(month: NaiveDate) -> NaiveDate {
@@ -246,6 +295,10 @@ fn calendar(app: &App, s: f32) -> Element<'_, Msg> {
         .push(
             text(format!("{}年{}月", month.year(), month.month()))
                 .font(cosmic::font::semibold())
+                .class(theme::Text::Custom(|theme| iced::widget::text::Style {
+                    color: Some(jade_text(theme.cosmic().is_dark)),
+                    ..Default::default()
+                }))
                 .size(if s < 0.8 { 15. } else { 27. * s })
                 .width(Fill),
         )
@@ -280,18 +333,18 @@ fn calendar(app: &App, s: f32) -> Element<'_, Msg> {
                 .class(theme::Container::custom(move |theme| {
                     let t = theme.cosmic();
                     let color = if today {
-                        t.on_accent_color()
+                        on_jade(t.is_dark)
                     } else if col >= 5 && !adjacent {
-                        t.accent_text_color()
+                        jade_text(t.is_dark)
                     } else {
-                        t.on_bg_color()
+                        t.on_bg_color().into()
                     };
                     iced::widget::container::Style {
                         text_color: Some(Color {
                             a: if adjacent && !today { 0.42 } else { 1. },
-                            ..color.into()
+                            ..color
                         }),
-                        background: today.then(|| Color::from(t.accent_color()).into()),
+                        background: today.then(|| jade(t.is_dark).into()),
                         border: Border {
                             radius: (16. * s).into(),
                             ..Default::default()
@@ -309,6 +362,60 @@ fn calendar(app: &App, s: f32) -> Element<'_, Msg> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn weather_header_only_shows_month_day_and_weekday() {
+        assert_eq!(
+            weather_date(NaiveDate::from_ymd_opt(2026, 12, 30).unwrap()),
+            "12月30日 星期三"
+        );
+        assert_eq!(
+            weather_date(NaiveDate::from_ymd_opt(2027, 1, 3).unwrap()),
+            "1月3日 星期日"
+        );
+    }
+
+    #[test]
+    fn accents_contrast_with_glass_and_today_has_a_legible_number() {
+        use cosmic::Theme;
+        let luminance = |c: Color| {
+            let [r, g, b, _] = c.into_linear();
+            r * 0.2126 + g * 0.7152 + b * 0.0722
+        };
+        let contrast = |a, b| {
+            let (a, b) = (luminance(a), luminance(b));
+            (a.max(b) + 0.05) / (a.min(b) + 0.05)
+        };
+        for theme in [
+            Theme::light(),
+            Theme::dark(),
+            Theme::light_hc(),
+            Theme::dark_hc(),
+        ] {
+            let dark = theme.cosmic().is_dark;
+            let [battery, playback, mic] = device_accents(dark);
+            assert_eq!(battery, jade(dark));
+            assert_eq!(playback, blue(dark));
+            assert!(battery != playback && mic != playback && mic != battery);
+            let (base, _) = glass(&theme);
+            // Test the least favorable wallpaper for each theme.
+            let behind = if dark { 1. } else { 0. };
+            let blend = |v| base.a * v + (1. - base.a) * behind;
+            let bg = Color::from_rgb(blend(base.r), blend(base.g), blend(base.b));
+            for (color, min) in [
+                (blue(dark), 3.),
+                (mic, 3.),
+                (warning(dark), 3.),
+                (jade(dark), 3.),
+                (jade_text(dark), 4.5),
+                (theme.cosmic().on_bg_color().into(), 4.5),
+            ] {
+                let ratio = contrast(color, bg);
+                assert!(ratio >= min, "{color:?} on {bg:?}: {ratio}");
+            }
+            assert!(contrast(on_jade(dark), jade(dark)) >= 4.5);
+        }
+    }
+
     #[test]
     fn six_weeks_cover_leap_day_and_year_boundaries() {
         for year in 2024..=2028 {
