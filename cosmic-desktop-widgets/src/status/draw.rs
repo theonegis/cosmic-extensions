@@ -1,5 +1,5 @@
 use super::{Readings, audio::Route};
-use crate::Msg;
+use crate::{Msg, refresh::Layer};
 use cosmic::{
     Theme,
     iced::{
@@ -135,18 +135,22 @@ fn speed_text(bytes: f32) -> String {
         format!("{amount:.0} {unit}")
     }
 }
+type Style = (Color, bool, iced::Font, iced::Font);
+#[derive(Default)]
+pub struct Layers {
+    gauges: Layer<(super::Battery, super::Audio, Style)>,
+    network: Layer<(super::Network, Style)>,
+}
 impl canvas::Program<Msg, Theme> for Readings {
-    type State = ();
+    type State = Layers;
     fn draw(
         &self,
-        _: &(),
+        state: &Self::State,
         renderer: &Renderer,
         theme: &Theme,
         bounds: Rectangle,
         _: mouse::Cursor,
     ) -> Vec<canvas::Geometry> {
-        let mut f = Frame::new(renderer, bounds.size());
-        f.scale(bounds.width / 240.);
         let ink: Color = theme.cosmic().on_bg_color().into();
         let sub = Color { a: 0.78, ..ink };
         let [green, blue, violet, red] = if theme.cosmic().is_dark {
@@ -160,7 +164,49 @@ impl canvas::Program<Msg, Theme> for Readings {
             [[0, 124, 89], [22, 101, 187], [122, 72, 184], [189, 49, 44]]
         }
         .map(|[r, g, b]| Color::from_rgb8(r, g, b));
-        let battery = self.battery;
+        let style = (
+            ink,
+            theme.cosmic().is_dark,
+            cosmic::font::default(),
+            cosmic::font::bold(),
+        );
+        let canvas = Rectangle::with_size(bounds.size());
+        let gauges = state.gauges.draw(
+            (self.stats.battery, self.audio, style),
+            renderer,
+            canvas,
+            |f| {
+                f.scale(bounds.width / 240.);
+                self.gauges(f, ink, sub, [green, blue, violet, red]);
+            },
+        );
+        // Restrict per-second damage to the area below the horizontal rule.
+        let split = (120. * bounds.width / 240.).min(bounds.height);
+        let network = state.network.draw(
+            (self.stats.network, style),
+            renderer,
+            Rectangle {
+                y: split,
+                height: bounds.height - split,
+                ..canvas
+            },
+            |f| {
+                f.scale(bounds.width / 240.);
+                self.network(f, ink, sub, green, blue);
+            },
+        );
+        vec![gauges, network]
+    }
+}
+impl Readings {
+    fn gauges(
+        &self,
+        f: &mut Frame,
+        ink: Color,
+        sub: Color,
+        [green, blue, violet, red]: [Color; 4],
+    ) {
+        let battery = self.stats.battery;
         let power = if battery.charging {
             "充电中"
         } else if battery.plugged {
@@ -218,21 +264,21 @@ impl canvas::Program<Msg, Theme> for Readings {
                     stroke(color, 5.),
                 );
             }
-            icon(&mut f, c, route, color, muted, battery.charging);
+            icon(f, c, route, color, muted, battery.charging);
             let value = if muted {
                 "静音".into()
             } else {
                 percent.map_or_else(|| "—".into(), |v| format!("{v}%"))
             };
             caption(
-                &mut f,
+                f,
                 Point::new(x, 76.),
                 value,
                 19.,
                 if muted { red } else { ink },
                 true,
             );
-            caption(&mut f, Point::new(x, 98.), label, 12.5, sub, false);
+            caption(f, Point::new(x, 98.), label, 12.5, sub, false);
         }
         let divider = stroke(Color { a: 0.14, ..ink }, 1.);
         f.stroke(
@@ -243,6 +289,8 @@ impl canvas::Program<Msg, Theme> for Readings {
             &Path::line(Point::new(120., 133.), Point::new(120., 186.)),
             divider,
         );
+    }
+    fn network(&self, f: &mut Frame, ink: Color, sub: Color, green: Color, blue: Color) {
         for (i, (label, color)) in [("下载", green), ("上传", blue)].into_iter().enumerate() {
             let x = 60. + i as f32 * 120.;
             let dir: f32 = if i == 0 { 1. } else { -1. };
@@ -257,16 +305,19 @@ impl canvas::Program<Msg, Theme> for Readings {
                 }),
                 stroke(color, 1.8),
             );
-            caption(&mut f, Point::new(x + 6., 137.), label, 13., sub, false);
+            caption(f, Point::new(x + 6., 137.), label, 13., sub, false);
             caption(
-                &mut f,
+                f,
                 Point::new(x, 160.),
-                self.speed.map_or_else(|| "—".into(), |v| speed_text(v[i])),
+                self.stats
+                    .network
+                    .speed
+                    .map_or_else(|| "—".into(), |v| speed_text(v[i])),
                 17.,
                 ink,
                 true,
             );
-            let h = self.history[i];
+            let h = self.stats.network.history[i];
             let peak = h.iter().copied().fold(1024., f32::max);
             let line = Path::new(|b| {
                 for (j, v) in h.iter().enumerate() {
@@ -276,7 +327,6 @@ impl canvas::Program<Msg, Theme> for Readings {
             });
             f.stroke(&line, stroke(color, 1.8));
         }
-        vec![f.into_geometry()]
     }
 }
 #[test]

@@ -1,5 +1,6 @@
 mod kind;
 mod monitor;
+mod refresh;
 use kind::KINDS;
 use monitor::{Monitor, Shape};
 mod size;
@@ -93,8 +94,8 @@ enum Msg {
     Release,
     Frame,
     Tick,
-    Sample,
-    StatusTick,
+    Sample(monitor::Usage),
+    Status(Box<status::Stats>),
     Audio(status::audio::Audio),
     Frost(Id),
     Shape(usize, Shape),
@@ -129,7 +130,7 @@ struct App {
     sizes: [Size; KINDS.len()],
     outputs: Vec<(WlOutput, (i32, i32))>,
     monitor: Monitor,
-    status: status::Status,
+    status: status::Readings,
     frost_pending: Option<Id>,
     pos: [Pos; KINDS.len()],
     cursor: Option<(Id, Point)>,
@@ -283,13 +284,10 @@ impl App {
     fn show(&mut self, i: usize, enabled: bool) -> Task<Msg> {
         let was_visible = self.visible[i];
         if KINDS[i] == kind::Kind::Monitor && enabled && !was_visible {
-            self.monitor.restart();
+            self.monitor.usage = monitor::Usage::default();
         }
         if KINDS[i] == kind::Kind::Status && enabled != was_visible {
-            self.status = status::Status::default();
-            if enabled {
-                self.status.sample();
-            }
+            self.status = status::Readings::default();
         }
         self.visible[i] = enabled;
         if let Err(e) = save("visible.json", &self.visible) {
@@ -425,7 +423,7 @@ impl cosmic::Application for App {
             visible: visibility(),
             sizes: sizes(),
             monitor: Monitor::default(),
-            status: status::Status::default(),
+            status: status::Readings::default(),
             frost_pending: None,
             outputs: vec![],
             pos: Default::default(),
@@ -443,12 +441,6 @@ impl cosmic::Application for App {
             }
         }
         app.monitor.shape = read("shape.json").unwrap_or_default();
-        if app.visible[2] {
-            app.monitor.sample()
-        }
-        if app.visible[3] {
-            app.status.sample();
-        }
         let task = app.refresh(false);
         (app, task)
     }
@@ -475,10 +467,10 @@ impl cosmic::Application for App {
             iced::time::every(Duration::from_secs(30)).map(|_| Msg::Tick),
         ];
         if self.visible[2] {
-            streams.push(iced::time::every(Duration::from_secs(2)).map(|_| Msg::Sample))
+            streams.push(Subscription::run(monitor::watch).map(Msg::Sample))
         }
         if self.visible[3] {
-            streams.push(iced::time::every(Duration::from_secs(1)).map(|_| Msg::StatusTick));
+            streams.push(Subscription::run(status::watch).map(|s| Msg::Status(Box::new(s))));
             streams.push(Subscription::run(status::audio::watch).map(Msg::Audio));
         }
         if self.frost_pending.is_some() && self.visible[2] && !self.outputs.is_empty() {
@@ -509,13 +501,9 @@ impl cosmic::Application for App {
                     .discard();
                 }
             }
-            Msg::Sample => self.monitor.sample(),
-            Msg::StatusTick => {
-                if self.visible[3] {
-                    self.status.sample()
-                }
-            }
-            Msg::Audio(audio) => self.status.values.audio = audio,
+            Msg::Sample(usage) => self.monitor.usage = usage,
+            Msg::Status(stats) => self.status.stats = *stats,
+            Msg::Audio(audio) => self.status.audio = audio,
             Msg::Shape(i, shape) => {
                 if KINDS[i].shaped(self.sizes[i]) && shape != self.monitor.shape {
                     self.monitor.shape = shape;

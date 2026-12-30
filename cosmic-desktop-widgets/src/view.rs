@@ -49,7 +49,7 @@ pub fn card(app: &App, id: Id) -> Element<'_, Msg> {
     let content: Element<'_, Msg> = match kind {
         Kind::Weather => weather(app, scale),
         Kind::Calendar => calendar(app, scale),
-        Kind::Status => w::canvas(app.status.values).width(Fill).height(Fill).into(),
+        Kind::Status => w::canvas(app.status).width(Fill).height(Fill).into(),
         Kind::Monitor => w::canvas(app.monitor).width(Fill).height(Fill).into(),
     };
     let padding = if kind == Kind::Status {

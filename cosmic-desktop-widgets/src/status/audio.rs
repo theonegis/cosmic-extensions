@@ -191,19 +191,23 @@ fn relevant(line: &str) -> bool {
 // streams are opened. Dropping the subscription also stops the child process.
 pub fn watch() -> impl Stream<Item = Audio> {
     stream::channel(1, async |mut tx| {
+        let mut last = Audio::default();
         loop {
             let Ok(mut child) = pactl().arg("subscribe").stdout(Stdio::piped()).spawn() else {
-                if tx.send(Audio::default()).await.is_err() {
+                if last != Audio::default() && tx.send(Audio::default()).await.is_err() {
                     return;
                 }
+                last = Audio::default();
                 sleep(Duration::from_secs(15)).await;
                 continue;
             };
             let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
             'connected: loop {
-                if tx.send(snapshot().await).await.is_err() {
+                let audio = snapshot().await;
+                if last != audio && tx.send(audio).await.is_err() {
                     return;
                 }
+                last = audio;
                 let mut deadline = Instant::now() + Duration::from_secs(60);
                 let mut pending = false;
                 loop {

@@ -1,10 +1,16 @@
 pub mod audio;
 mod draw;
 
+use crate::refresh;
 use audio::Audio;
-use std::{collections::BTreeMap, fs, path::Path, time::Instant};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::Path,
+    time::{Duration, Instant},
+};
 
-#[derive(Debug, Default, Clone, Copy)]
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
 struct Battery {
     percent: Option<u8>,
     charging: bool,
@@ -86,31 +92,47 @@ fn rates(old: &Counters, new: &Counters, seconds: f64) -> Option<[f32; 2]> {
 const HISTORY: usize = 24;
 #[derive(Default, Clone, Copy, Debug)]
 pub struct Readings {
-    battery: Battery,
     pub audio: Audio,
+    pub stats: Stats,
+}
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+pub struct Stats {
+    battery: Battery,
+    network: Network,
+}
+#[derive(Default, Clone, Copy, Debug, PartialEq)]
+struct Network {
     speed: Option<[f32; 2]>,
     history: [[f32; HISTORY]; 2],
 }
 #[derive(Default)]
-pub struct Status {
-    pub values: Readings,
+struct Status {
+    values: Stats,
     previous: Option<(Instant, Counters)>,
     battery_at: Option<Instant>,
 }
+pub fn watch() -> impl cosmic::iced::futures::Stream<Item = Stats> {
+    let mut status = Status::default();
+    refresh::samples(Duration::from_secs(1), move || {
+        status.sample();
+        status.values
+    })
+}
 impl Status {
-    pub fn sample(&mut self) {
+    fn sample(&mut self) {
         let now = Instant::now();
         if self.battery_at.is_none_or(|t| t.elapsed().as_secs() >= 10) {
             self.values.battery = power(Path::new("/sys/class/power_supply"));
             self.battery_at = Some(now);
         }
         let net = network(Path::new("/sys/class/net"));
-        self.values.speed = self
+        let network = &mut self.values.network;
+        network.speed = self
             .previous
             .as_ref()
             .and_then(|(t, prev)| rates(prev, &net, now.duration_since(*t).as_secs_f64()));
-        for (i, h) in self.values.history.iter_mut().enumerate() {
-            if let Some(rate) = self.values.speed {
+        for (i, h) in network.history.iter_mut().enumerate() {
+            if let Some(rate) = network.speed {
                 h.rotate_left(1);
                 h[HISTORY - 1] = rate[i];
             } else {

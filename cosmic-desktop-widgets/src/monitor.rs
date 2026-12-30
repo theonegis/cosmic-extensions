@@ -1,4 +1,4 @@
-use crate::Msg;
+use crate::{Msg, refresh};
 use cosmic::{
     Theme,
     iced::{
@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     f32::consts::{PI, TAU},
     fs,
+    time::Duration,
 };
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -88,11 +89,14 @@ impl Shape {
     }
 }
 
-#[derive(Clone, Copy, Default)]
-pub struct Monitor {
-    previous: Option<(u64, u64)>,
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub struct Usage {
     cpu: Option<u8>,
     ram: Option<u8>,
+}
+#[derive(Clone, Copy, Default)]
+pub struct Monitor {
+    pub usage: Usage,
     pub shape: Shape,
 }
 fn cpu_times(stat: &str) -> Option<(u64, u64)> {
@@ -121,23 +125,21 @@ fn memory(info: &str) -> Option<u8> {
     };
     percent(field("MemTotal:")?, field("MemAvailable:")?)
 }
-impl Monitor {
-    pub fn restart(&mut self) {
-        self.previous = None;
-        self.sample();
-    }
-    pub fn sample(&mut self) {
+pub fn watch() -> impl iced::futures::Stream<Item = Usage> {
+    let mut previous = None;
+    refresh::samples(Duration::from_secs(2), move || {
         let now = fs::read_to_string("/proc/stat")
             .ok()
             .and_then(|s| cpu_times(&s));
-        self.cpu = now.zip(self.previous).and_then(|((t, idle), (prev, old))| {
+        let cpu = now.zip(previous).and_then(|((t, idle), (prev, old))| {
             percent(t.checked_sub(prev)?, idle.saturating_sub(old))
         });
-        self.previous = now;
-        self.ram = fs::read_to_string("/proc/meminfo")
+        previous = now;
+        let ram = fs::read_to_string("/proc/meminfo")
             .ok()
             .and_then(|s| memory(&s));
-    }
+        Usage { cpu, ram }
+    })
 }
 
 fn stroke(color: Color, width: f32) -> Stroke<'static> {
@@ -175,20 +177,37 @@ fn chip(f: &mut Frame, c: Point, cpu: bool, ink: Color) {
     f.stroke(&outline, stroke(ink, 2.4));
 }
 impl canvas::Program<Msg, Theme> for Monitor {
-    type State = ();
+    type State = refresh::Layer<(Usage, Shape, Color, Color, Color, bool, iced::Font)>;
     fn draw(
         &self,
-        _: &(),
+        state: &Self::State,
         renderer: &Renderer,
         theme: &Theme,
         bounds: Rectangle,
         _: mouse::Cursor,
     ) -> Vec<canvas::Geometry> {
-        let mut f = Frame::new(renderer, bounds.size());
-        f.scale(bounds.width / DESIGN_WIDTH);
         let (base, rim) = crate::view::glass(theme);
         let ink = theme.cosmic().on_bg_color().into();
         let dark = theme.cosmic().is_dark;
+        let key = (
+            self.usage,
+            self.shape,
+            base,
+            rim,
+            ink,
+            dark,
+            cosmic::font::bold(),
+        );
+        vec![
+            state.draw(key, renderer, Rectangle::with_size(bounds.size()), |f| {
+                f.scale(bounds.width / DESIGN_WIDTH);
+                self.paint(f, base, rim, ink, dark);
+            }),
+        ]
+    }
+}
+impl Monitor {
+    fn paint(&self, f: &mut Frame, base: Color, rim: Color, ink: Color, dark: bool) {
         for (i, c) in CENTERS.into_iter().enumerate() {
             let (accent, value, label) = if i == 0 {
                 (
@@ -197,7 +216,7 @@ impl canvas::Program<Msg, Theme> for Monitor {
                     } else {
                         Color::from_rgb8(0, 111, 91)
                     },
-                    self.cpu,
+                    self.usage.cpu,
                     "CPU",
                 )
             } else {
@@ -207,7 +226,7 @@ impl canvas::Program<Msg, Theme> for Monitor {
                     } else {
                         Color::from_rgb8(99, 65, 169)
                     },
-                    self.ram,
+                    self.usage.ram,
                     "RAM",
                 )
             };
@@ -245,7 +264,7 @@ impl canvas::Program<Msg, Theme> for Monitor {
                     base,
                 );
             }
-            chip(&mut f, c, i == 0, accent);
+            chip(f, c, i == 0, accent);
             for (content, offset, size) in [
                 (
                     value.map_or_else(|| "—".into(), |n| format!("{n}%")),
@@ -266,7 +285,6 @@ impl canvas::Program<Msg, Theme> for Monitor {
                 });
             }
         }
-        vec![f.into_geometry()]
     }
 }
 #[cfg(test)]
