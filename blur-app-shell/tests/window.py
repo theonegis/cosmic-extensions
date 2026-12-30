@@ -1,15 +1,17 @@
 """Opaque Wayland clients for the nested compositor test."""
+import signal
 import sys
 
 import gi
 gi.require_version("Gtk", "4.0")
-from gi.repository import Gtk
+from gi.repository import GLib, GLibUnix, Gtk
 
 backdrop = sys.argv[1] == "Backdrop"
+blue = False
 
 
 def draw(_, cr, width, height):
-    cr.set_source_rgb(1, 1, 1)
+    cr.set_source_rgb(int(not blue), int(not blue), 1)
     cr.paint()
     if backdrop:
         cr.set_source_rgb(0, 0, 0)
@@ -23,6 +25,14 @@ def run(app):
     window.set_default_size(*((1180, 720) if backdrop else (540, 420)))
     drawing = Gtk.DrawingArea()
     drawing.set_draw_func(draw)
+    if backdrop:
+        def toggle():
+            global blue
+            blue = not blue
+            drawing.queue_draw()
+            return GLib.SOURCE_CONTINUE
+
+        GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, toggle)
     window.set_child(drawing)
     window.present()
 

@@ -24,7 +24,7 @@
 
 | 浮层 | 快捷键 | 初始不透明度 | 配置键 |
 | --- | --- | --- | --- |
-| Search Light | Super+Space | 82% | `layer:cosmic-search-light` |
+| Search Light | Alt+Space | 64% | `layer:cosmic-search-light` |
 | Switcher | Super+Tab、Alt+Tab | 88% | `layer:cosmic-switcher` |
 
 两项设置只影响底板，文字、图标和实时预览保持清晰。关闭开关后使用不透明底板。两个客户端每次打开浮层时读取 `rules.json`，合成器通过 `panel-blur.patch` 对指定的 layer-shell 名称应用强度。尚未保存规则时强度沿用系统主题，本机 High 对应第 9 档。
@@ -39,6 +39,8 @@
 - 合成器无法区分应用自行绘制的背景与文字。降低不透明度会影响整个客户区，背景窗口也可能透出来。对已有透明背景的终端等程序，建议从 100% 开始。完全不透明的应用在 100% 时会遮住模糊层。
 - 使用桌面文件 ID 和 StartupWMClass 匹配 Wayland app_id 或 XWayland WM_CLASS 的 class 字段，忽略大小写。匹配失败时可在“额外匹配的窗口 ID”中输入实际 ID，用逗号隔开。多个程序共用同一 ID 时无法单独区分。
 - 规则自动保存到 `$XDG_CONFIG_HOME/blur-app-shell/rules.json`，默认在 `~/.config` 下。补丁每 300 毫秒检查文件元数据，变化时重读并触发重绘。无需常驻设置窗口。高强度和大面积模糊会增加 GPU 开销。
+
+命中规则的窗口及其子表面共用一层磨砂。背景变化时由 Smithay 判断是否重新采样。降采样和升采样都会完整覆盖目标区域，补丁只清空着色器可能读到的外围像素，包括纹理另一侧的环绕采样边缘。这个优化也适用于共用该渲染路径的原生磨砂。移植补丁时需要确认两个着色器仍写入全部颜色通道，且每轮覆盖目标区域时仍关闭混合。
 
 ## 回退
 
@@ -63,7 +65,9 @@ touch ~/.config/disable-blur-app-shell
 
 ## 验证
 
-`./tests/render.sh` 使用独立 HOME、Xvfb、D-Bus 和软件渲染的嵌套 COSMIC。需要 xvfb、xauth、dbus-run-session、ImageMagick、desktop-file-utils、python3-gi-cairo。它测试设置保存、安装卸载，然后在条纹背景前创建白色窗口，对比关闭、低强度、高强度、再次关闭时的像素，并检查窗口外的条纹保持不变。测试不会切换当前桌面会话。
+`./tests/render.sh` 使用独立 HOME、Xvfb、D-Bus 和软件渲染的嵌套 COSMIC。需要 xvfb、xauth、dbus-run-session、ImageMagick、desktop-file-utils、python3-gi-cairo。它测试设置保存、安装卸载，然后在条纹背景前创建白色窗口，对比关闭、低强度、高强度、再次关闭时的像素，并检查窗口外的条纹保持不变。高强度时只改变背景颜色再还原，验证磨砂层同步更新。测试不会切换当前桌面会话。
+
+用 `ALL_BLUR_LEVELS=1 TEST_COMP=/path/to/cosmic-comp ./tests/render.sh` 可逐档检查 1–14 档的窗口内亮度和窗口外像素。测试会打印截图目录，便于对比两个版本。默认只测试第 1、14 档，保留 DAM 的截图集合。
 
 补丁中的 Rust 匹配测试可在解包后的 cosmic-comp 目录、配置好开发库路径后运行 `cargo +stable test --frozen --lib app_blur::tests`。
 

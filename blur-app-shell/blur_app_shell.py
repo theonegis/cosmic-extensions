@@ -38,7 +38,7 @@ class Panel(NamedTuple):
 
 PANELS = (
     Panel("cosmic-search-light", "COSMIC Search Light", "system-search-symbolic",
-          82, "Super + Space", "搜索 搜索框 聚焦"),
+          64, "Alt + Space", "搜索 搜索框 聚焦"),
     Panel("cosmic-switcher", "COSMIC Switcher", "focus-windows-symbolic",
           88, "Alt + Tab 和 Super + Tab", "切换器 窗口预览 应用切换"),
 )

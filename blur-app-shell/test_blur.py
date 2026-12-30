@@ -63,7 +63,7 @@ class Tests(unittest.TestCase):
         window = gui.Settings(app, {})
         self.addCleanup(window.destroy)
         search, switcher = window.rows[:2]
-        self.assertEqual([r.rule["opacity"] for r in (search, switcher)], [82, 88])
+        self.assertEqual([r.rule["opacity"] for r in (search, switcher)], [64, 88])
         self.assertTrue(search.switch.get_active())
         self.assertFalse(window.alias_box.get_visible())
         window.values["strength"][0].set_value(13)
@@ -82,7 +82,7 @@ class Tests(unittest.TestCase):
                           rules["layer:cosmic-search-light"]["opacity"]), (13, 68))
         other = rules["layer:cosmic-switcher"]
         self.assertEqual((other["strength"], other["opacity"], other["enabled"]), (2, 92, False))
-        window.search.set_text("super+space")
+        window.search.set_text("alt+space")
         window.filter_rows()
         self.assertIs(window.current, search)
 

@@ -305,3 +305,145 @@ diff -ruN a/src/shell/element/surface.rs b/src/shell/element/surface.rs
                      scanout_kind_eval(scanout_override, scanout_node, alpha),
                      push_above,
                      push_below,
+--- a/src/backend/render/wayland/blur_effect.rs
++++ b/src/backend/render/wayland/blur_effect.rs
+@@ -168,7 +168,7 @@
+         radii: [u8; 4],
+         strength: usize,
+     ) -> Result<Option<Self>, R::Error> {
+-        let region = vec![Rectangle::from_size(geometry.size.to_i32_round())];
++        let region = [Rectangle::from_size(geometry.size.to_i32_round())];
+
+         Self::internal(
+             renderer,
+@@ -213,7 +213,7 @@
+         renderer: &mut R,
+         state: &mut BlurState,
+         geometry: Rectangle<f64, Logical>,
+-        region: &Vec<Rectangle<i32, Logical>>,
++        region: &[Rectangle<i32, Logical>],
+         output_scale: f64,
+         radii: [u8; 4],
+         strength: usize,
+@@ -276,15 +276,16 @@
+             .is_some_and(|id| id == &renderer_id)
+             && state.offset == params.offset
+             && state.passes == params.passes
+-            && &state.region == region
++            && state.region == region
+             && state.src == src);
+
+-        state.renderer_id = Some(renderer_id);
+-        state.offset = params.offset;
+-        state.passes = params.passes;
+-        state.region = region.clone();
+-        state.src = src;
+         if dirty {
++            state.renderer_id = Some(renderer_id);
++            state.offset = params.offset;
++            state.passes = params.passes;
++            state.region.clear();
++            state.region.extend_from_slice(region);
++            state.src = src;
+             state.commit.increment();
+         }
+
+@@ -455,6 +456,9 @@
+             })
+             .flat_map(|rect| damage.iter().flat_map(move |r| r.intersection(rect)))
+             .collect::<Vec<_>>();
++        if damage.is_empty() {
++            return Ok(());
++        }
+         let cache = cache.expect("Framebuffer element without cache?");
+         let Some(texture) = cache.get::<BlurTexture<R::TextureId>>() else {
+             return Err(R::from_gles_error(GlesError::BlitError));
+@@ -566,28 +570,36 @@
+     }
+ }
+
+-/// What a blur step needs to clear. Each step only draws into the top-left corner, but the
+-/// shaders read a few texels past it (up to `offset`, plus one for linear filtering). Reads past
+-/// the left or top edge wrap around to the right or bottom edge (the textures use GL_REPEAT), so
+-/// we clear those strips too. That way every sample outside the drawn area still sees
+-/// transparent pixels, like when the whole texture was cleared.
+-fn clear_rects(
++/// Both blur shaders write RGBA without discard. Each pass declares the whole target
++/// opaque to Smithay (blending disabled), so only clear the sampling margin around it.
++/// Keep the opposite strips too for GL_REPEAT across the top and left edges.
++fn clear_blur_edges(
++    frame: &mut GlesFrame<'_, '_>,
+     target: Size<i32, Physical>,
+     full: Size<i32, Physical>,
+     offset: f64,
+-) -> [Rectangle<i32, Physical>; 4] {
++) -> Result<(), GlesError> {
++    if target == full {
++        return Ok(());
++    }
++
+     let margin = offset.ceil() as i32 + 2;
+     let (w, h) = (
+         (target.w + margin).min(full.w),
+         (target.h + margin).min(full.h),
+     );
+-    let (mw, mh) = (margin.min(full.w), margin.min(full.h));
+-    [
+-        Rectangle::from_size((w, h).into()),
+-        Rectangle::new((full.w - mw, 0).into(), (mw, h).into()),
+-        Rectangle::new((0, full.h - mh).into(), (w, mh).into()),
+-        Rectangle::new((full.w - mw, full.h - mh).into(), (mw, mh).into()),
+-    ]
++    // Clip wrapped strips against the near margins on small textures.
++    let (mw, mh) = (margin.min(full.w - w), margin.min(full.h - h));
++    frame.clear(
++        Color32F::TRANSPARENT,
++        &[
++            Rectangle::new((target.w, 0).into(), (w - target.w, target.h).into()),
++            Rectangle::new((0, target.h).into(), (w, h - target.h).into()),
++            Rectangle::new((full.w - mw, 0).into(), (mw, h).into()),
++            Rectangle::new((0, full.h - mh).into(), (w, mh).into()),
++            Rectangle::new((full.w - mw, full.h - mh).into(), (mw, mh).into()),
++        ],
++    )
+ }
+
+ fn render_blur(
+@@ -617,13 +629,11 @@
+             tex_size.to_logical(1, Transform::Normal).to_physical(1),
+             Transform::Normal,
+         )?;
+-        frame.clear(
+-            Color32F::new(0., 0., 0., 0.),
+-            &clear_rects(
+-                target_tex_size,
+-                tex_size.to_logical(1, Transform::Normal).to_physical(1),
+-                offset,
+-            ),
++        clear_blur_edges(
++            &mut frame,
++            target_tex_size,
++            tex_size.to_logical(1, Transform::Normal).to_physical(1),
++            offset,
+         )?;
+         frame.with_context(|gl| unsafe {
+             gl.TexParameteri(
+@@ -682,13 +692,11 @@
+             tex_size.to_logical(1, Transform::Normal).to_physical(1),
+             Transform::Normal,
+         )?;
+-        frame.clear(
+-            Color32F::new(0., 0., 0., 0.),
+-            &clear_rects(
+-                target_tex_size,
+-                tex_size.to_logical(1, Transform::Normal).to_physical(1),
+-                offset,
+-            ),
++        clear_blur_edges(
++            &mut frame,
++            target_tex_size,
++            tex_size.to_logical(1, Transform::Normal).to_physical(1),
++            offset,
+         )?;
+         frame.with_context(|gl| unsafe {
+             gl.TexParameteri(
