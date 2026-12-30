@@ -8,7 +8,7 @@
 | --- | --- |
 | [Blur App Shell](blur-app-shell/) | 分别调整普通应用、Search Light 和 Switcher 的磨砂强度与不透明度。标题栏字体跟随主题，窗口按类型处理圆角、描边和阴影。 |
 | [COSMIC Auto Build](cosmic-auto-build/) | 升级后逐项检查补丁，按需重建合成器、文件管理器、桌面图标和已接入的面板。支持原版回退与视觉回归测试。 |
-| [COSMIC Search Light](cosmic-search-light/) | 按 `Super + Space` 默认显示 7 个常用应用，单击即可启动，按 Tab 可调整数量。支持搜索应用、设置和文件，计算或运行命令。单按 Super 保留系统搜索。 |
+| [COSMIC Search Light](cosmic-search-light/) | `Super + Space` 根据近期搜索频率动态推荐应用，默认最多显示 7 个，单击即可启动，按 Tab 可调整数量。支持搜索应用、设置和文件，计算或运行命令。单按 Super 保留系统搜索。 |
 | [COSMIC Icon Fix](cosmic-icon-fix/) | 修复工作区预览、应用切换与窗口切换中误显示通用齿轮的问题，兼容 Unite App Icons。 |
 | [COSMIC Switcher](cosmic-switcher/) | 用 `Super + Tab` 按应用切换，或用 `Alt + Tab` 跨显示器和工作区查看窗口。实时预览在固定底板内等比居中，支持 DAM 服务管理。 |
 | [COSMIC Window State](cosmic-window-state/) | 按应用记住 Wayland 与 XWayland 浮动主窗口的位置、大小和最大化状态，修复部分 Wayland 窗口从最大化切到分屏时尺寸不变的问题。 |

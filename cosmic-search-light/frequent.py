@@ -1,10 +1,9 @@
-"""Local Search Light suggestions. Only successful application launches count."""
+"""Local Search Light suggestions. Count apps opened from nonempty search results."""
 from dataclasses import replace
 import json
 import math
 import os
 from pathlib import Path
-import re
 import tempfile
 import time
 
@@ -33,7 +32,6 @@ class FrequentApps:
         state = state or Path(GLib.get_user_state_dir())
         self.setting = config / 'cosmic-search-light/frequent-count'
         self.history = state / 'cosmic-search-light/frequent.json'
-        self.pins = config / 'cosmic/com.system76.CosmicAppList/v1/favorites'
         self.count = DEFAULT_COUNT
         try:
             value = int(self.setting.read_text())
@@ -88,14 +86,4 @@ class FrequentApps:
             return math.log2(score) - max(0, now - last) / HALF_LIFE, last
 
         ordered = sorted(scores, key=rank, reverse=True)
-        if len(ordered) < self.count:
-            try:
-                pins = self.pins.read_text()
-            except (OSError, UnicodeError):
-                pins = ''
-            for name in re.findall(r'"([^"\n]+)"', pins):
-                key = name.removesuffix('.desktop') + '.desktop'
-                if key in self.apps and key not in ordered:
-                    ordered.append(key)
-        return [replace(self.apps[key], source='常用应用' if key in scores else '已固定')
-                for key in ordered[:self.count]]
+        return [replace(self.apps[key], source='常用应用') for key in ordered[:self.count]]

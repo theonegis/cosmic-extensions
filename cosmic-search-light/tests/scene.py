@@ -1,6 +1,5 @@
 """Pattern and panel for the isolated nested compositor test."""
 import sys
-import json
 from pathlib import Path
 import gi
 gi.require_version('Gtk', '3.0')
@@ -54,8 +53,9 @@ def foreground():
             elif mode == 'small':
                 ui.changed()
             elif mode == 'suggestions':
-                ui.frequent.pins = home / 'test-favorites'
-                ui.frequent.pins.write_text(json.dumps(list(ui.catalog.applications)[:7]))
+                ui.frequent.history = home / 'test-searches.json'
+                for app_id in list(ui.catalog.applications)[:8]:
+                    ui.frequent.record(app_id)
                 ui.changed()
                 assert len(ui.items) == 7
             elif mode == 'stop':

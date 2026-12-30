@@ -393,7 +393,9 @@ class Light:
             if item.kind == 'app':
                 if not value.launch([], context):
                     raise OSError('无法启动应用')
-                self.frequent.record(value.get_id())
+                # Opening a suggestion must not reinforce its own ranking.
+                if not self.suggested:
+                    self.frequent.record(value.get_id())
             elif item.kind == 'file':
                 Gio.AppInfo.launch_default_for_uri(value.as_uri(), context)
             elif item.kind == 'run':

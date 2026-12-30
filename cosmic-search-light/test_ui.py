@@ -1,5 +1,4 @@
 """Offscreen tests. No global keys, clipboard or live apps are invoked."""
-import json
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -28,8 +27,9 @@ class OverlayTest(unittest.TestCase):
             info.get_id.return_value = f'test{i}.desktop'
             self.apps[info.get_id()] = Result(str(i), '应用', 'folder', 'app', info)
         self.store = FrequentApps(self.apps, self.home, self.home)
-        self.store.pins.parent.mkdir(parents=True)
-        self.store.pins.write_text(json.dumps(list(self.apps)))
+        for i in reversed(range(7)):
+            self.store.record(f'test{i}.desktop')
+        self.before = self.store.history.read_bytes()
         self.enterContext(patch('light.FrequentApps', return_value=self.store))
         self.win = Gtk.OffscreenWindow()
         self.ui = Light(self.win, True)
@@ -76,11 +76,26 @@ class OverlayTest(unittest.TestCase):
         self.key(Gdk.KEY_Escape)
         self.assertEqual(len(ui.items), 5)
         self.assertEqual(FrequentApps(self.apps, self.home, self.home).count, 5)
-        self.assertFalse(self.store.history.exists())
+        self.assertEqual(self.store.history.read_bytes(), self.before)
         ui.rows.emit('row-activated', ui.rows.get_row_at_index(3))
         self.launchers[3].launch.assert_called_once()
         self.assertFalse(self.win.get_visible())
-        self.assertEqual(self.store.suggestions()[0].title, '3')
+        self.assertEqual(self.store.history.read_bytes(), self.before)
+
+    def test_empty_apps_prefix_does_not_boost_suggestion(self):
+        self.ui.entry.set_text('a ')
+        self.key(Gdk.KEY_Down)
+        self.ui.entry.emit('activate')
+        self.launchers[1].launch.assert_called_once()
+        self.assertEqual(self.store.history.read_bytes(), self.before)
+
+    def test_click_search_result_changes_next_ranking(self):
+        ui = self.ui
+        with patch.object(ui.catalog, 'search', return_value=[self.apps['test5.desktop']]):
+            ui.entry.set_text('test')
+            ui.rows.emit('row-activated', ui.rows.get_row_at_index(0))
+        self.launchers[5].launch.assert_called_once()
+        self.assertEqual(FrequentApps(self.apps, self.home, self.home).suggestions()[0].title, '5')
 
     def test_empty_modes_and_record_search(self):
         ui = self.ui
@@ -91,14 +106,16 @@ class OverlayTest(unittest.TestCase):
         self.assertEqual(len(ui.items), 7)
         with patch.object(ui.catalog, 'search', return_value=[self.apps['test8.desktop']]):
             ui.entry.set_text('a test')
-            self.assertFalse(self.store.history.exists())
+            self.assertEqual(self.store.history.read_bytes(), self.before)
             ui.entry.emit('activate')
         self.assertEqual(self.store.suggestions()[0].title, '8')
 
     def test_failed_launch_does_not_count(self):
+        with patch.object(self.ui.catalog, 'search', return_value=[self.apps['test0.desktop']]):
+            self.ui.entry.set_text('a test')
         self.launchers[0].launch.return_value = False
         self.ui.entry.emit('activate')
-        self.assertFalse(self.store.history.exists())
+        self.assertEqual(self.store.history.read_bytes(), self.before)
         self.assertTrue(self.ui.status.get_visible())
 
     def test_cancel_files_and_ime(self):

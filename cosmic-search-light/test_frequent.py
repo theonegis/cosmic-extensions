@@ -22,16 +22,16 @@ class FrequentTest(unittest.TestCase):
     def test_first_open_and_settings(self):
         store = self.store
         self.assertEqual(store.suggestions(), [])
-        store.pins.parent.mkdir(parents=True)
-        store.pins.write_text('["removed", "app3", "app3.desktop", "app2", "app1", "app0", '
-                              '"app4", "app5", "app6", "app7", "app8", "app9",]')
-        self.assertEqual([r.value for r in store.suggestions()], [3, 2, 1, 0, 4, 5, 6])
+        pins = self.home / 'cosmic/com.system76.CosmicAppList/v1/favorites'
+        pins.parent.mkdir(parents=True)
+        pins.write_text('["app3", "app2", "app1", "app0"]')
+        self.assertEqual(store.suggestions(), [])
         self.assertFalse(store.history.exists())
         store.record('app8.desktop')
         store.set_count(3)
         items = self.reopen().suggestions()
-        self.assertEqual([r.value for r in items], [8, 3, 2])
-        self.assertEqual([r.source for r in items], ['常用应用', '已固定', '已固定'])
+        self.assertEqual([r.value for r in items], [8])
+        self.assertEqual(items[0].source, '常用应用')
         self.assertEqual(self.apps['app8.desktop'].source, '应用')
         store.set_count(0)
         store.record('app2.desktop')
@@ -39,6 +39,14 @@ class FrequentTest(unittest.TestCase):
         self.assertNotIn('app2.desktop', store.records())
         store.set_count(1000)
         self.assertEqual(self.reopen().count, MAX_COUNT)
+
+    def test_more_searches_displace_a_top_seven_app(self):
+        with patch('frequent.time.time', side_effect=range(100, 111)):
+            for i in range(8):
+                self.store.record(f'app{i}.desktop')
+            self.assertEqual([r.value for r in self.reopen().suggestions()], [7, 6, 5, 4, 3, 2, 1])
+            self.store.record('app0.desktop')
+            self.assertEqual([r.value for r in self.reopen().suggestions()], [0, 7, 6, 5, 4, 3, 2])
 
     def test_recency_frequency_and_removal(self):
         store = self.store
