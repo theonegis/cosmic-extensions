@@ -320,7 +320,7 @@
              None => (alpha, blur_strength, scanout_override),
 --- /dev/null
 +++ b/src/shell/element/surface/frame.rs
-@@ -0,0 +1,383 @@
+@@ -0,0 +1,388 @@
 +// Window geometry drives placement and input. Only change the rectangles
 +// used to paint a standalone window, its focus ring and its shadow.
 +use super::{
@@ -649,7 +649,12 @@
 +        }
 +        let native = super::surface_corners(data, bounds.size).filter(|r| *r != [0; 4]);
 +        let radii = native.unwrap_or_else(|| fallback.map(|r| r.min(limit)));
-+        let clip = !edges.rounded && native.is_none() && radii != [0; 4];
++        // A short outer row can belong to a rounded border around a square
++        // fill (Warp). Only outlined main windows supply geometry here.
++        // With no client shadow or declared radius, enforce the same mask
++        // as the system outline even when the outer row looks rounded.
++        let mask_body = geometry.is_some() && !edges.shadow;
++        let clip = (mask_body || !edges.rounded) && native.is_none() && radii != [0; 4];
 +        Some(Shape {
 +            bounds,
 +            radii,

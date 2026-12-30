@@ -112,7 +112,8 @@ int main(int argc,char **argv) {
     if (!strcmp(mode,"halo-offset") || !strcmp(mode,"halo-hidpi")) {
         left=7; right=35; top_margin=13; bottom=41;
     }
-    if (!strcmp(mode,"alpha-solid") || !strcmp(mode,"opaque-understated"))
+    int inset_square = !strcmp(mode,"inset-square") || !strcmp(mode,"inset-square-hidpi");
+    if (!strcmp(mode,"alpha-solid") || !strcmp(mode,"opaque-understated") || inset_square)
         left=right=top_margin=bottom=0;
     int solid=cover || !strncmp(mode,"popup",5) || !strcmp(mode,"plain") || !strcmp(mode,"wl-document") ||
               !strcmp(mode,"wl-csd") || !strcmp(mode,"wl-ssd");
@@ -137,6 +138,14 @@ int main(int argc,char **argv) {
     for(int y=0;y<H*scale;y++) for(int x=0;x<W*scale;x++) {
         int inside=x>=left*scale && x<(W-right)*scale &&
                    y>=top_margin*scale && y<(H-bottom)*scale;
+        // Warp's one-logical-pixel frame stops short of each corner.
+        // The solid terminal background immediately inside it stays square.
+        if (inset_square) {
+            int dx = x < W*scale/2 ? x : W*scale-1-x;
+            int dy = y < H*scale/2 ? y : H*scale-1-y;
+            if ((dx < scale && dy < 6*scale) || (dy < scale && dx < 6*scale))
+                inside=0;
+        }
         if (rounded && inside) {
             int dx=7-2*((x<W/2?x:W-1-x)-left);
             int dy=7-2*((y<H/2?y:H-1-y)-top_margin);

@@ -33,6 +33,7 @@ wayland-scanner client-header "$dec_xml" "$HOME/xdg-decoration.h"
 wayland-scanner private-code "$dec_xml" "$HOME/xdg-decoration.c"
 cc -I"$HOME" tests/frame-client.c "$HOME/xdg-decoration.c" "$HOME/xdg-dialog.c" "$HOME/xdg-shell.c" -lwayland-client -o "$HOME/client"
 modes=(plain wl-csd wl-ssd wl-splash wl-welcome wl-document geometry geometry-offset geometry-wide geometry-one geometry-union geometry-hidpi
+       inset-square inset-square-hidpi
        unhinted late-body alpha-full alpha-solid halo-offset halo-hidpi opaque-understated input input-thin input-split input-subtract opaque-inset modal nonmodal nonmodal-geometry gtk-main modal-geometry fixed fixed-geometry modal-shadow popup popup-shadow popup-round popup-round-wide popup-round-shadow popup-white maximized fullscreen geometry-partial modal-round modal-round-shadow modal-hidpi-border modal-gains-shadow modal-loses-shadow)
 for mode in "${modes[@]}"; do
     "$HOME/client" "$mode" & fg=$!
@@ -213,6 +214,7 @@ for mode in ('modal','modal-geometry','nonmodal','nonmodal-geometry','fixed','fi
 # Exercise symmetric and asymmetric shadow extents. From white toward the exterior
 # expect the 1px COSMIC line immediately followed by the continuous focus band.
 for mode in ('unhinted','late-body','alpha-full','alpha-solid','halo-offset','halo-hidpi','opaque-understated',
+             'inset-square','inset-square-hidpi',
              'input','input-thin','input-split','input-subtract','opaque-inset',
              'plain','wl-csd','wl-document','xplain','xborder','xno-title','wps-main','wps-doc','wps-standalone',
              'geometry','geometry-partial','geometry-one','geometry-union','geometry-hidpi','gtk-main','xframe-csd','xargb','xargb-frame','xframe','geometry-offset','geometry-wide','xframe-offset','xframe-wide'):
@@ -221,7 +223,8 @@ for mode in ('unhinted','late-body','alpha-full','alpha-solid','halo-offset','ha
     midlines=([im.getpixel((x,300)) for x in range(1280)],
               [im.getpixel((640,y)) for y in range(800)])
     expected = {'offset': (618,376), 'wide': (580,388), 'one': (660,419)}.get(mode.split('-')[-1], (620,390))
-    if mode in ('plain','wl-csd','wl-document','xplain','xborder','xno-title','wps-main','wps-doc','wps-standalone'):
+    if mode in ('plain','wl-csd','wl-document','inset-square','inset-square-hidpi',
+                'xplain','xborder','xno-title','wps-main','wps-doc','wps-standalone'):
         expected=(660,430)
     expected={'input-thin':(656,427), 'input-subtract':(660,419),
               'alpha-solid':(660,430), 'opaque-understated':(660,430),
@@ -236,7 +239,19 @@ for mode in ('unhinted','late-body','alpha-full','alpha-solid','halo-offset','ha
             assert side[pos-1] not in (side[0],white,(0,0,0)),mode
             if mode in ('plain','wl-csd','xplain'):
                 assert len(set(side[pos-45:pos-5]))>=3,(mode,'missing main shadow')
-    left,top=(line.index(white) for line in midlines)
-    assert im.getpixel((left,top))!=white, (mode,'square corner')
+    # Check one pixel inside the outline, where a square fill can protrude
+    # even if the client's outermost row and column appear rounded.
+    xs,ys=((line.index(white),len(line)-1-line[::-1].index(white)) for line in midlines)
+    if mode.startswith('inset-square'):
+        # The antialiased focus ring can partially cover a leak. Compare
+        # against an equally sized, fully clipped body on the same output.
+        reference=Image.open(Path.home() / 'plain.png').convert('RGB')
+    for x in xs:
+        for y in ys:
+            assert im.getpixel((x,y))!=white, (mode,'square corner',x,y)
+            if mode.startswith('inset-square'):
+                actual=im.getpixel((x,y))
+                expected=reference.getpixel((x,y))
+                assert max(abs(a-b) for a,b in zip(actual,expected))<=2, (mode,x,y,actual,expected)
     print('flush edges:',mode)
 PY
