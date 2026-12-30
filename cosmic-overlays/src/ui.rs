@@ -34,6 +34,7 @@ pub struct Panel {
     pub history: History,
     pub apps: RefCell<Vec<App>>,
     pub rows: RefCell<Vec<Row>>,
+    pub menu: RefCell<Option<gtk::Popover>>,
     pub buttons: RefCell<Vec<gtk::Button>>,
     pub textures: RefCell<std::collections::HashMap<(usize, i32, i32), gdk::Texture>>,
     pub scale: Cell<i32>,
@@ -206,6 +207,7 @@ impl Panel {
             history: History::new(),
             apps: RefCell::default(),
             rows: RefCell::default(),
+            menu: RefCell::default(),
             buttons: RefCell::default(),
             textures: RefCell::default(),
             scale: Cell::new(scale),
@@ -352,6 +354,21 @@ impl Panel {
             ),
         );
     }
+    pub fn remove_icon(self: &Rc<Self>, id: &str) {
+        // Don't wait for GIO's catalog change. Invalidate index-based work
+        // before compacting the grid and keep the current search and row.
+        self.close_menu();
+        self.generation.set(self.generation.get() + 1);
+        self.apps.borrow_mut().retain(|a| a.id != id);
+        self.textures.borrow_mut().clear();
+        let scroll = self.scroll.vadjustment();
+        let y = scroll.value();
+        self.changed();
+        scroll.set_value(y);
+        self.entry.grab_focus_without_selecting();
+        self.invalidate();
+    }
+
     fn invalidate(self: &Rc<Self>) {
         self.dirty.set(true);
         if self.refresh_id.borrow().is_some() {
@@ -455,6 +472,7 @@ impl Panel {
         if !self.win.is_visible() {
             return;
         }
+        self.close_menu();
         self.win.set_visible(false);
         self.stop_search();
         self.entry.reset_im_context();
@@ -480,6 +498,14 @@ impl Panel {
         {
             self.toggle(false);
             return true;
+        }
+        if self
+            .menu
+            .borrow()
+            .as_ref()
+            .is_some_and(|menu| menu.is_visible())
+        {
+            return false;
         }
         if self.composing.get() {
             return false;

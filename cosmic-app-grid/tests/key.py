@@ -23,7 +23,10 @@ assert display
 lib.XSetInputFocus(display, int(match[1], 16), 1, 0)
 lib.XSync(display, 0)
 xt = CDLL('libXtst.so.6')
-positions = {'hover': (1177, 212), 'inside': (100, 120), 'outside': (100, 46)}
+positions = {
+    "menu": (100, 205), "pin": (112, 275), "hide": (112, 235),
+    "hover": (1177, 212), "inside": (100, 120), "outside": (100, 46),
+}
 action = sys.argv[1]
 x, y = positions.get(action, (535, 50))
 xt.XTestFakeMotionEvent(display, -1, x, y, 0)
@@ -31,7 +34,7 @@ lib.XSync(display, 0)
 time.sleep(.08)
 if action != 'hover':
     if action in positions:
-        send, codes = xt.XTestFakeButtonEvent, [1]
+        send, codes = xt.XTestFakeButtonEvent, [3 if action == 'menu' else 1]
     else:
         send = xt.XTestFakeKeyEvent
         codes = [lib.XKeysymToKeycode(display, lib.XStringToKeysym(k.encode()))

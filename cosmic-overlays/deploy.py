@@ -123,11 +123,18 @@ exec "$HOME/.local/lib/{name}/cosmic-overlays" {mode}
             f'"$HOME/.local/lib/{name}/cosmic-overlays" {mode}'.encode(),
             f'/usr/bin/python3 -B -s "$HOME/.local/lib/{name}/{mode}.py"'.encode())
 
+        self.original_wrapper = self.wrapper
+        if mode == "grid":
+            self.wrapper = self.wrapper.replace(b'activate() {', b'''if [ "$1" = --unhide ]; then
+    exec "$HOME/.local/lib/cosmic-app-grid/cosmic-overlays" grid "$@"
+fi
+activate() {''')
+
     def check_target(self, entry, folder, legacy):
         if os.geteuid() == 0:
             raise ValueError('请使用普通桌面用户')
         if (entry.is_symlink() or folder.is_symlink() or
-                (entry.exists() and entry.read_bytes() not in (legacy, self.previous_wrapper, self.wrapper))):
+                (entry.exists() and entry.read_bytes() not in (legacy, self.previous_wrapper, self.original_wrapper, self.wrapper))):
             raise ValueError('已有其他安装入口，未覆盖')
 
     def verify_target(self, entry, folder):

@@ -415,6 +415,7 @@ impl Panel {
         let n = rows.len();
         let (w, h) = self.viewport.get();
         let (width, height, row, icon) = dimensions((w, h), n);
+        self.close_menu();
         self.buttons.borrow_mut().clear();
         while let Some(c) = self.tiles.first_child() {
             self.tiles.remove(&c)
@@ -449,7 +450,10 @@ impl Panel {
             b.set_height_request(row);
             b.set_hexpand(true);
             if self.grid {
-                grid_item(self, &b, r, (width - 36) / 10, row, icon)
+                grid_item(self, &b, r, (width - 36) / 10, row, icon);
+                if let Action::App(app) = r.action {
+                    self.enable_menu(&b, self.apps.borrow()[app].id.clone());
+                }
             } else {
                 light_item(&b, r)
             }

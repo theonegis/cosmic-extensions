@@ -75,3 +75,19 @@ scrollbar.vertical slider:active {
 #panel #source {font-size:13px;color:@muted;}
 #panel .chosen #source, #panel #enter,#panel #mode {color:@highlight;}
 #panel #enter {font-family:"DejaVu Sans";font-size:18px;}
+#app-actions contents {
+    background:alpha(@surface,0.98); border:1px solid alpha(@ink,0.15);
+    border-radius:13px; padding:5px; box-shadow:0 4px 15px rgba(0,0,0,0.16);
+}
+#grid-panel #app-actions button, #app-actions checkbutton {
+    padding:0 11px; min-height:36px; border-radius:8px; margin:0;
+}
+#grid-panel #app-actions button:hover, #app-actions checkbutton:hover {
+    background:alpha(@accent,0.13); box-shadow:none;
+}
+#app-actions checkbutton check {
+    min-width:14px; min-height:14px; border-radius:3px; margin:0 9px 0 0;
+    background:transparent; border:1px solid alpha(@ink,0.52); box-shadow:none;
+}
+#grid-panel #app-actions checkbutton check:checked {border-color:@highlight; color:@highlight;}
+#app-actions #error {padding:3px 10px; font-size:12px; color:@muted;}

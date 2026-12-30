@@ -1,3 +1,5 @@
+mod desktop;
+mod menu;
 mod providers;
 mod results;
 mod settings;
@@ -7,7 +9,7 @@ use gtk::{gio, glib, prelude::*};
 use ui::Panel;
 
 fn main() -> glib::ExitCode {
-    let mut args = std::env::args();
+    let mut args = std::env::args().peekable();
     args.next();
     let (grid, name, id) = match args.next().as_deref() {
         Some("grid") => (true, "cosmic-app-grid", "io.github.theonegis.CosmicAppGrid"),
@@ -21,6 +23,21 @@ fn main() -> glib::ExitCode {
             return glib::ExitCode::FAILURE;
         }
     };
+    if grid && args.peek().map(String::as_str) == Some("--unhide") {
+        return match args.nth(1) {
+            Some(id) => match desktop::unhide(&id) {
+                Ok(()) => glib::ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("{e}");
+                    glib::ExitCode::FAILURE
+                }
+            },
+            None => {
+                eprintln!("请指定应用的 .desktop 文件名");
+                glib::ExitCode::FAILURE
+            }
+        };
+    }
     glib::set_prgname(Some(name));
     let app = gtk::Application::builder().application_id(id).build();
     app.connect_startup(move |app| {
