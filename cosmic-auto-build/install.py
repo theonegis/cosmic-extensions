@@ -58,11 +58,11 @@ def launchers():
 def visual_files():
     # Only distribute the test clients and runner, never local captures or builds.
     yield "visual.py", ROOT/"visual.py"
-    for rel in ("blur-app-shell/test_blur.py", "blur-app-shell/blur_app_shell.py",
-                "blur-app-shell/install.py", "cosmic-search-light/tests/scene.py"):
+    for rel in ("blur-app-shell/test_blur.py",
+                "blur-app-shell/install.py"):
         yield "fixtures/"+rel, ROOT.parent/rel
     for path in (ROOT.parent/"blur-app-shell/tests").iterdir():
-        if path.suffix in (".sh", ".py", ".c") and path.is_file() and not path.is_symlink():
+        if path.name != "settings.sh" and path.suffix in (".sh", ".py", ".c") and path.is_file() and not path.is_symlink():
             yield "fixtures/"+str(path.relative_to(ROOT.parent)), path
 
 

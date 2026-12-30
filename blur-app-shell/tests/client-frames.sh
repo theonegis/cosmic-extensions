@@ -38,7 +38,7 @@ modes=(plain wl-csd wl-ssd wl-splash wl-welcome wl-document geometry geometry-of
 for mode in "${modes[@]}"; do
     "$HOME/client" "$mode" & fg=$!
     sleep 1
-    import -window root "$HOME/$mode.png"
+    python3 tests/capture.py "$mode"
     kill "$fg"
     wait "$fg" || :
     sleep .18
@@ -129,7 +129,7 @@ modes=(xplain xborder xno-title xtitle xall xframe-csd xargb xargb-frame xargb-m
 for mode in "${modes[@]}"; do
     DISPLAY="$display" "$HOME/xclient" "$mode" & fg=$!
     sleep 1.2
-    import -window root "$HOME/$mode.png"
+    python3 tests/capture.py "$mode"
     kill "$fg"
     wait "$fg" || :
     sleep .18

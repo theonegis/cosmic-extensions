@@ -5,9 +5,11 @@ cd "$(dirname "$0")/.."
 if [[ ${1:-} != --inside ]]; then
     export PATH="$PWD/build/deps/usr/bin:$PATH" LD_LIBRARY_PATH="$PWD/build/deps/usr/lib/x86_64-linux-gnu"
     unset WAYLAND_DISPLAY COSMIC_SESSION_SOCK DBUS_SESSION_BUS_ADDRESS COSMIC_SEARCH_LIGHT_BLUR
+    export TEST_LIGHT=${TEST_LIGHT:-"$HOME/.local/lib/cosmic-search-light/cosmic-overlays"}
     export HOME="$(mktemp -d "$PWD/build/session-XXXXXX")"
     echo "Test images in $HOME"
     export XDG_RUNTIME_DIR="$HOME/run" GDK_BACKEND=x11 COSMIC_BACKEND=winit LIBGL_ALWAYS_SOFTWARE=1
+    export XDG_STATE_HOME="$HOME/.local/state" GSK_RENDERER=cairo
     export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache" XDG_DATA_HOME="$HOME/.local/share"
     export GDK_DEBUG=no-portals GTK_A11Y=none XDG_CURRENT_DESKTOP=Test NO_AT_BRIDGE=1 GIO_USE_VFS=local
     mkdir -m700 "$XDG_RUNTIME_DIR"
@@ -24,41 +26,37 @@ sleep 2
 socket=$(find "$XDG_RUNTIME_DIR" -type s -name 'wayland-*' -print -quit)
 [[ -n $socket ]]
 export WAYLAND_DISPLAY="${socket##*/}"
-echo init > "$HOME/phase"
-scene=../cosmic-search-light/tests/scene.py
-python3 "$scene" backdrop & bg=$!
+python3 tests/stripes.py & bg=$!
 sleep 1
-RUST_LOG=cosmic_switcher=debug ../cosmic-switcher/target/debug/cosmic-switcher 2>"$HOME/switch.log" & switcher=$!
+RUST_LOG=cosmic_switcher=debug ../cosmic-switcher/target/release/cosmic-switcher 2>"$HOME/switch.log" & switcher=$!
 send() {
     busctl --user --timeout=3 call local.cosmic.Switcher /local/cosmic/Switcher org.freedesktop.DbusActivation ActivateAction 'sasa{sv}' "$1" 0 0
 }
+# Match the light test card without changing the switcher or the user's theme.
+light_config="$HOME/light-config"
+mode="$light_config/cosmic/com.system76.CosmicTheme.Mode/v1"
+mkdir -p "$mode" "$light_config/gtk-4.0" "$XDG_CONFIG_HOME/blur-app-shell"
+echo false > "$mode/is_dark"
+printf '[Settings]\ngtk-cursor-blink=false\n' > "$light_config/gtk-4.0/settings.ini"
+ln -s "$XDG_CONFIG_HOME/blur-app-shell" "$light_config/blur-app-shell"
 for pair in '1 14' '14 1'; do
     read -r a b <<< "$pair"
-    GDK_BACKEND=x11 python3 - "$a" "$b" <<'PY'
-import sys
-import blur_app_shell as ui
-app = ui.Gtk.Application(application_id="org.example.PanelControls")
-app.register()
-win = ui.Settings(app, ui.read_rules(ui.CONFIG))
-for row, strength in zip(win.rows, sys.argv[1:]):
-    assert row.is_panel
-    win.apps.select_row(row)
-    win.values['opacity'][0].set_value(50)
-    win.values['strength'][0].set_value(int(strength))
-win.destroy()
-PY
+    # Rust controls and persistence are tested separately in tests/settings.sh.
+    cat >"$XDG_CONFIG_HOME/blur-app-shell/rules.json" <<JSON
+{"layer:cosmic-search-light":{"enabled":true,"opacity":50,"strength":$a,"aliases":[]},
+ "layer:cosmic-switcher":{"enabled":true,"opacity":50,"strength":$b,"aliases":[]}}
+JSON
     sleep 0.6
     send mapped
     sleep 3
     import -window root "$HOME/switch-$b.png"
     send cancel
     sleep 0.6
-    echo init > "$HOME/phase"
-    python3 "$scene" panel & light=$!
+    XDG_CONFIG_HOME="$light_config" "$TEST_LIGHT" light & light=$!
     sleep 2
     import -window root "$HOME/search-$a.png"
-    echo stop > "$HOME/phase"
-    wait "$light"
+    kill "$light"
+    wait "$light" || [[ $? == 143 ]]
     unset light
     sleep 0.5
 done

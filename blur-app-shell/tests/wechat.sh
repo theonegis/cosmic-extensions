@@ -25,8 +25,8 @@ echo "$HOME"
 for kind in main main-alpha main-shadow picker picker-solid control control-shadow; do
     WAYLAND_DEBUG=client python3 tests/wechat-window.py "$kind" >"$HOME/$kind.log" 2>&1 & fg=$!
     sleep 1.4
+    python3 tests/capture.py "$kind"
     grep 'set_app_id' "$HOME/$kind.log" | head -1
-    import -window root "$HOME/$kind.png"
     kill "$fg"
     wait "$fg" || :
     sleep .35

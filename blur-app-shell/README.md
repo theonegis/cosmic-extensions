@@ -1,18 +1,28 @@
 # Blur App Shell
 
-为 Pop!_OS 26.04 上的 COSMIC 窗口单独设置背景模糊。项目包含 GTK 4 中文设置程序和一个针对 `cosmic-comp` 的编译期补丁，使用合成器自带的背景模糊着色器。适配版本为 `0.1~1798052684~26.04~2b5c481`，架构为 amd64。
+为 Pop!_OS 26.04 上的 COSMIC 窗口单独设置背景模糊。项目包含 Rust + GTK 4 中文设置程序和一个针对 `cosmic-comp` 的编译期补丁，使用合成器自带的背景模糊着色器。适配版本为 `0.1~1798052684~26.04~2b5c481`，架构为 amd64。
 
 ## 使用
 
-在项目目录运行以下命令可以先看设置页。未载入补丁时只能保存规则。
+### 只升级设置窗口
+
+在本目录执行以下命令。设置程序使用 GTK 4.12 及以上版本，编译需要 Rust、Cargo、pkg-config 和 GTK 4 开发包（如 `libgtk-4-dev`）。缺少系统开发包时会尝试复用相邻 `cosmic-overlays/build/pkgconfig` 中已准备的开发文件。
 
 ```sh
-./blur_app_shell.py
+./build-settings.sh
+./install.py --ui-only
 ```
 
-如果已有 `build/cosmic-comp`，可直接运行安装命令。安装后保存工作，注销并重新登录 COSMIC，在启动器中搜索“应用背景模糊”。
+已有安装（包括 DAM 管理的合成器）使用此方式。下次打开“应用背景模糊”即生效，无需注销。安装器只替换 `~/.local/bin/blur-app-shell`，保留桌面入口、合成器及原有规则。升级时校验旧版本或安装清单，检测到其他修改会停止替换。
+
+也可直接运行 `./build/ui-target/release/blur-app-shell` 预览，附加 `--list` 可列出浮层及应用。窗口按需启动，未载入补丁时只能保存规则。
+
+### 首次独立安装
+
+先按下文构建合成器。已有 `build/cosmic-comp` 后，运行以下命令。安装后保存工作，注销并重新登录 COSMIC，在启动器中搜索“应用背景模糊”。
 
 ```sh
+./build-settings.sh
 ./install.py
 ```
 
@@ -33,7 +43,7 @@
 
 ### 普通应用
 
-- 默认列出当前桌面应用菜单可见的 GUI 启动项，包括已导出桌面入口的 Flatpak。隐藏项、纯终端项和没有桌面入口的程序不列出。运行 `./blur_app_shell.py --list` 查看 ID 与名称。
+- 默认列出当前桌面应用菜单可见的 GUI 启动项，包括已导出桌面入口的 Flatpak。隐藏项、纯终端项和没有桌面入口的程序不列出。运行 `blur-app-shell --list` 查看 ID 与名称。
 - 左侧开关独立生效。关闭开关会恢复应用和系统原有行为，因此系统原生模糊可能仍然可见。
 - 预设“磨砂效果”为 10 档、82%，「玻璃效果」为 4 档、68%。手动调整会记住自定义值。厚度范围为 1–14，不透明度为 20%–100%。示意图不读取桌面内容。
 - 合成器无法区分应用自行绘制的背景与文字。降低不透明度会影响整个客户区，背景窗口也可能透出来。对已有透明背景的终端等程序，建议从 100% 开始。完全不透明的应用在 100% 时会遮住模糊层。
@@ -55,7 +65,7 @@ touch ~/.config/disable-blur-app-shell
 
 ## 从源码构建
 
-需要 Rust stable ≥ 1.95、Cargo、C/C++ 构建工具、pkg-config、patch、启用了 Pop!_OS 源码索引的 APT 和数 GB 可用空间。设置页依赖 python3-gi、gir1.2-gtk-4.0、python3-pil。编译依赖见本机 `apt-cache showsrc cosmic-comp` 中的 Build-Depends。脚本在缺少常用开发包时尝试将它们下载解包至 build/deps，不使用 sudo。
+需要 Rust stable ≥ 1.95、Cargo、C/C++ 构建工具、pkg-config、patch、启用了 Pop!_OS 源码索引的 APT 和数 GB 可用空间。设置程序运行时依赖 GTK 4.12 或更高版本。编译依赖见本机 `apt-cache showsrc cosmic-comp` 中的 Build-Depends。脚本在缺少常用开发包时尝试将它们下载解包至 build/deps，不使用 sudo。
 
 ```sh
 ./build.sh
@@ -64,6 +74,8 @@ touch ~/.config/disable-blur-app-shell
 构建脚本校验源包 SHA-256，应用 `cosmic-comp.patch`，从随包提供的 vendor.tar 离线编译 Rust 依赖。可通过 `JOBS=2 ./build.sh` 限制并行度。更换补丁后请使用干净构建目录。接入 [DAM 自动维护](../cosmic-auto-build/) 后，系统升级会触发重建，失败时下次登录使用系统版。独立安装仍需手动移植。
 
 ## 验证
+
+运行 `./tests/settings.sh` 可在独立 HOME、Xvfb 和 D-Bus 会话中验证新版规则读写、搜索、开关、预设、别名及安装回退，并检查已构建程序的应用列表。使用 Xvfb、xauth、dbus-run-session 和 desktop-file-utils。
 
 `./tests/render.sh` 使用独立 HOME、Xvfb、D-Bus 和软件渲染的嵌套 COSMIC。需要 xvfb、xauth、dbus-run-session、ImageMagick、desktop-file-utils、python3-gi-cairo。它测试设置保存、安装卸载，然后在条纹背景前创建白色窗口，对比关闭、低强度、高强度、再次关闭时的像素，并检查窗口外的条纹保持不变。高强度时只改变背景颜色再还原，验证磨砂层同步更新。测试不会切换当前桌面会话。
 
