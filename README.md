@@ -14,7 +14,7 @@
 | [COSMIC Window State](cosmic-window-state/) | 按应用记住 Wayland 与 XWayland 浮动主窗口的位置、大小和最大化状态，修复部分 Wayland 窗口从最大化切到分屏时尺寸不变的问题。 |
 | [COSMIC Tabler Icons](cosmic-tabler-icons/) | 仅在顶栏使用 Tabler 线性图标，动态显示信号、电量、充电、天气和通知状态。 |
 | [COSMIC Weather](cosmic-weather/) | 在顶栏显示天气，支持多城市收藏、中文和拼音搜索、未来 5 小时及最多 5 天的预报。 |
-| [COSMIC Desktop Widgets](cosmic-desktop-widgets/) | 在桌面添加天气、月历、CPU 与内存监控和设备状态卡片。支持拖动对齐、布局记忆和监控表盘外形选择。 |
+| [COSMIC Desktop Widgets](cosmic-desktop-widgets/) | 桌面卡片显示天气、月历、CPU 与内存、设备状态，支持拖动对齐和布局记忆。独立的顶栏工作区指示器支持点击切换。 |
 | [COSMIC Panel IME](cosmic-panel-ime/) | 为面板小程序转发 Wayland `text-input-v3`，支持系统输入法候选窗，并修复顶栏弹窗先显示空白背景的问题。 |
 | [Quicklook](quicklook/) | 双击文件时使用系统默认应用。在 COSMIC Files 中按空格用 Peek 预览，在桌面按空格重命名。 |
 | [Unite App Icons](unite-app-icons/) | 配合 Colloid 统一应用图标的视觉尺寸，图标或托管启动项更新后自动刷新 Dock 应用列表。 |
@@ -30,6 +30,7 @@
 
 ### 顶栏状态、天气和中文输入
 
+- **[工作区指示器](cosmic-desktop-widgets/README.md#顶栏工作区指示器)** 用圆点表示可见工作区，长条标记当前工作区。点击圆点即可切换，工作区增删时自动更新。按默认路径安装桌面组件后，在 `cosmic-desktop-widgets/` 运行 `make panel`，指示器会插入顶栏左侧前两个图标之后。用 `make remove-panel` 可单独移除。
 - **电池图标** 根据 UPower 分别判断外接供电和实际充电状态。只有接通外部电源且正在充电时才显示闪电。充满或暂停充电后，即使电量百分比没变，图标也会更新。
 - **通知历史** 的字体补丁检查结果会随 [Tabler 顶栏图标](cosmic-tabler-icons/) 的构建记录保存。构建生成检测报告时，可在 `ready.json` 的 `history` 字段查看。
 - **小程序弹窗** 等待首帧内容就绪后再显示背景和文字，避免先闪出空白磨砂面板。[面板补丁](cosmic-panel-ime/) 将这项修复与中文输入转发分开维护。

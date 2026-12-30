@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Workspace Indicator
+Name[zh_CN]=工作区指示器
+Comment=Click a workspace dot to switch. The long mark is the active workspace.
+Comment[zh_CN]=点击圆点切换工作区，长条标记当前工作区
+Exec=cosmic-workspace-dots
+Icon=workspace-switcher-symbolic
+Categories=Utility;
+OnlyShowIn=COSMIC;
+NoDisplay=true
+X-CosmicApplet=true
+X-HostWaylandDisplay=true
+X-OverflowPriority=5
