@@ -2,11 +2,14 @@ use super::{
     App, Msg, Size,
     kind::{KINDS, Kind},
     monitor::Shape,
+    weather::RefreshState,
 };
 use chrono::{Datelike, Days, NaiveDate};
 use cosmic::{
     Element,
-    iced::{self, Alignment, Border, Color, Length::Fill, window::Id},
+    iced::{
+        self, Alignment, Border, Color, Length::Fill, Rectangle, mouse, widget::canvas, window::Id,
+    },
     theme,
     widget::{self as w, button, icon, text},
 };
@@ -193,6 +196,89 @@ fn weather_date(date: NaiveDate) -> String {
     )
 }
 
+// Request local redraws only while this icon is mounted. Sending a message on
+// every frame would rebuild all four desktop cards.
+struct SpinningRefresh {
+    start: std::time::Instant,
+    icon: icon::Handle,
+}
+
+impl canvas::Program<Msg, cosmic::Theme> for SpinningRefresh {
+    type State = ();
+
+    fn update(
+        &self,
+        _: &mut (),
+        event: &iced::Event,
+        _: Rectangle,
+        _: mouse::Cursor,
+    ) -> Option<canvas::Action<Msg>> {
+        if let iced::Event::Window(iced::window::Event::RedrawRequested(now)) = event {
+            return Some(canvas::Action::request_redraw_at(
+                *now + std::time::Duration::from_millis(33),
+            ));
+        }
+        None
+    }
+
+    fn draw(
+        &self,
+        _: &(),
+        renderer: &iced::Renderer,
+        theme: &cosmic::Theme,
+        bounds: Rectangle,
+        _: mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        let angle = self.start.elapsed().as_secs_f32() * std::f32::consts::TAU;
+        let rect = Rectangle::with_size(bounds.size());
+        match &self.icon.data {
+            icon::Data::Svg(handle) => frame.draw_svg(
+                rect,
+                iced::core::Svg::new(handle.clone())
+                    .color(blue(theme.cosmic().is_dark))
+                    .rotation(angle),
+            ),
+            icon::Data::Image(handle) => {
+                frame.draw_image(rect, iced::core::Image::new(handle.clone()).rotation(angle))
+            }
+        }
+        vec![frame.into_geometry()]
+    }
+}
+
+fn refresh_button(state: RefreshState) -> Element<'static, Msg> {
+    let refresh = icon::from_name("view-refresh-symbolic").size(16);
+    let padding = theme::spacing().space_xxs;
+    match state {
+        RefreshState::Idle => button::icon(refresh).on_press(Msg::Refresh).into(),
+        RefreshState::Loading(start) => {
+            let spin = SpinningRefresh {
+                start,
+                icon: refresh.handle(),
+            };
+            button::custom(w::canvas(spin).width(16).height(16))
+                .padding(padding)
+                .class(theme::Button::Icon)
+                .on_press(Msg::Refresh)
+                .into()
+        }
+        RefreshState::Failed => {
+            let alert = icon::from_name("dialog-warning-symbolic")
+                .size(16)
+                .icon()
+                .class(theme::Svg::custom(|theme| iced::widget::svg::Style {
+                    color: Some(warning(theme.cosmic().is_dark)),
+                }));
+            button::custom(alert)
+                .padding(padding)
+                .class(theme::Button::Icon)
+                .on_press(Msg::Refresh)
+                .into()
+        }
+    }
+}
+
 fn weather(app: &App, s: f32) -> Element<'_, Msg> {
     let today = app
         .saved
@@ -218,7 +304,7 @@ fn weather(app: &App, s: f32) -> Element<'_, Msg> {
                 .width(Fill),
         )
         .push(text(date).size((14. * s).max(10.)))
-        .push(button::icon(icon::from_name("view-refresh-symbolic")).on_press(Msg::Refresh));
+        .push(refresh_button(app.refresh_state));
     let body = w::column([])
         .spacing(if s < 0.8 { 3. } else { 9. * s })
         .push(header);
@@ -229,7 +315,7 @@ fn weather(app: &App, s: f32) -> Element<'_, Msg> {
     };
     let Some(f) = &saved.weather else {
         return body
-            .push(w::container(text(app.error.as_deref().unwrap_or("正在获取天气…"))).center(Fill))
+            .push(w::container(text("—°").size(48. * s)).center(Fill))
             .into();
     };
     let find = |date: NaiveDate| {
@@ -272,16 +358,10 @@ fn weather(app: &App, s: f32) -> Element<'_, Msg> {
         }
         forecast = forecast.push(cell);
     }
-    let state = if app.busy {
-        Some("更新中")
-    } else {
-        app.error.as_deref()
-    };
     body.push(conditions)
         .push(text(&f.metrics).size((14. * s).max(10.)))
         .push(w::divider::horizontal::light())
         .push(w::container(forecast).width(Fill).center_y(Fill))
-        .push_maybe(state.map(|msg| text(msg).size((12. * s).max(10.))))
         .into()
 }
 fn first_cell(month: NaiveDate) -> NaiveDate {

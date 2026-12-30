@@ -3,6 +3,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{fs, time::Duration};
 
+#[derive(Clone, Copy, Debug)]
+pub enum RefreshState {
+    Idle,
+    Loading(std::time::Instant),
+    Failed,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Day {
     pub date: String,

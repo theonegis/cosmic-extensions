@@ -35,7 +35,7 @@ use cosmic::{
 };
 use serde::{Deserialize, Serialize};
 use std::{fs, path::PathBuf, time::Duration};
-use weather::{Forecast, Saved};
+use weather::{Forecast, RefreshState, Saved};
 
 fn config() -> PathBuf {
     std::env::var_os("XDG_CONFIG_HOME")
@@ -138,8 +138,7 @@ struct App {
     today: NaiveDate,
     month: NaiveDate,
     saved: Option<Saved>,
-    busy: bool,
-    error: Option<String>,
+    refresh_state: RefreshState,
     retry_at: i64,
 }
 impl App {
@@ -370,14 +369,14 @@ impl App {
         Task::none()
     }
     fn refresh(&mut self, force: bool) -> Task<Msg> {
-        if !self.visible[0] || self.busy {
+        if !self.visible[0] || matches!(self.refresh_state, RefreshState::Loading(_)) {
             return Task::none();
         }
         let selected = weather::selected();
         if selected.as_ref().map(|s| &s.city) != self.saved.as_ref().map(|s| &s.city) {
             self.saved = selected;
             self.retry_at = 0;
-            self.error = None;
+            self.refresh_state = RefreshState::Idle;
         }
         let Some(s) = &self.saved else {
             return Task::none();
@@ -394,8 +393,7 @@ impl App {
         {
             return Task::none();
         }
-        self.busy = true;
-        self.error = None;
+        self.refresh_state = RefreshState::Loading(std::time::Instant::now());
         let city = s.city.clone();
         cosmic::task::future(async move { Msg::Loaded(weather::fetch(city).await) })
     }
@@ -430,8 +428,7 @@ impl cosmic::Application for App {
             cursor: None,
             drag: None,
             saved: None,
-            busy: false,
-            error: None,
+            refresh_state: RefreshState::Idle,
             retry_at: 0,
         };
         if let Some((i, enabled)) = flags.0.as_deref().and_then(command) {
@@ -598,10 +595,10 @@ impl cosmic::Application for App {
             }
             Msg::Refresh => return self.refresh(true),
             Msg::Loaded(result) => {
-                self.busy = false;
                 self.retry_at = Local::now().timestamp() + 900;
                 match result {
                     Ok(f) => {
+                        self.refresh_state = RefreshState::Idle;
                         if let Some(s) = &mut self.saved {
                             s.weather = Some(f);
                             if let Err(e) = save("weather.json", s) {
@@ -609,7 +606,10 @@ impl cosmic::Application for App {
                             }
                         }
                     }
-                    Err(e) => self.error = Some(e),
+                    Err(e) => {
+                        eprintln!("天气刷新失败 {e}");
+                        self.refresh_state = RefreshState::Failed;
+                    }
                 }
             }
             Msg::Month(step) => {
