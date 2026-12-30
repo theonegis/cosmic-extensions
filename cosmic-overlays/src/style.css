@@ -43,6 +43,16 @@ button {transition: background-color 90ms;}
 #grid-panel entry image, #grid-panel placeholder {color:@muted;font-size:15px;}
 selection {background:alpha(@accent,0.25);}
 scrollbar slider {background:alpha(@ink,0.28);min-width:5px;}
+/* Keep a 13px drag target while painting only the center of the thumb. */
+#grid-panel scrollbar.vertical slider {
+    min-width:3px; margin:0; padding:0; border:5px solid transparent;
+    background-clip:padding-box; border-radius:10px; box-shadow:none;
+}
+#grid-panel scrollbar.vertical.hovering slider,
+#grid-panel scrollbar.vertical:hover slider,
+#grid-panel scrollbar.vertical slider:active {
+    min-width:5px; border-width:5px 4px; background-color:alpha(@ink,0.42);
+}
 #panel #head {padding:0 10px 0 3px;min-height:52px;}
 #panel entry text, #panel entry placeholder {font-size:21px;caret-color:@highlight;}
 #panel entry placeholder {color:@muted;}
