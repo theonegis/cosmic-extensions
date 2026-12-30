@@ -22,7 +22,7 @@ COSMIC Dock 在下次识别新窗口时可读取这条绑定。已存在的窗�
 
 ## 构建及安装
 
-需要 Rust stable、APT 源码索引、patch、pkg-config 和对应版本的 cosmic-workspaces 构建依赖。切换器已通过 Desktop Appearance Manager（DAM）安装时，可在本目录运行 `./install-both.sh` 构建测试并安装两个组件。此脚本会先迁移旧版。切换器会读取 CosmicTheme 的深浅模式和 v2 图标主题，缺少配置时采用 libcosmic 的默认值。脚本备份现有程序和安装清单，只更新切换器程序及对应的校验值，重启用户级切换器服务。
+需要 Rust stable、APT 源码索引、patch、pkg-config 和对应版本的 cosmic-workspaces 构建依赖。切换器已通过 Desktop Appearance Manager（DAM）安装时，可在本目录运行 `./install-both.sh` 构建测试并安装两个组件。此脚本会先迁移旧版。切换器会读取 CosmicTheme 的深浅模式和 v2 图标主题，缺少配置时采用 libcosmic 的默认值。脚本调用 Switcher 的 DAM 更新入口，仅更新 Release 程序和对应校验值。验证失败时自动回退。
 
 只需要工作区补丁时，运行以下命令。
 
@@ -40,4 +40,4 @@ COSMIC Dock 在下次识别新窗口时可读取这条绑定。已存在的窗�
 - 运行 `python3 tests/audit.py <Rust测试程序路径> Colloid Colloid-Dark` 可在本机按可见启动项 ID 和已声明的 StartupWMClass 进行静态验证，并比对 Unite 托管的文件。测试程序路径见构建日志的 Running unittests 行。实际窗口 ID 可能与桌面文件 ID 不同。
 - 创建 `~/.config/disable-cosmic-icon-fix` 可暂时切回系统版。运行 `./install.sh --remove` 移走本项目的启动入口，保留用户级二进制以便恢复。若设置了 XDG_CONFIG_HOME，停用标记应放在对应目录。
 - 运行 `tests/overview.sh --switcher` 在同样的隔离环境中测试两种切换模式、重复预览和修饰键释放。`tests/audit.py` 同样支持切换器的 Rust 测试程序。
-- 要仅回退切换器程序，运行 `python3 update-switcher.py ~/.local/state/cosmic-switcher/before-icons-XXXXXX/cosmic-switcher`，将目录替换为安装时输出的实际备份目录。此操作保留其他程序后续添加的快捷键。工作区停用标记仅影响工作区。
+- 如需单独升级切换器，运行 `make -C ../cosmic-switcher update`。保留首次安装时的卸载清单。

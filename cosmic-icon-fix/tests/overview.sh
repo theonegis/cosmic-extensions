@@ -5,7 +5,7 @@ if [[ ${1:-} != --inside ]]; then
     bin="$PWD/build/cosmic-workspaces-$(cat version)/target/release/cosmic-workspaces"
     if [[ ${1:-} == --switcher ]]; then
         export SWITCHER_TEST=1
-        bin="$PWD/../cosmic-switcher/target/debug/cosmic-switcher"
+        bin="$PWD/../cosmic-switcher/target/release/cosmic-switcher"
     fi
     export TEST_BIN="${TEST_BIN:-$bin}"
     test -x "$TEST_BIN"
