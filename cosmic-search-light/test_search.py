@@ -1,60 +1,9 @@
-import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 import install
-from appearance import panel_opacity
-from search import calculate, command, file_command, file_results, parse
-
-
-class SearchTest(unittest.TestCase):
-    def test_panel_opacity(self):
-        with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp) / 'rules.json'
-            for text, expected in [
-                ('invalid', 0.64),
-                ('{"layer:cosmic-switcher":{"enabled":false}}', 0.64),
-                ('{"layer:cosmic-search-light":{"enabled":false}}', None),
-                ('{"layer:cosmic-search-light":{"enabled":true,"opacity":2}}', 0.64),
-                ('{"layer:cosmic-search-light":{"enabled":true,"opacity":63}}', 0.63),
-            ]:
-                path.write_text(text)
-                self.assertEqual(panel_opacity(path), expected)
-
-    def test_modes(self):
-        self.assertEqual(parse('a firefox', 'files'), ('apps', 'firefox'))
-        self.assertEqual(parse('abc', 'files'), ('files', 'abc'))
-        self.assertEqual(parse('f '), ('files', ''))
-        self.assertEqual(parse('＝ 2 + 3'), ('calc', '2 + 3'))
-        self.assertEqual(parse('r echo abc'), ('run', 'echo abc'))
-
-    def test_commands_are_arguments(self):
-        self.assertEqual(command('echo "two words" | cat'), ['echo', 'two words', '|', 'cat'])
-        with self.assertRaises(ValueError):
-            command('echo "')
-
-    def test_calc(self):
-        for text, value in [('(18+6)*7', '168'), ('0.1+0.2', '0.3'), ('-2^2', '-4'),
-                            ('2×（5−3）÷4', '1')]:
-            self.assertEqual(calculate(text), value)
-        for bad in ['open("file")', '2^1000000', '1/0', '42.__class__', '(2,' * 100]:
-            with self.assertRaises((ValueError, ArithmeticError, SyntaxError)):
-                calculate(bad)
-
-    def test_files(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            folder = root / 'Team Notes'
-            folder.mkdir()
-            (folder / 'Project Brief.pdf').touch()
-            (folder / '.private.pdf').touch()
-            for pattern in ('"Project Brief"', '*.pdf', r'^Project.*\.pdf$', 'glob:*.pdf'):
-                args = file_command(pattern + ' "Team Notes"', root)
-                data = subprocess.check_output(args)
-                self.assertEqual([r.title for r in file_results(data)], ['Project Brief.pdf'])
-            self.assertIn('--', file_command('-a', root))
 
 
 class ShortcutTest(unittest.TestCase):
@@ -73,7 +22,7 @@ class ShortcutTest(unittest.TestCase):
             profile.write_text(text)
             custom.write_text(text)
             with patch.multiple(install, PROFILE=profile, CUSTOM=custom, HOME=home,
-                                LIB=home/'lib', BIN=home/'bin'/'light', STATE=home/'state'):
+                                LIB=home/'lib', BIN=home/'bin'/'light'):
                 install.apply()
                 install.apply()
                 self.assertEqual(custom.read_text(), text.replace('System(Launcher)',

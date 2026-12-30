@@ -2,22 +2,17 @@
 """Install the per-user launcher and manage the grid and disabled launcher shortcuts."""
 from pathlib import Path
 import os
-import shutil
 import stat
-import subprocess
 import sys
-import tempfile
 
 HOME = Path.home()
 ROOT = Path(__file__).resolve().parent
-SHARED = ROOT.parent / 'cosmic-search-light'
 sys.path.insert(0, str(HOME / '.local/lib/desktop-appearance-manager'))
 from dam import shortcuts
 from dam.engine import put
 
 BIN = HOME / '.local/bin/cosmic-app-grid'
 LIB = HOME / '.local/lib/cosmic-app-grid'
-STATE = HOME / '.local/state/cosmic-app-grid'
 PROFILE = HOME / shortcuts.PROFILE
 CUSTOM = HOME / '.config/cosmic' / shortcuts.ENTRY
 BUTTON = HOME / '.local/share/applications/local.Colloid.TopbarAppLibrary.desktop'
@@ -31,11 +26,9 @@ LEGACY = b'''#!/bin/sh
 unset WAYLAND_SOCKET X_PRIVILEGED_WAYLAND_SOCKET COSMIC_PANEL_NAME COSMIC_TABLER_MANAGED
 exec /usr/bin/python3 -B -s "$HOME/.local/lib/cosmic-app-grid/grid.py"
 '''
-sys.path.insert(0, str(SHARED))
-from service import Service
-SERVICE = Service('cosmic-app-grid', 'grid.py', 'io.github.theonegis.CosmicAppGrid')
-WRAPPER = SERVICE.wrapper
-SOURCES = [ROOT / 'grid.py', SHARED / 'search.py', SHARED / 'resident.py', SHARED / 'appearance.py', SHARED / 'build/frost.so']
+sys.path.insert(0, str(ROOT.parent / 'cosmic-overlays'))
+import deploy
+SERVICE = deploy.Service('cosmic-app-grid', 'grid', 'io.github.theonegis.CosmicAppGrid')
 
 
 def binding(path, action):
@@ -91,59 +84,24 @@ def verify(restore=False, keep_button=True):
     if updates(restore, keep_button):
         raise ValueError('请核对 DAM、Super 快捷键或个人顶栏按钮')
     if not restore:
-        if BIN.read_bytes() != WRAPPER or not os.access(BIN, os.X_OK):
-            raise ValueError('启动脚本不完整')
-        for source in SOURCES:
-            installed = LIB / source.name
-            if not installed.is_file() or (source.exists() and source.read_bytes() != installed.read_bytes()):
-                raise ValueError(f'需更新 {installed}')
+        SERVICE.verify_target(BIN, LIB)
     print('Super 和 Super+/ 禁用，Super+Space →', APP if restore else 'cosmic-app-grid')
     if BUTTON.exists() and not keep_button:
         print('顶栏个人按钮 →', 'cosmic-app-library' if restore else 'cosmic-app-grid')
 
 
 def apply(restore=False, update=False):
-    if os.geteuid() == 0:
-        raise ValueError('请使用普通桌面用户')
-    if BIN.is_symlink() or LIB.is_symlink() or (BIN.exists() and BIN.read_bytes() not in (LEGACY, WRAPPER)):
-        raise ValueError('已保留其他安装入口')
+    SERVICE.check_target(BIN, LIB, LEGACY)
     changes = updates(restore, keep_button=update)
     if update and changes:
         raise ValueError("更新模式保留现有快捷键，请核对个人映射")
     if not restore:
         if LIB.exists() and not BIN.exists() and any(LIB.iterdir()):
-            raise ValueError('安装目录已被占用')
-        subprocess.run([SHARED / 'build-frost'], check=True)
-        for src in SOURCES:
-            put(LIB / src.name, src.read_bytes(), 0o644)
-        put(BIN, WRAPPER, 0o755)
-    if changes:
-        STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
-        backup = Path(tempfile.mkdtemp(prefix='backup-', dir=STATE))
-        for path in changes:
-            shutil.copy2(path, backup / path.name)
-        print('已备份', backup)
-    try:
-        for path, (old, new, mode) in changes.items():
-            if path.read_bytes() not in (old, new):
-                raise ValueError(f'配置已变化 {path}')
-            put(path, new, mode)
-        verify(restore, keep_button=update)
-    except Exception:
-        for path, (old, new, mode) in changes.items():
-            if path.read_bytes() == new:
-                put(path, old, mode)
-        raise
+            raise ValueError('目标目录已有其他文件')
+        deploy.stage(LIB, put)
+        put(BIN, SERVICE.wrapper, 0o755)
+    deploy.apply_changes(changes, lambda: verify(restore, keep_button=update), put)
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] == ['verify']:
-        verify()
-        SERVICE.verify()
-    elif sys.argv[1:] in (['install'], ['update'], ['restore']):
-        restore = sys.argv[1:] == ['restore']
-        SERVICE.check()
-        apply(restore, update=sys.argv[1:] == ['update'])
-        SERVICE.configure(put, restore)
-    else:
-        sys.exit('用法 ./install.py install|update|verify|restore')
+    SERVICE.run(sys.argv[1:], apply, verify, put)

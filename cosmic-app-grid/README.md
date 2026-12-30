@@ -1,10 +1,10 @@
 # COSMIC App Grid
 
-独立的 Wayland 应用网格，按 **Super+Space** 打开。用户服务 `cosmic-app-grid.service` 随图形会话启动，预先构建隐藏的网格并缓存图标。快捷键通过 D-Bus 唤醒面板。收起后清空搜索和选中状态，释放键盘焦点。监测已安装应用及图标主题的变化，下次展开时核对 COSMIC 配色。原版系统应用库保留。
+使用 Rust + GTK 4 的独立 Wayland 应用网格，按 **Super+Space** 打开。用户服务 `cosmic-app-grid.service` 随图形会话启动，预先构建隐藏的网格并缓存图标。快捷键通过 D-Bus 唤醒面板。收起后清空搜索和选中状态，释放键盘焦点。监测已安装应用及图标主题的变化，下次展开时核对 COSMIC 配色。原版系统应用库保留。
 
 ## 布局与操作
 
-- 面板居中，默认每行 10 列，每列 120 个逻辑像素，两侧各留 18 像素。窄屏缩小列宽。高度按行数变化，含顶部搜索栏在内最高为屏幕的 80%，超出后在图标区滚动。
+- 打开时面板居中，搜索栏位置随后保持固定，筛选只改变下方结果区的高度。默认每行 10 列，每列 120 个逻辑像素，两侧各留 18 像素。窄屏缩小列宽。高度按行数变化，含顶部搜索栏在内最高为屏幕的 80%，超出后在图标区滚动。
 - 长名称单行省略。鼠标移到图标或名称上时在原位置换行显示全名，移开后折叠。没有悬浮提示框、文件夹或底部工具栏。
 - 打开后可直接输入中文、英文、拼音或首字母。点击图标或回车启动，方向键选择。有输入时左右键移动光标，Backspace 和 Delete 编辑文本。
 - 单按 Esc、再次按 Super+Space 或点击面板外均直接关闭。面板不保存查询或启动记录。
@@ -12,7 +12,7 @@
 
 ## 本机安装和恢复
 
-需要系统 Python 3、PyGObject、python3-gi-cairo、GTK 3、libgtk-layer-shell0 和本机 DAM。拼音转换使用 uconv。安装时复用相邻 [Search Light](../cosmic-search-light/) 的本地应用目录、主题读取和磨砂组件构建脚本，所需编译依赖见该项目。安装后的程序使用独立副本，不依赖 Search Light 进程和原版应用库的版本号。
+构建依赖和 Rust 界面测试见[共享浮层](../cosmic-overlays/)。安装器使用系统 Python 3 和本机 DAM。网格独立运行，可以单独升级。
 
 ```sh
 ./install.py install  # 首次安装，设置快捷键及个人顶栏入口
@@ -21,15 +21,13 @@
 ./install.py restore
 ```
 
-首次安装会在 `~/.local/state/cosmic-app-grid/` 备份将改动的文件，将程序安装到 `~/.local/lib/cosmic-app-grid/`，入口为 `~/.local/bin/cosmic-app-grid`。在 DAM 个人清单和 COSMIC 自定义映射中将 Super+Space 绑定到网格，禁用单按 Super 和 Super+/。若存在个人顶栏按钮 `local.Colloid.TopbarAppLibrary.desktop`，同步更新其启动命令。个人目录的 bin 应在会话 PATH 内。原版应用库和分组配置不变。
+首次安装将程序安装到 `~/.local/lib/cosmic-app-grid/`，入口为 `~/.local/bin/cosmic-app-grid`。在 DAM 个人清单和 COSMIC 自定义映射中将 Super+Space 绑定到网格，禁用单按 Super 和 Super+/。若存在个人顶栏按钮 `local.Colloid.TopbarAppLibrary.desktop`，同步更新其启动命令。个人目录的 bin 应在会话 PATH 内。原版应用库和分组配置不变。
 
 `restore` 将快捷键和个人顶栏按钮切回原版应用库，保留独立程序。安装器立即启动用户服务，顶栏按钮有变化时可重新加载按钮或重新登录。恢复会停用并删除常驻服务。单按 Super 和 Super+/ 保持禁用。Alt+Space 由 Search Light 安装器维护。
 
 ## 验证
 
-`/usr/bin/python3 -B -m unittest` 检查布局、筛选、单行省略、模拟点击及临时目录内安装回退。界面测试需要显示连接。
-
-`./render.sh` 使用本机 COSMIC、Xvfb、独立 HOME 与 D-Bus、libXtst、xwininfo 和 Pillow。按本机应用列表（含微信）及系统壁纸验证居中、实时磨砂、搜索、名称展开、按键和内外点击。另在进程常驻期间增删临时应用，验证两个面板的搜索结果随之更新。临时数据与截图存放于忽略的 build 目录。
+运行 `../cosmic-overlays/tests/render.sh` 验证 Rust 面板和快捷键。运行 `/usr/bin/python3 -B -m unittest` 在临时目录测试安装、配置合并和恢复。配置写入前在内存保留原值，校验失败时撤销本次改动。
 
 ## 接管原版应用库和搜索器的入口
 

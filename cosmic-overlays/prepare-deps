@@ -1,0 +1,20 @@
+#!/bin/bash
+# Optional Ubuntu/Pop!_OS bootstrap, confined to this project's ignored build tree.
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")"
+mkdir -p build
+cd build
+stage=$(mktemp -d ./download.XXXXXXXX)
+cd "$stage"
+apt-get download libgtk-4-dev libgtk4-layer-shell-dev libgtk4-layer-shell0 libgraphene-1.0-dev libvulkan-dev
+for archive in *.deb; do dpkg-deb -x "$archive" deps; done
+arch=$(dpkg-architecture -qDEB_HOST_MULTIARCH)
+lib="deps/usr/lib/$arch"
+for soname in libgtk-4.so.1 libgraphene-1.0.so.0 libvulkan.so.1; do
+    test -r "/usr/lib/$arch/$soname"
+    ln -s "/usr/lib/$arch/$soname" "$lib/$soname"
+done
+if [[ -e ../deps ]]; then mv ../deps old; fi
+mv deps ../deps
+cd ..
+rm -rf -- "$stage"

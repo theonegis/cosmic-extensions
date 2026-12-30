@@ -1,0 +1,14 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")"
+if [[ -d build/deps/usr ]]; then
+    prefix=$PWD/build/deps/usr
+    lib=$prefix/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)
+    mkdir -p build/pkgconfig
+    for pc in "$lib"/pkgconfig/*.pc; do
+        sed "s|^prefix=/usr$|prefix=$prefix|;s|^libdir=/usr/|libdir=$prefix/|;s|^includedir=/usr/|includedir=$prefix/|" "$pc" > "build/pkgconfig/${pc##*/}"
+    done
+    export PKG_CONFIG_PATH="$PWD/build/pkgconfig:${PKG_CONFIG_PATH:-}"
+    export LD_LIBRARY_PATH="$lib:${LD_LIBRARY_PATH:-}"
+fi
+exec cargo "$@"

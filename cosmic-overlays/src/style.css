@@ -1,0 +1,68 @@
+@define-color surface $surface;
+@define-color ink $ink;
+@define-color accent $accent;
+@define-color muted alpha(@ink,$muted);
+@define-color highlight mix(@accent,@ink,$detail);
+window, window > box, viewport, scrolledwindow, grid {
+    background: transparent; border: none; box-shadow: none;
+}
+window#app-grid { background: rgba(0,0,0,0.12); }
+#grid-panel, #panel, #grid-panel *, #panel * {
+    font-family: "$family", Sans; color: @ink; font-size: 14px;
+    text-shadow: none; -gtk-icon-shadow: none;
+}
+#grid-panel {
+    background: alpha(@surface,0.985);
+    border-radius: 22px; border: 1px solid alpha(@ink,0.14); padding: 17px;
+    box-shadow: 0 12px 36px rgba(0,0,0,0.19), 0 2px 8px rgba(0,0,0,0.09);
+}
+#grid-panel.frosted {
+    background: linear-gradient(145deg,rgba(255,255,255,$shine),transparent 48%,rgba(255,255,255,0.02)),alpha($grid,0.64);
+    border-color: rgba(255,255,255,$edge); border-bottom-color:alpha(@ink,0.12);
+    box-shadow: inset 0 1px rgba(255,255,255,0.13), inset 0 -1px rgba(0,0,0,0.07), 0 14px 38px rgba(0,0,0,0.21), 0 3px 9px rgba(0,0,0,0.09);
+}
+#panel {
+    background: @surface; border: 1px solid alpha(@ink,0.16);
+    border-radius: 16px; padding: 8px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.17);
+}
+#panel.frosted { background: alpha($light,$alpha); }
+button, entry, #panel box, #grid-panel box, scrollbar, trough {
+    background: transparent; border: none; outline: none; padding: 0; margin: 0;
+    min-width: 0; min-height: 0; box-shadow: none;
+}
+button {transition: background-color 90ms;}
+#grid-panel button {border-radius:14px;}
+#grid-panel button label {font-weight:500;}
+#grid-panel button:hover {background:alpha(@surface,0.38);box-shadow: inset 0 0 0 1px alpha(@ink,0.10);}
+#grid-panel button.chosen {background:alpha(mix(@surface,@accent,0.20),0.58);box-shadow:inset 0 0 0 2px alpha(@accent,0.65);}
+#grid-panel button:active {background:alpha(mix(@surface,@accent,0.27),0.74);}
+#grid-panel entry {background:alpha(@surface,0.55);border:1px solid alpha(@accent,0.52);border-radius:12px;padding:0 12px;
+ margin:4px 0 14px;min-height:40px;box-shadow:inset 0 1px rgba(255,255,255,0.18);}
+#grid-panel entry text {font-size:16px; caret-color:@highlight;}
+#grid-panel entry image, #grid-panel placeholder {color:@muted;font-size:15px;}
+selection {background:alpha(@accent,0.25);}
+scrollbar slider {background:alpha(@ink,0.28);min-width:5px;}
+#panel #head {padding:0 10px 0 3px;min-height:52px;}
+#panel entry text, #panel entry placeholder {font-size:21px;caret-color:@highlight;}
+#panel entry placeholder {color:@muted;}
+#panel #choose {border-radius:9px;padding:9px 7px;}
+#panel #choose image {color:@highlight;}
+#panel #choose:hover,#panel #choose.active {background:alpha(@accent,0.10);}
+#panel #options {margin:6px 13px 3px;padding-top:7px;border-top:1px solid alpha(@ink,0.11);}
+#panel .step {min-width:32px;min-height:30px;border-radius:8px;background:alpha(@accent,0.09);}
+#panel .step label {color:@highlight;font-size:18px;}
+#panel .step:hover {background:alpha(@accent,0.18);}
+#panel .step:disabled {opacity:0.4;}
+#panel #key {border-radius:6px;border:1px solid alpha(@ink,0.20);background:alpha(@surface,0.32);
+ padding:2px 7px;color:@muted;font-size:12px;font-weight:500;}
+#panel separator {background:alpha(@ink,0.11);min-height:1px;margin:6px 9px 7px;}
+#panel #status {padding:18px;color:@muted;}
+#panel .row {border-radius:10px;}
+#panel .row:hover {background:alpha(@ink,0.055);}
+#panel .chosen {background:alpha(@accent,0.09);box-shadow:inset 3px 0 @highlight;}
+#panel #name {font-size:15px;font-weight:500;}
+#panel #detail {font-size:12px;color:@muted;}
+#panel #source {font-size:13px;color:@muted;}
+#panel .chosen #source, #panel #enter,#panel #mode {color:@highlight;}
+#panel #enter {font-family:"DejaVu Sans";font-size:18px;}
