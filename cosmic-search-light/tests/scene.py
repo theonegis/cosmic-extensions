@@ -38,7 +38,7 @@ def foreground():
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from light import Light, style
     frost = style(False)
-    win = Gtk.Window()
+    win = Gtk.ApplicationWindow()
     ui = Light(win, frost=frost)
     win.connect('destroy', Gtk.main_quit)
     win.show()

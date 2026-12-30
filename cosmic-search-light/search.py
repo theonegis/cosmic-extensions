@@ -196,7 +196,7 @@ class Catalog:
             parts = {part for name in names for part in re.findall(r'[一-鿿]{2,}', name)}
             names.update(v for key in parts for v in variants.get(key, ()))
 
-    def search(self, query, apps_only=False):
+    def search(self, query, apps_only=False, limit=12):
         terms = normalize(query).split()
         if not terms:
             return []
@@ -212,4 +212,4 @@ class Catalog:
                 title = normalize(item.title)
                 rank = 0 if title == ' '.join(terms) else 1 if title.startswith(terms[0]) else 2
                 matches.append((rank, sum(scores), item.source != '应用', len(item.title), item.title, item))
-        return [m[-1] for m in sorted(matches, key=lambda m: m[:-1])[:12]]
+        return [m[-1] for m in sorted(matches, key=lambda m: m[:-1])[:limit]]

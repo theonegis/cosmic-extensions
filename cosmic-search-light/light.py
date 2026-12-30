@@ -99,7 +99,7 @@ class Light:
             window.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
             window.connect('button-press-event', self.outside)
         window.connect('destroy', lambda *_: self.stop_search())
-        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        outer = Gtk.Box(name='search-backdrop', orientation=Gtk.Orientation.VERTICAL)
         window.add(outer)
         self.panel = Gtk.Box(name='panel', orientation=Gtk.Orientation.VERTICAL, halign=Gtk.Align.CENTER)
         self.panel.set_size_request(648, -1)
@@ -213,7 +213,7 @@ class Light:
 
     def key(self, entry, event):
         k = event.keyval
-        if k == Gdk.KEY_space and event.state & (Gdk.ModifierType.SUPER_MASK | Gdk.ModifierType.MOD4_MASK):
+        if k == Gdk.KEY_space and event.state & Gdk.ModifierType.MOD1_MASK:
             self.window.destroy()
         elif self.composing:
             return False

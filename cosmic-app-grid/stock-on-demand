@@ -1,0 +1,39 @@
+#!/bin/sh
+# cosmic-app-grid: stock-on-demand v1
+set -eu
+name=${0##*/}
+case "$name" in
+    cosmic-app-library) bus=com.system76.CosmicAppLibrary; replacement=cosmic-app-grid ;;
+    cosmic-launcher) bus=com.system76.CosmicLauncher; replacement=cosmic-search-light ;;
+    *) exit 64 ;;
+esac
+stock=/usr/bin/$name
+custom=${XDG_CONFIG_HOME:-"$HOME/.config"}/cosmic/com.system76.CosmicSettings.Shortcuts/v1/custom
+if [ "$#" -eq 0 ] && [ "$(readlink "/proc/$PPID/exe")" = /usr/bin/cosmic-session ]; then
+    # A successful exit tells cosmic-session deliberately not to respawn us.
+    if [ -x "$HOME/.local/bin/$replacement" ] && grep -Fq "Spawn(\"$HOME/.local/bin/$replacement\")" "$custom"; then
+        exit 0
+    fi
+    exec "$stock"
+fi
+
+case "${1:-}" in
+    ''|close|input|alt-tab|shift-alt-tab|app-window-next|app-window-prev) ;;
+    *) exec "$stock" "$@" ;;
+esac
+# First launch registers the hidden D-Bus owner. Send the original request
+# from a second invocation once it is ready. Serialize concurrent cold starts.
+if [ -z "${XDG_RUNTIME_DIR:-}" ]; then exec "$stock" "$@"; fi
+(
+    flock -w 6 9 || exit 1
+    if [ "$(busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus NameHasOwner s "$bus")" != "b true" ]; then
+        if [ "${1:-}" = close ]; then exit 10; fi
+        "$stock" 9>&- </dev/null >/dev/null 2>&1 &
+        gdbus wait --session --timeout 5 "$bus" || exit 1
+    fi
+) 9>"$XDG_RUNTIME_DIR/$name-start.lock" || {
+    rc=$?
+    if [ "$rc" = 10 ]; then exit 0; fi
+    exit "$rc"
+}
+exec "$stock" "$@"

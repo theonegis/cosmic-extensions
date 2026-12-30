@@ -2,13 +2,13 @@
 
 为 COSMIC 桌面做的独立 Wayland 搜索浮层。交互参考 [Search Light 的 Spotlight 分支布局](https://github.com/theonegis/gnome-extensions/tree/main/search-light)。使用 GTK 3 和 gtk-layer-shell，从 COSMIC 当前主题读取明暗模式、强调色、字体和图标。面板使用合成器提供的实时背景模糊，内容和图标保持清晰。
 
-单按 **Super** 保留系统 Launcher。按 **Super+Space** 打开或收起 Search Light。浮层关闭后退出，不需要额外的常驻服务。搜索在本机完成，不保存查询记录。
+按 **Alt+Space** 打开或收起 Search Light。**Super+Space** 打开 [COSMIC App Grid](../cosmic-app-grid/)，单按 **Super** 和 **Super+/** 已禁用。搜索面板只使用一层磨砂底色，面板外的桌面不再变暗。浮层关闭后退出，不需要额外的常驻服务。搜索在本机完成，不保存查询记录。
 
 ![应用搜索](preview.png)
 
 ## 常用应用
 
-按 **Super+Space** 后，空搜索框下按近期搜索频率动态显示最多 7 个应用。单击即可启动，也可以用 ↑ ↓ 选择、回车打开。输入文字时切换为正常搜索，清空文字后回到常用列表。仅「全部」和「应用」范围显示此列表，列表过长时可滚动。
+按 **Alt+Space** 后，空搜索框下按近期搜索频率动态显示最多 7 个应用。单击即可启动，也可以用 ↑ ↓ 选择、回车打开。输入文字时切换为正常搜索，清空文字后回到常用列表。仅「全部」和「应用」范围显示此列表，列表过长时可滚动。
 
 按 **Tab** 或点击搜索框左侧图标，在底部「常用应用数量」用 **− / +** 或 **← / →** 调整为 0–50 个，修改自动保存。按 Tab 或 Esc 返回。设为 0 会隐藏列表并暂停记录，原有统计保留。
 
@@ -31,7 +31,7 @@
 
 ## 实时磨砂
 
-通过 Wayland 的 `ext-background-effect-v1` 请求与 Blur App Shell 共用的 COSMIC 模糊渲染。默认底板不透明度为 82%。在「应用背景模糊 → COSMIC 浮层 → Search Light」中单独调整底板不透明度、开关和磨砂强度。下次打开浮层时读取 `layer:cosmic-search-light`。独立强度需要安装带 `panel-blur.patch` 的合成器并重新登录，否则沿用系统主题。面板的 16 像素圆角区域随结果列表和显示尺寸变化更新，面板外只保留原有轻微暗色遮罩。程序不抓取屏幕。
+通过 Wayland 的 `ext-background-effect-v1` 请求与 Blur App Shell 共用的 COSMIC 模糊渲染。默认底板不透明度为 64%，边缘带细高光。文字和图标独立绘制，深色主题会加深底色，增强浅色背景上小字的对比度。在「应用背景模糊 → COSMIC 浮层 → Search Light」中单独调整底板不透明度、开关和磨砂强度。下次打开浮层时读取 `layer:cosmic-search-light`。独立强度需要安装带 `panel-blur.patch` 的合成器并重新登录，否则沿用系统主题。面板的 16 像素圆角区域随结果列表和显示尺寸变化更新，面板外只保留原有轻微暗色遮罩。程序不抓取屏幕。
 
 缺少组件或合成器不支持模糊时，自动沿用 98.5% 不透明度的原样式。可执行 `COSMIC_SEARCH_LIGHT_BLUR=0 cosmic-search-light` 单次关闭效果进行对比，注意先关闭已有浮层。
 
@@ -43,11 +43,11 @@
 ./build-frost && ./light.py  # 试用，不改快捷键
 ./install.py install      # 首次安装或更新
 ./install.py verify       # 检查入口、DAM 和 COSMIC 绑定
-./install.py restore      # 将 Super+Space 恢复为系统 Launcher
+./install.py restore      # 将 Alt+Space 恢复为系统 Launcher
 /usr/bin/python3 -B -m unittest
 ```
 
-安装器把程序放在 `~/.local/lib/cosmic-search-light`，入口为 `~/.local/bin/cosmic-search-light`。更新前将快捷键文件备份到 `~/.local/state/cosmic-search-light/`。只合并 DAM 个人清单和 COSMIC 自定义映射中的 Super+Space。恢复时同样只改这一个组合，保留其他快捷键。安装器遇到第三方自定义操作会停止。
+安装器把程序放在 `~/.local/lib/cosmic-search-light`，入口为 `~/.local/bin/cosmic-search-light`。更新前将快捷键文件备份到 `~/.local/state/cosmic-search-light/`。只合并 DAM 个人清单和 COSMIC 自定义映射中的 Alt+Space。恢复时同样只改这一个组合，保留其他快捷键。安装器遇到第三方自定义操作会停止。
 
 
 ## 渲染验证

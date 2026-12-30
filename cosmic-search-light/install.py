@@ -17,12 +17,10 @@ from dam.engine import put
 
 PROFILE = HOME / shortcuts.PROFILE
 CUSTOM = HOME / '.config/cosmic' / shortcuts.ENTRY
-DEFAULTS = Path('/usr/share/cosmic/com.system76.CosmicSettings.Shortcuts/v1/defaults')
 LIB = HOME / '.local/lib/cosmic-search-light'
 BIN = HOME / '.local/bin/cosmic-search-light'
 STATE = HOME / '.local/state/cosmic-search-light'
-KEY = (frozenset(['Super']), 'space')
-SUPER = (KEY[0], '')
+KEY = (frozenset(['Alt']), 'space')
 STOCK = 'System(Launcher)'
 SPAWN = 'Spawn("@HOME@/.local/bin/cosmic-search-light")'
 WRAPPER = b'''#!/bin/sh
@@ -35,7 +33,7 @@ BRIDGE = ROOT / 'build/frost.so'
 def policy(path, action):
     if path == CUSTOM:
         action = action.replace('@HOME@', str(HOME))
-    return '{ (modifiers: [Super], key: "space"): ' + action + ', }'
+    return '{ (modifiers: [Alt], key: "space"): ' + action + ', }'
 
 
 def tokens(path, action):
@@ -47,24 +45,12 @@ def inspect(path):
         raise ValueError(f'需要常规文件 {path}')
     text = path.read_text()
     parsed = shortcuts.parse(text)
-    if KEY not in parsed or parsed[KEY][0] not in (tokens(path, STOCK), tokens(path, SPAWN)):
-        raise ValueError(f'发现其他 Super+Space 绑定，已保留 {path}')
-    if SUPER in parsed and parsed[SUPER][0] != tokens(path, STOCK):
-        raise ValueError(f'单按 Super 已自定义，已保留 {path}')
-    return text, parsed[KEY][0]
-
-
-def bind(path, action):
-    text, _ = inspect(path)
-    updated = shortcuts.merge(text, policy(path, action))[0]
-    if path.read_text() != text:
-        raise ValueError(f'快捷键正在被其他程序修改 {path}')
-    put(path, updated.encode(), stat.S_IMODE(path.stat().st_mode))
+    if KEY in parsed and parsed[KEY][0] not in (tokens(path, STOCK), tokens(path, SPAWN)):
+        raise ValueError(f'发现其他 Alt+Space 绑定，已保留 {path}')
+    return text, parsed[KEY][0] if KEY in parsed else None
 
 
 def verify(action=SPAWN):
-    if shortcuts.parse(DEFAULTS.read_text())[SUPER][0] != tokens(CUSTOM, STOCK):
-        raise ValueError('单按 Super 的系统默认动作已变化')
     for path in (PROFILE, CUSTOM):
         if inspect(path)[1] != tokens(path, action):
             raise ValueError(f'绑定没有生效 {path}')
@@ -77,7 +63,7 @@ def verify(action=SPAWN):
         for name in SOURCES:
             if (ROOT / name).read_bytes() != (LIB / name).read_bytes():
                 raise ValueError(f'需要更新 {name}')
-    print('Super → COSMIC Launcher   Super+Space →', action)
+    print('Alt+Space →', action)
 
 
 def apply(restore=False):
@@ -85,14 +71,13 @@ def apply(restore=False):
         raise ValueError('请用当前桌面用户安装')
     if BIN.is_symlink() or LIB.is_symlink() or (BIN.exists() and BIN.read_bytes() != WRAPPER):
         raise ValueError('已有其他安装入口，未覆盖')
-    if shortcuts.parse(DEFAULTS.read_text())[SUPER][0] != tokens(CUSTOM, STOCK):
-        raise ValueError('单按 Super 的默认动作不是 Launcher')
     profile, custom = inspect(PROFILE), inspect(CUSTOM)
-    previous = STOCK if profile[1] == tokens(PROFILE, STOCK) else SPAWN
-    if custom[1] != tokens(CUSTOM, previous):
-        raise ValueError('DAM 与桌面绑定不一致，请先检查')
     action = STOCK if restore else SPAWN
-    if previous != action:
+    changes = {}
+    for path, (text, key) in ((PROFILE, profile), (CUSTOM, custom)):
+        if key != tokens(path, action):
+            changes[path] = (text, shortcuts.merge(text, policy(path, action))[0])
+    if changes:
         STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
         backup = Path(tempfile.mkdtemp(prefix='backup-', dir=STATE))
         for path in (PROFILE, CUSTOM):
@@ -108,13 +93,17 @@ def apply(restore=False):
         put(BIN, WRAPPER, 0o755)
     try:
         # The DAM watcher may already have applied the second edit.
-        bind(PROFILE, action)
-        bind(CUSTOM, action)
+        for path, (old, new) in changes.items():
+            current = path.read_text()
+            if current not in (old, new):
+                raise ValueError(f'快捷键正在被其他程序修改 {path}')
+            if current != new:
+                put(path, new.encode(), stat.S_IMODE(path.stat().st_mode))
         verify(action)
     except Exception:
-        if previous != action:
-            bind(PROFILE, previous)
-            bind(CUSTOM, previous)
+        for path, (old, new) in changes.items():
+            if path.read_text() == new:
+                put(path, old.encode(), stat.S_IMODE(path.stat().st_mode))
         raise
     if restore and BIN.exists():
         BIN.unlink()

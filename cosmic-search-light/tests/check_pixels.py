@@ -25,7 +25,8 @@ def sample(phase, dy, dx=364):
 # Background stripes are black/white, then black/blue, then black/white.
 for phase in ('init', 'open', 'blue', 'small'):
     assert sample(phase, 22).stddev[2] < 4, phase
-    assert sample(phase, 22, -210).stddev[2] > 95, phase
+    # The fullscreen click target must not tint the desktop outside the panel.
+    assert sample(phase, 22, -210).extrema[2] == (0, 255), phase
 assert sample('open', 160).stddev[0] < 4
 assert sample('small', 160).stddev[0] > 95
 assert sample('open', 160).mean[0] - sample('blue', 160).mean[0] > 12

@@ -106,7 +106,7 @@ def capture(folder):
         scene = root/'cosmic-search-light'
         (scene/'tests').mkdir(parents=True)
         shutil.copyfile(source/'cosmic-search-light/tests/scene.py',scene/'tests/scene.py')
-        for filename in ('light.py','search.py','appearance.py','frost.so'):
+        for filename in ('light.py','search.py','frequent.py','appearance.py','frost.so'):
             (scene/filename).symlink_to(LIB/'cosmic-search-light'/filename)
         switch = root/'cosmic-switcher/target/debug/cosmic-switcher'
         switch.parent.mkdir(parents=True)

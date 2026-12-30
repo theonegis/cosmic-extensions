@@ -9,8 +9,8 @@ from gi.repository import Gtk, Gdk, GLib
 
 
 PANEL_RADIUS = 16
-# Same panel opacity as Blur App Shell's 磨砂效果 preset.
-FROST_OPACITY = 0.82
+# Both overlays tint the blurred surface only. Icons and glyphs stay opaque.
+FROST_OPACITY = 0.64
 
 
 def panel_opacity(path=None):
@@ -40,8 +40,33 @@ def setting(group, key):
     return ''
 
 
-def style(dark=None):
-    opacity = panel_opacity()
+def text_colors(dark):
+    return f"""
+    @define-color muted alpha(@ink, {0.91 if dark else 0.82});
+    @define-color detail_accent mix(@accent, @ink, {0.80 if dark else 0.58});
+    """
+
+
+def glass_css(selector, dark, opacity=FROST_OPACITY):
+    # Darken the dark-theme tint for white windows behind the overlay.
+    # Avoid fading the whole widget, which also fades its text and icons.
+    tint = 'mix(@surface, black, 0.55)' if dark else '@surface'
+    shine = 0.024 if dark else 0.14
+    return text_colors(dark) + f"""
+    {selector}.frosted {{
+        background-color: alpha({tint}, {opacity});
+        background-image: linear-gradient(145deg, rgba(255,255,255,{shine}),
+            rgba(255,255,255,0) 48%, rgba(255,255,255,{shine * 0.35}));
+        border-color: rgba(255,255,255,{0.19 if dark else 0.55});
+        border-bottom-color: rgba(255,255,255,{0.10 if dark else 0.25});
+        box-shadow: inset 0 1px rgba(255,255,255,{0.13 if dark else 0.52}),
+                    inset 0 -1px rgba(0,0,0,0.07),
+                    0 14px 38px rgba(0,0,0,0.21), 0 3px 9px rgba(0,0,0,0.09);
+    }}
+    """
+
+
+def theme(dark=None):
     if dark is None:
         dark = setting('Mode/v1', 'is_dark') == 'true'
     group = ('Dark' if dark else 'Light') + '/v2'
@@ -58,50 +83,63 @@ def style(dark=None):
     icon = setting(group, 'icon_theme').strip('"')
     if icon:
         Gtk.Settings.get_default().set_property('gtk-icon-theme-name', icon)
-    css = f"""
+    return dark, font, f"""
     @define-color ink {ink};
     @define-color accent {accent};
     @define-color surface {surface};
-    window#search-light {{ background: rgba(0,0,0,0.07); }}
+    """
+
+
+def style(dark=None):
+    opacity = panel_opacity()
+    dark, font, palette = theme(dark)
+    tint = 'mix(@surface, black, 0.70)' if dark else '@surface'
+    css = palette + text_colors(dark) + f"""
+    window#search-light, window#search-light decoration, #search-backdrop, #panel box {{
+        background: transparent; box-shadow: none; border: none;
+    }}
+    #panel.frosted {{ background: alpha({tint}, {opacity or 1.0}); }}
     #panel, #panel * {{
         font-family: "{font}", "Inter", sans-serif;
         color: @ink; text-shadow: none; -gtk-icon-shadow: none;
     }}
     #panel {{
-        background: alpha(@surface,{0.985 if opacity is not None else 1.0}); border: 1px solid alpha(@ink,0.16);
+        transition: none; background: @surface; border: 1px solid alpha(@ink,0.16);
         border-radius: {PANEL_RADIUS}px; padding: 8px;
-        box-shadow: 0 12px 34px rgba(0,0,0,0.19), 0 3px 9px rgba(0,0,0,0.08);
+        box-shadow: 0 10px 30px rgba(0,0,0,0.17);
     }}
-    #panel.frosted {{ background-color: alpha(@surface,{opacity or 1.0}); }}
     #panel #head {{ padding: 0 10px 0 3px; min-height: 52px; }}
     #panel entry, #panel button, #panel list, #panel row, #panel viewport, #panel scrolledwindow {{
         border: 0; outline: none; background: transparent; box-shadow: none;
         padding: 0; margin: 0; min-height: 0; min-width: 0;
     }}
-    #panel entry {{ font-size: 21px; caret-color: @accent; }}
+    #panel entry {{ font-size: 21px; caret-color: @detail_accent; }}
     #panel entry selection {{ background: alpha(@accent,0.25); color: @ink; }}
-    #panel entry placeholder {{ color: alpha(@ink,0.46); }}
+    #panel entry placeholder {{ color: @muted; }}
     #panel #choose {{ border-radius: 9px; padding: 9px 7px; }}
-    #panel #choose image {{ color: @accent; }}
+    #panel #choose image {{ color: @detail_accent; }}
     #panel #choose:hover, #panel #choose.active {{ background: alpha(@accent,0.10); }}
     #panel #options {{ margin: 6px 13px 3px; padding-top: 7px; border-top: 1px solid alpha(@ink,0.11); }}
     #panel #step {{ min-width: 32px; min-height: 30px; border-radius: 8px; background: alpha(@accent,0.09); }}
-    #panel #step label {{ color: @accent; font-size: 18px; }}
+    #panel #step label {{ color: @detail_accent; font-size: 18px; }}
     #panel #step:hover {{ background: alpha(@accent,0.18); }}
     #panel #step:disabled {{ opacity: 0.4; }}
     #panel #key {{
-        border-radius: 6px; border: 1px solid alpha(@ink,0.14);
-        padding: 2px 7px; color: alpha(@ink,0.55); font-size: 12px; font-weight: 500;
+        border-radius: 6px; border: 1px solid alpha(@ink,0.20); background-color: alpha(@surface,0.32);
+        padding: 2px 7px; color: @muted; font-size: 12px; font-weight: 500;
     }}
     #panel #rule {{ background: alpha(@ink,0.11); min-height: 1px; margin: 6px 9px 7px; }}
-    #panel #status {{ padding: 18px; color: alpha(@ink,0.56); font-size: 14px; }}
+    #panel #status {{ padding: 18px; color: @muted; font-size: 14px; }}
     #panel row {{ border-radius: 10px; }}
-    #panel row:hover {{ background: alpha(@ink,0.045); }}
-    #panel row.chosen {{ background: alpha(@accent,0.13); }}
+    #panel row:hover {{ background: alpha(@ink,0.055); }}
+    #panel row.chosen {{
+        background: alpha(@accent, 0.09);
+        box-shadow: inset 3px 0 @detail_accent;
+    }}
     #panel #name {{ font-size: 15px; font-weight: 500; }}
-    #panel #detail {{ font-size: 12px; color: alpha(@ink,0.57); }}
-    #panel #source {{ font-size: 13px; color: alpha(@ink,0.54); }}
-    #panel row.chosen #source, #panel #enter, #panel #mode {{ color: @accent; }}
+    #panel #detail {{ font-size: 12px; color: @muted; }}
+    #panel #source {{ font-size: 13px; color: @muted; }}
+    #panel row.chosen #source, #panel #enter, #panel #mode {{ color: @detail_accent; }}
     #panel #enter {{ font-family: "DejaVu Sans"; font-size: 18px; }}
     #panel undershoot {{ background: none; }}
     """

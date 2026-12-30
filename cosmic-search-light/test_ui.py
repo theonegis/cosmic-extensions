@@ -44,6 +44,11 @@ class OverlayTest(unittest.TestCase):
         GLib.timeout_add(ms, loop.quit)
         loop.run()
 
+    def test_toggle_alt_space(self):
+        for mod, visible in ((Gdk.ModifierType.MOD4_MASK, True), (Gdk.ModifierType.MOD1_MASK, False)):
+            self.ui.key(self.ui.entry, SimpleNamespace(keyval=Gdk.KEY_space, state=mod))
+            self.assertEqual(self.win.get_visible(), visible)
+
     def test_navigation(self):
         ui = self.ui
         self.key(Gdk.KEY_Tab)
