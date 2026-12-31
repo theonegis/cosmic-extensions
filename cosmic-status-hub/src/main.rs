@@ -397,20 +397,36 @@ impl App {
                     } else {
                         w::mouse_area(label).on_move(move |_| Msg::Hover(i.address.clone(), true))
                     };
+                    let control = |svg: &'static [u8], hint: &'static str, change| {
+                        button::icon(icon::from_svg_bytes(svg).symbolic(true))
+                            .icon_size(18)
+                            .padding(7)
+                            .tooltip(hint)
+                            .on_press(edit(change))
+                    };
                     let line = w::row([])
                         .spacing(4)
                         .align_y(Alignment::Center)
                         .push(label)
-                        .push(
-                            button::text(if pin { "取消固定" } else { "固定" })
-                                .padding([0, 6])
-                                .on_press(edit(Change::Pin)),
-                        )
-                        .push(
-                            button::text(if hide { "显示" } else { "隐藏" })
-                                .padding([0, 6])
-                                .on_press(edit(Change::Hide)),
-                        )
+                        .push(if pin {
+                            control(
+                                include_bytes!("../icons/pin-off.svg"),
+                                "取消固定",
+                                Change::Pin,
+                            )
+                            .selected(true)
+                        } else {
+                            control(
+                                include_bytes!("../icons/pin.svg"),
+                                "固定到顶栏",
+                                Change::Pin,
+                            )
+                        })
+                        .push(if hide {
+                            control(include_bytes!("../icons/eye.svg"), "重新显示", Change::Hide)
+                        } else {
+                            control(include_bytes!("../icons/eye-off.svg"), "隐藏", Change::Hide)
+                        })
                         .push(
                             button::icon(icon::from_name("go-up-symbolic"))
                                 .on_press_maybe((n > 0).then(|| edit(Change::Swap(-1)))),
