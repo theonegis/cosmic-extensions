@@ -1,0 +1,15 @@
+[Unit]
+Description=Validate WPS options style and cursor integration
+
+ConditionPathExists=%h/.local/lib/wps-xwayland/maintenance/maintain.py
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/lib/desktop-appearance-manager
+ExecStart=/usr/bin/python3 -B %h/.local/lib/wps-xwayland/maintenance/maintain.py
+Environment=GIT_TERMINAL_PROMPT=0 CARGO_BUILD_JOBS=3
+TimeoutStartSec=3h
+UMask=0077
+Nice=15
+NoNewPrivileges=yes
+IOSchedulingClass=idle

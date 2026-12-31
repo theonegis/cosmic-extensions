@@ -82,6 +82,15 @@ def summary(home):
                                '补丁未就绪，启动时使用 Flatpak 原版')
             except (OSError, sp.SubprocessError):
                 pass
+    wps = lib/'wps-xwayland/maintenance/maintain.py'
+    if wps.is_file():
+        label = 'WPS 选项与光标'
+        rows[label] = pending
+        try:
+            if sp.run(['/usr/bin/python3','-B',wps,'--valid'], capture_output=True, timeout=5).returncode == 0:
+                rows[label] = '版本与安装文件已核验，加载受各自开关控制'
+        except (OSError, sp.SubprocessError):
+            pass
     overview = lib/'cosmic-icon-fix/maintenance/maintain.py'
     if overview.is_file():
         label = '工作区总览'

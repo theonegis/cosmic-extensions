@@ -1,0 +1,72 @@
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+from unittest import TestCase, mock
+
+from dam import clients, packages, hub
+
+
+class ClientTests(TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.local = self.root/'.local'
+        self.dest = self.local/'bin/cosmic-weather'
+        self.dest.parent.mkdir(parents=True)
+        shutil.copy('/usr/bin/true', self.dest)
+
+    def test_healthy_and_uninstalled_not_rebuilt(self):
+        (self.dest.parent/'cosmic-app-control').symlink_to(self.dest)
+        with mock.patch.object(clients, 'build') as build:
+            clients.maintain(self.local, self.root)
+            build.assert_not_called()
+
+    def test_bad_replacement_preserves_original(self):
+        self.dest.write_bytes(b'original')
+        with mock.patch.object(clients,'build',return_value=self.dest):
+            with self.assertRaisesRegex(ValueError,'候选版本'):
+                clients.maintain(self.local, self.root)
+        self.assertEqual(self.dest.read_bytes(),b'original')
+
+    def test_repair_real_linker_failure(self):
+        self.dest.write_bytes(b'broken')
+        with mock.patch.object(clients,'build',return_value=Path('/usr/bin/true')):
+            clients.maintain(self.local, self.root)
+        self.assertTrue(clients.linked(self.dest))
+
+    def test_missing_private_library_requires_matching_hash(self):
+        grid = self.local/'lib/cosmic-app-grid'
+        light = self.local/'lib/cosmic-search-light'
+        grid.mkdir(parents=True)
+        light.mkdir()
+        exe = grid/'cosmic-overlays'
+        lib = light/clients.LAYER
+        # A real ELF loader failure with no access to the system installation.
+        subprocess.run(['cc','-x','c','-','-shared','-fPIC','-o',lib],check=True,
+                       input=b'int answer(void){return 1;}')
+        subprocess.run(['cc','-x','c','-','-L',light,'-l:'+clients.LAYER,
+                        '-Wl,-rpath,$ORIGIN','-o',exe],check=True,
+                       input=b'extern int answer(void); int main(void){return answer();}')
+        data = lib.read_bytes()
+        (grid/'native.sha256').write_text(f'{exe.name} {clients.digest(exe.read_bytes())}\n'
+                                          f'{clients.LAYER} {clients.digest(data)}\n')
+        lib.write_bytes(b'wrong version')
+        with self.assertRaisesRegex(ValueError,'清单一致'):
+            clients.maintain(self.local,self.root)
+        self.assertFalse((grid/clients.LAYER).exists())
+        lib.write_bytes(data)
+        clients.maintain(self.local,self.root)
+        self.assertEqual((grid/clients.LAYER).read_bytes(),data)
+        self.assertTrue(clients.linked(exe))
+
+    def test_dispatch_and_categories(self):
+        versions = {'wps-office':'installed\t1','libgtk-4-1:amd64':'installed\t1'}
+        packages.publish(versions,1,self.root)
+        versions['wps-office']='installed\t2'
+        self.assertEqual(packages.publish(versions,2,self.root),['wps-ui'])
+        versions['libgtk-4-1:amd64']='installed\t2'
+        self.assertEqual(packages.publish(versions,3,self.root),['clients'])
+        self.assertEqual(hub.category('clients'),'auto')
+        self.assertNotEqual(hub.PATCHES['wps-ui'],hub.PATCHES['comp'])

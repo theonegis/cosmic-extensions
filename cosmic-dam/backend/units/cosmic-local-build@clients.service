@@ -1,0 +1,14 @@
+[Unit]
+Description=Check installed desktop clients and repair broken links
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/lib/desktop-appearance-manager
+ExecStart=/usr/bin/python3 -B -m dam.clients
+Environment=PATH=%h/.cargo/bin:/usr/local/bin:/usr/bin:/bin
+Environment=GIT_TERMINAL_PROMPT=0 CARGO_BUILD_JOBS=3
+TimeoutStartSec=3h
+UMask=0077
+Nice=15
+NoNewPrivileges=yes
+IOSchedulingClass=idle

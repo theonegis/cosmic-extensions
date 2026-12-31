@@ -227,7 +227,7 @@ systemctl --user try-restart 'cosmic-local-build@*.path' 'desktop-repair@*.path'
 for unit in cosmic-colloid-icons cosmic-wowtype-settings; do
   if [[ -e "$units/$unit.path" ]]; then systemctl --user try-restart "$unit.path"; fi
 done
-"$bin/dam" maintain-performance
+bash ./install-clients.sh
 if "$new_bennu" && [[ -x /usr/bin/bennu ]]; then
  systemctl --user enable --now cosmic-local-build@bennu.{path,timer}
  systemctl --user start --no-block cosmic-local-build@bennu.service

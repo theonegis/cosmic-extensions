@@ -6,6 +6,8 @@
 
 ## 安装
 
+升级自动维护需先执行完整的 `(cd backend && ./install.sh)`。仅使用 `--hub-only` 不安装后台任务。WPS 和 Colloid-Tabler 的通用维护脚本取自同级的 `linux-config-tweak`，也可以设置 `LINUX_CONFIG_TWEAK`。详见[应用和组件维护](backend/#应用和组件维护)。
+
 使用普通桌面账户。依赖 Rust 2024 工具链、GTK 4.12 或更新版及开发文件、pkg-config、Python 3、desktop-file-utils 和 gtk-update-icon-cache。先安装 [DAM 配置与命令行](backend/)。从本目录执行以下命令。WPS 输入法联动可选，详见后端说明。
 
 ```sh
