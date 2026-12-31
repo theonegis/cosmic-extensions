@@ -14,7 +14,7 @@
 | [COSMIC Auto Build](cosmic-auto-build/) | 升级后逐项检查补丁，按需重建合成器、文件管理器、桌面图标和已接入的面板。支持原版回退与视觉回归测试。 |
 | [COSMIC App Grid](cosmic-app-grid/) | 按 `Super + Space` 或点击顶栏「应用程序」唤醒常驻的磨砂网格。每行 10 个应用，按行调整高度，最高占屏幕 80%。顶部可直接搜索，长名称悬停时原位展开。右键可立即隐藏图标，或勾选「固定到应用托盘」将应用加入 Dock。 |
 | [COSMIC Search Light](cosmic-search-light/) | 按 `Alt + Space` 唤醒常驻搜索面板。根据近期搜索频率动态推荐应用，默认最多显示 7 个，单击即可启动，按 Tab 可调整数量。支持搜索应用、设置和文件，计算或运行命令。单按 Super 和 Super+/ 已禁用。 |
-| [COSMIC Icon Fix](cosmic-icon-fix/) | 修复工作区预览、应用切换与窗口切换中的通用齿轮图标。总览中的窗口预览统一使用 12 像素圆角，兼容 Unite App Icons，由 DAM 维护。 |
+| [COSMIC Icon Fix](cosmic-icon-fix/) | 修复工作区预览、应用切换与窗口切换中的通用齿轮图标。工作区总览保留 12 像素圆角，修复大窗口预览只显示磨砂背景的问题。兼容 Unite App Icons，由 DAM 维护。 |
 | [COSMIC Switcher](cosmic-switcher/) | 用 `Super + Tab` 按应用切换，或用 `Alt + Tab` 跨显示器和工作区查看窗口。实时预览在固定底板内等比居中，支持 DAM 服务管理。 |
 | [COSMIC Window State](cosmic-window-state/) | 按应用记住 Wayland 与 XWayland 浮动主窗口的位置、大小和最大化状态，修复部分 Wayland 窗口从最大化切到分屏时尺寸不变的问题。 |
 | [COSMIC Tabler Icons](cosmic-tabler-icons/) | 仅在顶栏使用 Tabler 线性图标，动态显示信号、电量、充电、天气和通知状态。 |

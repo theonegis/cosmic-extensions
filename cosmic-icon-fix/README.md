@@ -6,7 +6,7 @@
 
 ## 工作区预览圆角
 
-[rounded-previews.patch](rounded-previews.patch) 把 COSMIC 普通窗口预览的图像、磨砂区域和焦点框对齐到 12 个逻辑像素的圆角。窗口画面使用共享内存帧和 iced 纹理裁剪，可能增加高分辨率动态预览的复制开销。顶部工作区缩略图保留原有的显示路径。非标准旋转或仅支持 DMA 的窗口捕获回退到原生显示，可能仍显示直角。
+[rounded-previews.patch](rounded-previews.patch) 把 COSMIC 普通窗口预览的图像、磨砂区域和焦点框对齐到 12 个逻辑像素的圆角。窗口画面使用共享内存帧和 iced 纹理裁剪。对于至少 2 MiB 的 RGBA 帧，绘制前先在当前显示器的渲染器上完成纹理上传，避免连续更新时只剩下磨砂背景。高分辨率动态窗口会增加复制和等待开销。顶部工作区缩略图保留原有的显示路径。遇到非标准旋转、仅支持 DMA 的窗口捕获或纹理分配失败时，回退到原生显示，可能仍显示直角。
 
 把下方窗口拖到顶部最后一张空白工作区缩略图内，系统会自动补充一个空白工作区。最右侧没有缩略图的背景区域不接受放置。点击图钉可以固定工作区。补丁不更改拖放和自动回收规则。
 
@@ -46,6 +46,7 @@ COSMIC Dock 在下次识别新窗口时可读取这条绑定。已存在的窗�
 ## 验证与回退
 
 - 运行 `tests/rounded.sh` 在隔离的 1280×800 显示器检查四角、拖放及动态创建工作区，需要用户版合成器、Xvfb、XTest、xwininfo、ImageMagick 和 Python Pillow。
+- 运行 `tests/rounded.sh --large` 在隔离的 2560×1600 桌面打开 2240×1360 动态窗口，核对预览两侧的颜色和后续画面更新。需要支持 XCB 的 Pillow。
 - 运行 `tests/migration.sh` 在临时用户目录验证迁移、重复执行、冲突保护和移除入口。
 - 构建时运行匹配顺序、别名与路径测试。运行 `tests/overview.sh` 可在嵌套 COSMIC、Xvfb 和私有 D-Bus 中用模拟窗口测试微信、文本编辑器和刷新逻辑。该集成测试针对本机 Colloid、Unite 图标和用户启动项，依赖相邻 blur-app-shell 的 Xvfb 环境、Python GTK 4 和 ImageMagick。
 - 运行 `python3 tests/audit.py <Rust测试程序路径> Colloid Colloid-Dark` 可在本机按可见启动项 ID 和已声明的 StartupWMClass 进行静态验证，并比对 Unite 托管的文件。测试程序路径见构建日志的 Running unittests 行。实际窗口 ID 可能与桌面文件 ID 不同。
