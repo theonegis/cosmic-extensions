@@ -212,8 +212,24 @@ impl cosmic::Application for App {
                             )
                         },
                         Some(Box::new(|app| {
-                            Element::from(app.core.applet.popup_container(app.content()))
-                                .map(cosmic::Action::App)
+                            // Size the actual blur surface, not just its centered content.
+                            let width = if matches!(app.page, Page::Tray) {
+                                300.
+                            } else {
+                                360.
+                            };
+                            let limits = iced::Limits::NONE
+                                .min_width(width)
+                                .max_width(width)
+                                .min_height(1.)
+                                .max_height(1000.);
+                            Element::from(
+                                app.core
+                                    .applet
+                                    .popup_container(app.content())
+                                    .limits(limits),
+                            )
+                            .map(cosmic::Action::App)
                         })),
                     )));
                 }
@@ -314,13 +330,7 @@ impl App {
             .into()
     }
     fn content(&self) -> Element<'_, Msg> {
-        let mut body = w::column([]).spacing(10).padding(14).width(Length::Fixed(
-            if matches!(self.page, Page::Tray) {
-                300.
-            } else {
-                360.
-            },
-        ));
+        let mut body = w::column([]).spacing(10).padding(14).width(Length::Fill);
         let mut list = w::column([]).spacing(4).width(Length::Fill);
         let title = match &self.page {
             Page::Tray => "状态中心",
