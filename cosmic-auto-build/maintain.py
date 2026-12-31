@@ -14,10 +14,7 @@ ROOT = Path(__file__).resolve().parent
 LIB = Path.home() / ".local/lib"
 DEST = {"comp": "blur-app-shell", "files": "cosmic-quicklook", "files-applet": "cosmic-quicklook", "panel": "cosmic-panel-ime"}
 PATCHES = {
-    "comp": ["blur-app-shell/" + name + ".patch" for name in
-             ("cosmic-comp", "title-font", "wechat-dialog", "client-frames")]
-            + ["cosmic-window-state/window-state.patch", "cosmic-window-state/snap-size.patch",
-               "cosmic-privacy/privacy-events.patch", "blur-app-shell/workspace-cube.patch"],
+    "comp": ["cosmic-window-state/snap-size.patch", "blur-app-shell/workspace-cube.patch"],
     "panel": ["cosmic-panel-ime/cosmic-panel-ime.patch", "cosmic-panel-ime/popup-frame.patch"],
     "files-applet": ["quicklook/default-open.patch", "quicklook/rename-dialog.patch", "quicklook/desktop.patch"],
     "files": ["quicklook/preview.patch", "quicklook/unified.patch", "quicklook/default-open.patch"],
@@ -27,15 +24,8 @@ PATCHES = {
 # The target lists above select the binary. Each rule has its own source
 # precondition (the complete old side of that patch) and independent decision.
 RULES = {
-    "cosmic-comp": ("功能定制", "按应用磨砂"),
-    "title-font": ("Bug 修复", "标题字体跟随主题"),
-    "wechat-dialog": ("兼容处理", "微信独立选择窗口"),
-    "client-frames": ("功能定制", "窗口圆角、阴影和自绘边框"),
-    "window-state": ("功能定制", "记忆普通主窗口"),
     "snap-size": ("兼容处理", "退出最大化时分屏尺寸未生效，仅重试一次"),
-    "privacy-events": ("功能定制", "向隐私指示器报告画面捕获和模拟输入"),
     "workspace-cube": ("功能定制", "横向工作区立体切换"),
-    "panel-blur": ("功能定制", "浮层独立强度，仅显式开启时生效"),
     "cosmic-panel-ime": ("Bug 修复", "面板转发文字输入"),
     "popup-frame": ("Bug 修复", "弹窗首帧等待内容"),
     "default-open": ("Bug 修复", "使用默认应用"),
@@ -66,17 +56,6 @@ def probe_open(kind, binary, *, stock):
     if proc.returncode == 0 and b"PASS:" in output:
         return "pass"
     return "fail" if proc.returncode == 10 else "unknown"
-
-
-def custom_layers():
-    """Compile independent layer strength only for users with an override."""
-    try:
-        rules = json.loads((Path.home() / ".config/blur-app-shell/rules.json").read_bytes())
-        return isinstance(rules, dict) and any(
-            isinstance(rules.get(key), dict) and rules[key].get("enabled") is True
-            for key in ("layer:cosmic-search-light", "layer:cosmic-switcher"))
-    except (OSError, ValueError):
-        return False
 
 
 def atomic(path, data, mode=0o600):
@@ -145,7 +124,7 @@ def apply_patches(src, patches, native_open=False):
 
 
 class Task:
-    def __init__(self, kind, *, launch=False):
+    def __init__(self, kind):
         self.kind = kind
         self.decisions = {}
         self.name = "cosmic-" + kind
@@ -153,18 +132,6 @@ class Task:
         self.package = "cosmic-files" if kind == "files-applet" else self.name
         self.ready = ROOT / (kind + ".json")
         self.patches = [ROOT / Path(p).name for p in PATCHES[kind]]
-        if kind == "comp":
-            # A settings edit should not invalidate a running build before
-            # maintenance has had a chance to switch recipes.
-            if launch:
-                try:
-                    layers = "panel-blur.patch" in json.loads(self.ready.read_bytes())["inputs"][2]
-                except (OSError, ValueError, KeyError, TypeError, IndexError):
-                    layers = False
-            else:
-                layers = custom_layers()
-            if layers:
-                self.patches.append(ROOT / "panel-blur.patch")
 
     def inputs(self):
         state, binary, source, version = subprocess.check_output([
@@ -285,7 +252,7 @@ class Task:
 def status():
     labels = {"apply": "应用", "upstream": "暂停（源码已包含）", "tested": "暂停（原版测试通过）"}
     for kind in PATCHES:
-        task = Task(kind, launch=True)
+        task = Task(kind)
         if not task.native() and not task.valid(full=True):
             print(task.name, "未就绪，启动时使用系统版")
             continue
@@ -304,8 +271,6 @@ def status():
             if opted_out and decision == "apply":
                 label = "已构建，开关停用"
             print(" ", path.name, category, purpose, label)
-        if kind == "comp" and not any(p.stem == "panel-blur" for p in task.patches):
-            print("  panel-blur.patch 功能定制 暂停（沿用主题）")
 
 
 def main():
@@ -314,7 +279,7 @@ def main():
         return 0
     kind = sys.argv[1]
     if sys.argv[2:] == ["--valid"]:
-        return 0 if Task(kind, launch=True).valid() else 1
+        return 0 if Task(kind).valid() else 1
     if sys.argv[2:]:
         return 2
     os.environ.update(PATH=str(Path.home() / ".cargo/bin") + ":/usr/bin:/bin", LC_ALL="C.UTF-8")

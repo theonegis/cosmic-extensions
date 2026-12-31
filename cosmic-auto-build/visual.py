@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 LIB = Path.home()/'.local/lib'
 AUTO = LIB/'cosmic-auto-build'
 STATE = Path.home()/'.local/state/desktop-appearance-manager/visual'
-CASES = ('client-frames', 'render', 'title-font', 'wechat', 'panels', 'desktop')
+CASES = ('panels', 'desktop')
 
 
 def compare(ref, current, dest):
@@ -53,7 +53,7 @@ def run_case(root, name, folder, env):
         proc = subprocess.Popen(cmd, env=env, start_new_session=True,
                                 stdout=log, stderr=subprocess.STDOUT)
         try:
-            status = proc.wait(timeout=300 if name == 'client-frames' else 100)
+            status = proc.wait(timeout=100)
         except subprocess.TimeoutExpired:
             os.killpg(proc.pid, signal.SIGKILL)
             proc.wait()
@@ -76,8 +76,7 @@ def run_case(root, name, folder, env):
 
 def fingerprint():
     paths = [LIB/'blur-app-shell/cosmic-comp', LIB/'cosmic-quicklook/cosmic-files-applet',
-             Path.home()/'.local/bin/cosmic-switcher', LIB/'cosmic-search-light/cosmic-overlays',
-             Path.home()/'.local/bin/blur-app-shell']
+             Path.home()/'.local/bin/cosmic-switcher', LIB/'cosmic-search-light/cosmic-overlays']
     def sha(path):
         with path.open('rb') as f:
             return hashlib.file_digest(f, 'sha256').hexdigest()
@@ -89,12 +88,10 @@ def capture(folder):
     before = fingerprint()
     for k in ('comp', 'files-applet'):
         subprocess.run(['/usr/bin/python3','-B',AUTO/'maintain.py',k,'--valid'],check=True)
-    layer = 'panel-blur.patch' in json.loads((AUTO/'comp.json').read_bytes())['inputs'][2]
     env = dict(PATH=f'/usr/bin:/bin:{AUTO}/probe-tools', LC_ALL='C.UTF-8', PYTHONDONTWRITEBYTECODE='1',
                TEST_COMP=str(LIB/'blur-app-shell/cosmic-comp'),
                TEST_LIGHT=str(LIB/'cosmic-search-light/cosmic-overlays'),
-               TEST_FILES=str(LIB/'cosmic-quicklook/cosmic-files-applet'),
-               SYSTEM_LAYER_STRENGTH=str(int(not layer)))
+               TEST_FILES=str(LIB/'cosmic-quicklook/cosmic-files-applet'))
     source = HERE/'fixtures' if (HERE/'fixtures').is_dir() else HERE.parent
     outcomes = {}
     with tempfile.TemporaryDirectory(prefix='dam-visual-') as temp:
@@ -102,12 +99,7 @@ def capture(folder):
         shell = root/'blur-app-shell'
         (shell/'build').mkdir(parents=True)
         (shell/'build/cosmic-comp').symlink_to(env['TEST_COMP'])
-        for filename in ('test_blur.py','install.py'):
-            shutil.copyfile(source/'blur-app-shell'/filename, shell/filename)
         shutil.copytree(source/'blur-app-shell/tests',shell/'tests',ignore=shutil.ignore_patterns('__pycache__'))
-        ui = shell/'build/ui-target/release/blur-app-shell'
-        ui.parent.mkdir(parents=True)
-        ui.symlink_to(Path.home()/'.local/bin/blur-app-shell')
         switch = root/'cosmic-switcher/target/release/cosmic-switcher'
         switch.parent.mkdir(parents=True)
         switch.symlink_to(Path.home()/'.local/bin/cosmic-switcher')

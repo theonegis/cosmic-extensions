@@ -67,7 +67,9 @@ def pink(pixel):
     r,g,b=pixel
     return r>140 and g<85 and b<145
 assert pink(grab().getpixel((400,400)))
-for key, visible in [(114,False),(113,True)]:
+# llvmpipe can spend the entire first animation compiling its pipeline.
+# Warm up both directions and verify the destination before measuring.
+for i,(key, visible) in enumerate([(114,False),(113,True)] * 2):
     for k, down in [(133,1),(key,1),(key,0),(133,0)]:
         xt.XTestFakeKeyEvent(display,k,down,5)
     x.XSync(display,0)
@@ -85,6 +87,7 @@ for key, visible in [(114,False),(113,True)]:
         best.save(os.path.join(os.environ["HOME"],f"stage-{key}.png"))
     print('peak height difference:',peak)
     assert pink(grab().getpixel((400,400))) == visible, "workspace did not switch"
+    if i < 2: continue
     if os.getenv('FLAT')=='1':
         assert peak<=24, "flat fallback warped the image"
     else:

@@ -58,11 +58,8 @@ def launchers():
 def visual_files():
     # Only distribute the test clients and runner, never local captures or builds.
     yield "visual.py", ROOT/"visual.py"
-    for rel in ("blur-app-shell/test_blur.py",
-                "blur-app-shell/install.py"):
-        yield "fixtures/"+rel, ROOT.parent/rel
     for path in (ROOT.parent/"blur-app-shell/tests").iterdir():
-        if path.name != "settings.sh" and path.suffix in (".sh", ".py", ".c") and path.is_file() and not path.is_symlink():
+        if path.name in ("panels.sh", "stripes.py") and path.is_file() and not path.is_symlink():
             yield "fixtures/"+str(path.relative_to(ROOT.parent)), path
 
 
@@ -84,7 +81,7 @@ def deploy():
                 atomic(BASE / "probe-tools" / name, tool.read_bytes(), 0o755)
         for dest, src in visual_files():
             atomic(BASE / dest, src.read_bytes())
-        patches = {"blur-app-shell/panel-blur.patch"}
+        patches = set()
         for kind in [*kinds, "files-applet"]:
             patches.update(PATCHES[kind])
         for patch in sorted(patches):
@@ -93,9 +90,6 @@ def deploy():
             unit = UNITS / f"cosmic-local-build@{kind}.service.d/auto.conf"
             atomic(unit, (ROOT / "auto.conf").read_bytes())
         for path, data in scripts.items():
-            backup = BASE / "previous" / path.name
-            if path.exists() and not backup.exists():
-                atomic(backup, path.read_bytes(), 0o755)
             atomic(path, data, 0o755)
     return kinds
 

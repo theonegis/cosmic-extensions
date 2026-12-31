@@ -4,19 +4,19 @@
 
 ## 开发与安装约定
 
-新增桌面图形界面使用 Rust。独立工具优先沿用 GTK 4，COSMIC 面板小程序使用 libcosmic。安装入口使用 Cargo Release 构建，调试构建仅用于开发。Python 保留在安装、测试、数据处理和维护脚本中。优先复用已有组件的更新和校验逻辑。更新成功后清理临时副本，保留卸载依赖和用户主动建立的恢复点。
+优先使用配置、公开协议及用户级扩展。运行时代码优先 Rust 或 C++，独立界面沿用 GTK 4，COSMIC 面板使用 libcosmic。复用现有进程和构建流程，部署 Release。常规更新不保留旧版本，明确有风险时才临时备份。详见[开发约定](AGENTS.md)。
 
 ## 项目一览
 
 | 项目 | 功能 |
 | --- | --- |
-| [Blur App Shell](blur-app-shell/) | 分别调整普通应用、Search Light 和 Switcher 的磨砂强度与不透明度。标题栏字体跟随主题，窗口按类型处理圆角、描边和阴影。 |
+| [Blur App Shell](blur-app-shell/) | 分别调整应用网格、Search Light 和 Switcher 的磨砂开关及底板不透明度。 |
 | [COSMIC Auto Build](cosmic-auto-build/) | 升级后逐项检查补丁，按需重建合成器、文件管理器、桌面图标和已接入的面板。支持原版回退与视觉回归测试。 |
 | [COSMIC App Grid](cosmic-app-grid/) | 按 `Super + Space` 或点击顶栏「应用程序」唤醒常驻的磨砂网格。每行 10 个应用，按行调整高度，最高占屏幕 80%。顶部可直接搜索，长名称悬停时原位展开。右键可立即隐藏图标，或勾选「固定到应用托盘」将应用加入 Dock。 |
 | [COSMIC Search Light](cosmic-search-light/) | 按 `Alt + Space` 唤醒常驻搜索面板。根据近期搜索频率动态推荐应用，默认最多显示 7 个，单击即可启动，按 Tab 可调整数量。支持搜索应用、设置和文件，计算或运行命令。单按 Super 和 Super+/ 已禁用。 |
 | [COSMIC Icon Fix](cosmic-icon-fix/) | 修复工作区预览、应用切换与窗口切换中的通用齿轮图标。工作区总览保留 12 像素圆角，修复大窗口预览只显示磨砂背景的问题。兼容 Unite App Icons，由 DAM 维护。 |
 | [COSMIC Switcher](cosmic-switcher/) | 用 `Super + Tab` 按应用切换，或用 `Alt + Tab` 跨显示器和工作区查看窗口。实时预览在固定底板内等比居中，支持 DAM 服务管理。 |
-| [COSMIC Window State](cosmic-window-state/) | 按应用记住 Wayland 与 XWayland 浮动主窗口的位置、大小和最大化状态，修复部分 Wayland 窗口从最大化切到分屏时尺寸不变的问题。 |
+| [COSMIC Window State](cosmic-window-state/) | 复用切换器记忆最大化状态。独立修复部分窗口从最大化切到分屏时尺寸不变的问题。 |
 | [COSMIC Tabler Icons](cosmic-tabler-icons/) | 仅在顶栏使用 Tabler 线性图标，动态显示信号、电量、充电、天气和通知状态。 |
 | [COSMIC Weather](cosmic-weather/) | 在顶栏显示天气，支持多城市收藏、中文和拼音搜索、未来 5 小时及最多 5 天的预报。 |
 | [COSMIC Privacy](cosmic-privacy/) | 位于顶栏中央天气组件之后。检测到录音、摄像头、画面捕获或键鼠控制时显示图标，可查看应用和最近活动，管理已有的 Portal 授权。 |
@@ -30,15 +30,15 @@
 
 ### 工作区立体切换
 
-[工作区切换补丁](blur-app-shell/workspace-cube.patch) 让横向工作区随四指左右滑动或快捷键切换呈现旋转效果。它与窗口磨砂和窗口记忆共用一个合成器，由 DAM 的 `comp` 任务维护。安装后重新登录生效。可以[单独恢复平移](cosmic-auto-build/README.md#横向工作区切换)，保留其他桌面定制。
+DAM 的 `comp` 任务只维护[横向工作区 Cube](blur-app-shell/workspace-cube.patch) 和[最大化转分屏的尺寸修复](cosmic-window-state/snap-size.patch)。手势和快捷键不变，更新合成器后重新登录。
 
 ### 顶栏隐私指示器
 
-[隐私活动](cosmic-privacy/)在空闲时隐藏，可从应用网格打开。点击顶栏图标能查看敏感活动的来源、停止支持的 PipeWire 采集流，或查看最近 20 条记录。DAM 单独维护指示器，合成器补丁在下次登录后补充 Wayland 画面捕获和模拟输入提示。部分直接设备访问可能无法识别。
+[隐私活动](cosmic-privacy/)空闲时隐藏，使用 Colloid-Tabler 单色图标。通过 PipeWire、摄像头和 Portal 监测，支持停止部分采集流、查看最近 20 条记录和管理授权。绕过这些接口的截图和模拟输入可能无法识别。
 
 ### Rust + GTK 4 界面
 
-[应用背景模糊](blur-app-shell/README.md#只升级设置窗口)、应用网格和 Search Light 的默认界面均已迁移到 Rust + GTK 4。模糊设置沿用原有规则，可单独升级，无需重启合成器。两个常驻面板共用[浮层代码和构建流程](cosmic-overlays/)，保留圆角磨砂效果。输入或清空搜索内容时，搜索栏固定在初始位置，只有下方的结果区改变高度。
+[面板磨砂设置](blur-app-shell/README.md#只升级设置窗口)、应用网格和 Search Light 使用 Rust + GTK 4。两个常驻面板共用[浮层代码和构建流程](cosmic-overlays/)。输入或清空搜索内容时，搜索栏固定在初始位置，只有下方结果区改变高度。
 
 ### Launcher 和 Search Light 常驻加速
 
@@ -55,11 +55,10 @@
 
 `update` 保留已有快捷键和顶栏按钮配置。`exclusive` 跳过原版应用库和搜索器的登录预加载，将顶栏按钮和工作区输入转给对应的自定义面板。接管仅对当前用户生效，需要 `~/.local/bin` 在 `/usr/bin` 之前。系统软件包和工作区服务均保留。要恢复原版命令入口，运行 `./cosmic-app-grid/stock.py restore`。详见[接管与回退说明](cosmic-app-grid/README.md#接管原版应用库和搜索器的入口)。
 
-### 窗口圆角、阴影与布局恢复
+### 窗口状态与外观
 
-- **Warp Terminal** 在普通窗口模式下，背景不再从四个圆角外露出。启用系统裁剪后，若主窗口没有声明圆角半径，也没有自绘阴影，COSMIC 会沿描边的弧度裁剪内容。最大化和全屏仍保留直角。详见 [窗口外观规则](blur-app-shell/README.md#圆角描边和阴影)。
-- **弹窗与菜单** 的圆角和阴影分别判断。微信「发送给」、WPS「输出为 PDF」等辅助窗口不再套用主窗口的焦点框。独立菜单已有自绘阴影时会保留完整外形，避免裁掉阴影或重复绘制。
-- **窗口记忆** 以应用标识为准，同一应用的多个窗口共用最后关闭的普通浮动主窗口记录。恢复时会把窗口限制在当前显示器的可用区域内，取消最大化可回到之前的尺寸。对话框、固定尺寸窗口、全屏演示和自动平铺窗口不参与恢复。
+- **普通窗口外观** 由应用和系统处理。取消强制磨砂、标题栏字体覆盖、Warp 裁剪及微信、WPS 弹窗描边特例。
+- **最大化记忆** 由常驻切换器复用 Wayland 窗口事件。普通窗口的位置与尺寸交给系统和应用。
 - **从最大化切到分屏** 时，部分 Wayland 应用会忽略目标尺寸。若应用已确认请求、尺寸仍不符且分屏目标仍有效，合成器会[补发一次尺寸请求](cosmic-window-state/snap-size.patch)。手动缩放或改变布局后不再重试。
 
 ### 顶栏状态、天气和中文输入
@@ -102,13 +101,12 @@
 
 ### 搜索与切换浮层的磨砂效果
 
-打开「应用背景模糊 → COSMIC 浮层」，可分别设置 Search Light 和 Switcher 的磨砂开关、强度和底板不透明度。两者初始不透明度分别为 64% 和 88%。应用切换与窗口切换共用 Switcher 设置，文字、图标和预览保持清晰。
+打开「APP背景模糊」调整三个面板。应用网格和 Search Light 默认不透明度为 64%，Switcher 为 88%。强度由系统主题决定。重新打开面板即可生效。
 
-磨砂强度默认跟随系统主题。自动维护仅在启用独立浮层规则时加入[浮层磨砂补丁](blur-app-shell/panel-blur.patch)。首次启用或停用最后一条规则后，可运行 `dam run comp`，构建成功后重新登录。已加载补丁时，调整强度或不透明度后重新打开浮层即可。
 
 ## 安装与升级
 
-- **窗口记忆与磨砂效果共用合成器。** COSMIC Window State 复用 Blur App Shell 的构建目录和启动器。先按 [Blur App Shell 的说明](blur-app-shell/) 安装启动器，再按 [窗口记忆的说明](cosmic-window-state/) 构建并安装组合补丁。替换合成器后需要注销并重新登录。
+- **窗口最大化记忆** 随 [Switcher](cosmic-switcher/) 安装。合成器的两项补丁由 [Blur App Shell](blur-app-shell/) 提供构建入口。
 - **天气小程序需要手动添加到顶栏。** 安装后打开「COSMIC 设置 → 桌面 → 面板 → 配置面板小程序」，添加「天气」。原生中文候选窗还需要面板提供文字输入协议。
 - **升级系统前请核对版本。** 合成器、面板、文件管理器和工作区补丁分别针对特定版本的 `cosmic-comp`、`cosmic-panel`、`cosmic-files` 和 `cosmic-workspaces`。版本不匹配时，用户级启动器会回退到系统程序。各项目的适配版本和回退步骤见对应目录。
 
@@ -116,7 +114,7 @@
 
 [桌面外观管理器（DAM）](https://github.com/theonegis/linux-config-tweak/tree/main/cosmic) 通过 `dam tasks` 管理应用网格、Search Light 和 Switcher 的常驻服务。[Switcher](cosmic-switcher/) 可在未安装旧版切换器的环境中直接安装和回退。[Tabler](cosmic-tabler-icons/) 统一维护网络图标和通知历史，移除了对这两项旧服务的启动依赖。Switcher、Tabler 和桌面小组件的安装入口使用 Release 构建。
 
-已安装 Blur App Shell、COSMIC Window State 和 Quicklook，并使用 Desktop Appearance Manager（DAM）时，可按 [COSMIC Auto Build 安装说明](cosmic-auto-build/) 启用自动维护。已安装本项目面板启动器时，还可接入面板维护。更新仓库中的补丁后，在仓库根目录运行 `python3 -B cosmic-auto-build/install.py` 同步到用户目录。
+已安装 Blur App Shell 和 Quicklook，并使用 Desktop Appearance Manager（DAM）时，可按 [COSMIC Auto Build 安装说明](cosmic-auto-build/) 启用自动维护。已安装本项目面板启动器时，还可接入面板维护。更新仓库中的补丁后，在仓库根目录运行 `python3 -B cosmic-auto-build/install.py` 同步到用户目录。
 
 系统包变更、登录和每六小时的定时检查都会触发校验。维护器逐项检查补丁，跳过上游已合入的修复。文件管理器与桌面图标分别构建、验证和回退。测试环境可用时，还会对照系统原版检查文件能否交给默认应用打开。
 
@@ -124,6 +122,6 @@
 | --- | --- |
 | 查看下次启动使用的版本及各补丁的处理结果 | `dam patches` |
 | 手动检查合成器、文件管理器与桌面图标、面板 | 分别运行 `dam run comp`、`dam run files`、`dam run panel` |
-| [检查界面变化](cosmic-auto-build/README.md#视觉回归) | 首次用 `dam visual --baseline` 建立基准，之后运行 `dam visual`。测试在隔离桌面上对比窗口外框、磨砂、浮层和重命名框等画面，差异图保存在本机。 |
+| [检查界面变化](cosmic-auto-build/README.md#视觉回归) | 首次用 `dam visual --baseline` 建立基准，之后运行 `dam visual`。测试在隔离桌面上对比搜索和切换浮层、重命名框等画面，差异图保存在本机。 |
 
 构建期间或校验失败时，受影响的程序下次启动会回退到系统原版。维护器不会关闭当前会话。构建成功后，重启文件管理器进程即可加载更新，重新登录可让合成器、桌面图标和面板一并更新。需要排查问题时，可按[原版核心程序诊断说明](cosmic-auto-build/README.md#原版核心程序诊断)临时切回系统版本，保留桌面配置。

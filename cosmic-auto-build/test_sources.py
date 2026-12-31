@@ -23,8 +23,6 @@ class TestSources(unittest.TestCase):
                 subprocess.run(["tar", "xf", archive, "--strip-components=1", "--exclude=vendor.tar"],
                                cwd=src, check=True)
                 patches = [repo / name for name in names]
-                if kind == "comp":
-                    patches.append(repo / "blur-app-shell/panel-blur.patch")
                 for p in patches:
                     self.assertEqual(m.apply_patches(src, [p]), {p.name: "apply"})
                     self.assertEqual(m.apply_patches(src, [p]), {p.name: "upstream"})

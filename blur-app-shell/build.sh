@@ -47,18 +47,8 @@ if [[ -d "$cache/vendor" && -f "$cache/.cargo/config.toml" ]]; then
 else
     tar xf vendor.tar
 fi
-for name in cosmic-comp title-font wechat-dialog client-frames; do
-    patch --batch --forward -F0 -p1 < "../../$name.patch"
-done
-if [[ ${WINDOW_STATE:-0} == 1 ]]; then
-    patch --batch --forward -F0 -p1 < ../../../cosmic-window-state/window-state.patch
-fi
 patch --batch --forward -F0 -p1 < ../../../cosmic-window-state/snap-size.patch
 patch --batch --forward -F0 -p1 < ../../workspace-cube.patch
-if [[ ${PANEL_BLUR:-auto} == 1 ]] || { [[ ${PANEL_BLUR:-auto} == auto ]] &&
-    PYTHONPATH=../../../cosmic-auto-build python3 -B -c 'import maintain; exit(not maintain.custom_layers())'; }; then
-    patch --batch --forward -F0 -p1 < ../../panel-blur.patch
-fi
 export RUSTUP_TOOLCHAIN=stable CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_OPT_LEVEL=2
 cargo build --release --frozen -j "${JOBS:-5}"
 "$CARGO_TARGET_DIR/release/cosmic-comp" --version

@@ -176,26 +176,16 @@ class TestMaintenance(unittest.TestCase):
         before = comp.inputs()
         m.atomic(cube, b"new")
         self.assertNotEqual(comp.inputs(), before)
-        self.assertEqual(comp.patches, m.Task("comp", launch=True).patches)
+        self.assertEqual(comp.patches, m.Task("comp").patches)
 
-    def test_layer_override_on_demand(self):
+    def test_only_snap_and_cube_even_with_legacy_rules(self):
         comp = self.fixture("comp")
-        self.assertNotIn("panel-blur.patch", comp.inputs()[2])
         comp.maintain()
         rules = self.home / ".config/blur-app-shell/rules.json"
         m.atomic(rules, b'{"layer:cosmic-switcher":{"enabled":true}}')
-        m.atomic(m.ROOT/"panel-blur.patch", b"optional")
-        requested = m.Task("comp")
-        self.assertIn("panel-blur.patch", requested.inputs()[2])
-        self.assertFalse(requested.valid())
-        self.assertEqual(self.launch("comp"), "custom a b")
-        requested.verify = comp.verify
-        requested.build = comp.build
-        requested.maintain()
-        self.assertEqual(self.launch("comp"), "custom a b")
-        rules.write_text('{"layer:cosmic-switcher":{"enabled":false}}')
-        self.assertFalse(m.Task("comp").valid())
-        self.assertEqual(self.launch("comp"), "custom a b")
+        task = m.Task("comp")
+        self.assertEqual([p.name for p in task.patches], ["snap-size.patch", "workspace-cube.patch"])
+        self.assertTrue(task.valid(full=True))
 
     def test_package_change_during_build(self):
         for kind in m.PATCHES:
@@ -262,4 +252,4 @@ class TestMaintenance(unittest.TestCase):
 
     def test_coverage(self):
         names = {Path(p).stem for paths in m.PATCHES.values() for p in paths}
-        self.assertEqual(set(m.RULES), names | {"panel-blur"})
+        self.assertEqual(set(m.RULES), names)
