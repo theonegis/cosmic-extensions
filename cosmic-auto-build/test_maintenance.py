@@ -163,6 +163,21 @@ class TestMaintenance(unittest.TestCase):
         self.assertEqual(self.launch("files-applet"), "system a b")
         self.assertEqual(self.launch("files"), "custom a b")
 
+    def test_cube_is_scoped_to_horizontal_transition_recipe(self):
+        comp = m.Task("comp")
+        cube = m.ROOT / "workspace-cube.patch"
+        self.assertIn(cube, comp.patches)
+        self.assertEqual(comp.patches.count(cube), 1)
+        self.assertEqual(m.RULES[cube.stem][0], "功能定制")
+        for kind in ("panel", "files", "files-applet"):
+            self.assertNotIn(cube, m.Task(kind).patches)
+        for path in comp.patches:
+            m.atomic(path, b"test")
+        before = comp.inputs()
+        m.atomic(cube, b"new")
+        self.assertNotEqual(comp.inputs(), before)
+        self.assertEqual(comp.patches, m.Task("comp", launch=True).patches)
+
     def test_layer_override_on_demand(self):
         comp = self.fixture("comp")
         self.assertNotIn("panel-blur.patch", comp.inputs()[2])

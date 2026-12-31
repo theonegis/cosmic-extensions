@@ -4,6 +4,12 @@
 
 合成器的 [privacy-events.patch](../cosmic-privacy/privacy-events.patch) 通过本地非阻塞套接字向[隐私指示器](../cosmic-privacy/)报告画面捕获、窗口截图和模拟输入事件。只发送类别、进程号或客户端名称，不传输画面和按键内容。通过 `dam run comp` 检查合成器，重新登录后加载。指示器和监测服务由 `dam run privacy` 单独维护。
 
+## 横向工作区切换
+
+[workspace-cube.patch](../blur-app-shell/workspace-cube.patch) 与磨砂、窗口记忆和隐私事件等补丁一起编入同一个 `cosmic-comp`。由 DAM 的 `comp` 任务检查和重建。只在有切换动画时使用立体效果，无需另启常驻程序。四指左右滑动沿用系统手势，四指上下滑动的行为不变。
+
+安装更新后，保存工作并重新登录。若希望仅恢复原来的平移效果，创建空文件 `~/.config/disable-workspace-cube`，重新登录即可。移除此文件并重新登录可恢复立体切换。此开关不改变其他合成器补丁，也不触发重新编译。`dam patches` 显示的是已编入的补丁，实际显示还取决于开关和工作区方向。
+
 ## 系统升级后如何判定
 
 `dam patches` 显示四个核心程序的校验结果、每个补丁的用途与本次构建决定。也可运行 `python3 -B ~/.local/lib/cosmic-auto-build/maintain.py --status`。定制版就绪后，启动开关仍有优先权。

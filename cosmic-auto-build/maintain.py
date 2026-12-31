@@ -17,7 +17,7 @@ PATCHES = {
     "comp": ["blur-app-shell/" + name + ".patch" for name in
              ("cosmic-comp", "title-font", "wechat-dialog", "client-frames")]
             + ["cosmic-window-state/window-state.patch", "cosmic-window-state/snap-size.patch",
-               "cosmic-privacy/privacy-events.patch"],
+               "cosmic-privacy/privacy-events.patch", "blur-app-shell/workspace-cube.patch"],
     "panel": ["cosmic-panel-ime/cosmic-panel-ime.patch", "cosmic-panel-ime/popup-frame.patch"],
     "files-applet": ["quicklook/default-open.patch", "quicklook/rename-dialog.patch", "quicklook/desktop.patch"],
     "files": ["quicklook/preview.patch", "quicklook/unified.patch", "quicklook/default-open.patch"],
@@ -34,6 +34,7 @@ RULES = {
     "window-state": ("功能定制", "记忆普通主窗口"),
     "snap-size": ("兼容处理", "退出最大化时分屏尺寸未生效，仅重试一次"),
     "privacy-events": ("功能定制", "向隐私指示器报告画面捕获和模拟输入"),
+    "workspace-cube": ("功能定制", "横向工作区立体切换"),
     "panel-blur": ("功能定制", "浮层独立强度，仅显式开启时生效"),
     "cosmic-panel-ime": ("Bug 修复", "面板转发文字输入"),
     "popup-frame": ("Bug 修复", "弹窗首帧等待内容"),
