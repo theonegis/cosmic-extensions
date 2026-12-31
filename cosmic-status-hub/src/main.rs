@@ -346,8 +346,6 @@ impl App {
                 }
                 if count == 0 {
                     list = list.push(text::body("暂无其他托盘应用"))
-                } else {
-                    list = list.push(text::caption("左键打开应用，右键查看菜单"))
                 }
             }
             Page::Manage => {
