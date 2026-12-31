@@ -126,6 +126,12 @@ def build(destination):
 def maintain():
     with (LIB/'.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        if (LIB/'status-hub/manifest.sha256').is_file():
+            try:
+                import status_hub
+                status_hub.sync(LIB/'status-hub')
+            except (OSError, ImportError, ValueError) as error:
+                print('Status Hub icon update skipped:', error, file=sys.stderr)
         if valid(full=True):
             print('Verified Tabler', package()[0], '— no rebuild needed')
             return

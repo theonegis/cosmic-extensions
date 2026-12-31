@@ -1,0 +1,38 @@
+#!/bin/bash
+# Build only the user applet, using the same upstream tree as the Flatpak.
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")"
+id=io.github.marcelogomes90.cosmic-ext-applet-status-hub
+rev=2a0cb426179a7729b407b0f47e7f012ccb14274e
+app=$(flatpak info --show-location "$id")
+grep -Fq "$rev" "$app/files/manifest.json" || { echo 'Status Hub 版本不匹配，请先检查上游变化'; exit 1; }
+runtime=$(flatpak info --show-location "$(flatpak info --show-runtime "$id")")
+out="$PWD/../build"
+mkdir -p "$out"
+out=$(realpath "$out")
+work=$(mktemp -d "$out/status.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+archive="$out/status-$rev.tar.gz"
+if [[ ! -f $archive ]]; then
+    curl -fsSL --retry 2 "https://codeload.github.com/marcelogomes90/cosmic-ext-applet-status-hub/tar.gz/$rev" -o "$work/source"
+    mv "$work/source" "$archive"
+fi
+echo "e0e748ca9b5372c58c3ce504f93bf30a240bf639727fec66abc00d012ceaeb9a  $archive" | sha256sum -c -
+tar -xzf "$archive" --strip-components=1 -C "$work"
+patch -d "$work" --batch -F0 -p1 <primary.patch
+cp launcher.rs "$work/src/applet/icons/"
+cd "$work"
+export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_OPT_LEVEL=2 CARGO_TARGET_DIR="$out/status-target"
+# The host may already have newer symbol versions than the app runtime.
+mkdir link
+ln -s "$runtime/files/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)/libm.so.6" link/libm.so
+test -f link/libm.so
+cargo rustc --release --locked -j"${JOBS:-4}" --bin cosmic-ext-applet-status-hub -- -L "native=$work/link"
+cargo test --release --locked -j"${JOBS:-4}" --lib applet::icons::
+binary=cosmic-ext-applet-status-hub
+mkdir -p "$out/status-bin"
+install -m755 "$CARGO_TARGET_DIR/release/$binary" "$out/status-bin/$binary"
+flatpak run --command=ldd --filesystem="$out/status-bin:ro" "$id" "$out/status-bin/$binary" >dependencies 2>&1
+cat dependencies
+if grep -q 'not found' dependencies; then exit 1; fi
+sha256sum "$app/files/manifest.json" | cut -d' ' -f1 >"$out/status-bin/manifest.sha256"

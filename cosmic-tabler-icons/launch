@@ -13,10 +13,19 @@ case "$program" in
             if [[ -v $key ]]; then args+=("--env=$key=${!key}"); fi
         done
         opts=()
+        program=/app/bin/cosmic-ext-applet-status-hub
         if [[ ${COSMIC_PANEL_NAME:-} == Panel ]]; then
             opts+=("XDG_DATA_HOME=$HOME/.var/app/$id/data/tabler")
+            client="$base/status-hub"
+            if [[ -x $client/${program##*/} && -f $client/manifest.sha256 ]] &&
+               app=$(/usr/bin/flatpak info --show-location "$id") &&
+               hash=$(sha256sum < "$app/files/manifest.json") &&
+               [[ ${hash%% *} == "$(< "$client/manifest.sha256")" ]]; then
+                args+=("--filesystem=$client:ro")
+                program="$client/${program##*/}"
+            fi
         fi
-        exec /usr/bin/flatpak run "${args[@]}" "$id" "${opts[@]}" /app/bin/cosmic-ext-applet-status-hub
+        exec /usr/bin/flatpak run "${args[@]}" "$id" "${opts[@]}" "$program"
         ;;
     cosmic-weather)
         if [[ ${COSMIC_PANEL_NAME:-} == Panel && -x $base/cosmic-weather ]]; then

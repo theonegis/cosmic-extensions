@@ -25,7 +25,7 @@
 | [COSMIC Icon Fix](cosmic-icon-fix/) | 修复工作区预览、应用切换与窗口切换中的通用齿轮图标。工作区总览保留 12 像素圆角，修复大窗口预览只显示磨砂背景的问题。兼容 Unite App Icons，由 DAM 维护。 |
 | [COSMIC Switcher](cosmic-switcher/) | 用 `Super + Tab` 按应用切换，或用 `Alt + Tab` 跨显示器和工作区查看窗口。实时预览在固定底板内等比居中，支持 DAM 服务管理。 |
 | [COSMIC Window State](cosmic-window-state/) | 复用切换器记忆最大化状态。独立修复部分窗口从最大化切到分屏时尺寸不变的问题。 |
-| [COSMIC Tabler Icons](cosmic-tabler-icons/) | 仅在顶栏使用 Tabler 线性图标，动态显示信号、电量、充电、天气和通知状态。 |
+| [COSMIC Tabler Icons](cosmic-tabler-icons/) | 仅在顶栏使用 Tabler 线性图标，动态显示信号、电量、充电、天气和通知状态。[Status Hub](cosmic-tabler-icons/#status-hub-应用图标) 托盘使用统一尺寸的应用图标，保留输入法动态状态。 |
 | [COSMIC Weather](cosmic-weather/) | 在顶栏显示天气，支持多城市收藏、中文和拼音搜索、未来 5 小时及最多 5 天的预报。 |
 | [COSMIC Privacy](cosmic-privacy/) | 位于顶栏中央天气组件之后。检测到录音、摄像头、画面捕获或键鼠控制时显示图标，可查看应用和最近活动，管理已有的 Portal 授权。 |
 | [COSMIC App Control](cosmic-app-control/) | 点击顶栏最左侧的监视器图标，查看各工作区的应用、窗口数和进程。选中卡死的应用后可确认强制退出或重启。 |

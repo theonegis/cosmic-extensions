@@ -19,7 +19,24 @@ python3 -m unittest test_maintenance test_weather
 
 - 仅改 `com.system76.CosmicPanel.Panel/v1` 的 plugins_wings、plugins_center。11 个独立的 local.Tabler.Topbar 入口保留原小程序的通知、悬停、缩放等元数据。安装程序不修改系统二进制、Dock、全局图标主题或原 desktop 文件。
 - 工作区、应用库、平铺、音量及播放控件、蓝牙、网络、电池、通知、电源使用同版 cosmic-applets 的专用构建。保留原小程序消息与状态逻辑，只在顶栏视图使用内嵌 SVG。Wi-Fi 继承本机四档透明度，电池保留 9 档电量、充电闪电和限充下划线。未知图标回退原主题。
-- 天气基于相邻 cosmic-weather 源码以 Release 模式构建，独立使用 `build/weather/target`，避免复用同名原版程序。只有顶栏使用新图标，弹窗保留原图标。Status Hub 使用 Flatpak 应用自己的 data/tabler 目录，仅提供入口图标。输入法状态字、其他应用的托盘图标和时钟保持原样。
+- 天气基于相邻 cosmic-weather 源码以 Release 模式构建，独立使用 `build/weather/target`，避免复用同名原版程序。只有顶栏使用新图标，弹窗保留原图标。Status Hub 的入口保留 Tabler 线框。可选的托盘适配使用应用网格中的图标，保留输入法状态和时钟。
+
+## Status Hub 应用图标
+
+先安装 [Colloid-Tabler](https://github.com/theonegis/linux-config-tweak/tree/main/colloid-tabler-icons)、Status Hub Flatpak 和本目录的顶栏组件。需要 Rust、Cargo、curl、patch、Flatpak、Python 3、GTK 4 / GdkPixbuf 的 PyGObject 绑定和 Pillow。然后执行以下命令。
+
+```sh
+./status-hub/build
+python3 -B -m unittest test_status_hub
+./install.py --status-hub-only
+```
+
+重载 Status Hub 或重新登录后生效。只更新该客户端与图标缓存，不写面板、程序坞或托盘的排列和固定配置。
+
+- 托盘原本优先采用应用提交的图像或路径，透明留白不一。现在按桌面文件 ID、窗口类、图标名和应用名建立索引，保留 Unite 的别名。以 128 像素画布居中，图形长边占 112 像素，保留原始比例。使用应用网格原图，监视器的单独配色不会影响托盘。
+- 只替换主图。Fcitx 5、WowType、Rime 和 IBus 继续显示实时状态。独立角标和菜单仍由上游处理。应用把未读状态直接画进主图时，该变化会被固定图标替代。无法匹配时保留原托盘图标。
+- DAM 现有的 `tabler` 任务按需刷新变化的图标，无新增常驻服务。安装新应用后可执行 `dam run tabler` 刷新索引。调试和手动部署均只使用 Release 产物。
+- [客户端补丁](status-hub/primary.patch) 针对 [Status Hub 1.6.0 的固定提交](https://github.com/marcelogomes90/cosmic-ext-applet-status-hub/tree/2a0cb426179a7729b407b0f47e7f012ccb14274e)。构建脚本校验源码并在 Flatpak 中检查依赖。启动时只给该实例只读访问专用目录 `~/.local/lib/cosmic-tabler-icons/status-hub`。如果 Flatpak 构建清单变化，自动启动原版，适配新版后再重新编译。
 
 ## 自动维护
 
