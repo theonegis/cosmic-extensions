@@ -2,7 +2,9 @@
 
 这些扩展用于 Pop!_OS 26.04 上的 COSMIC 桌面。点击项目名称可查看依赖、安装步骤和回退方法。
 
-此仓库专门维护 COSMIC 的应用、扩展和补丁。搜索「DAM」或运行 `dam gui` 打开[桌面外观管理器](cosmic-dam/)。Linux 和应用的配置策略由 [linux-config-tweak](https://github.com/theonegis/linux-config-tweak/tree/main/cosmic) 维护。
+本仓库统一维护 COSMIC 专用的配置、快捷键、手势、应用、组件和补丁。跨桌面通用的 Linux 和应用配置由 [linux-config-tweak](https://github.com/theonegis/linux-config-tweak) 维护。详见[仓库分工](AGENTS.md#仓库分工)。
+
+搜索「DAM」或运行 `dam gui` 打开[桌面外观管理器](cosmic-dam/)。当前版本仍需安装 [DAM 配置与命令行](https://github.com/theonegis/linux-config-tweak/tree/main/cosmic)。
 
 在 **DAM → 快捷键** 按组自定义跨屏操作。配合方向键，Super+Ctrl 移动光标，Super+Alt 移动窗口，Ctrl+Alt 同时移动两者。Super+0 到 Super+9 切换第 1 到第 10 个已有工作区。
 
