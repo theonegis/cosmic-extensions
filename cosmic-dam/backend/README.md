@@ -52,6 +52,8 @@ Flatpak 沿用本机已有共享字体和主题配置。保留专用启动项、
 
 ## Bennu 文件管理器
 
+使用 Bennu 时，可在「源码补丁」停用「文件管理器补丁」或执行 `dam hub flag files-window off`。DAM 随后仅维护桌面图标，保留右键菜单与默认应用打开。使用 `dam hub flag files-window on` 恢复。请保留 `files` 自动任务。
+
 [Bennu 的 .hidden 补丁](bennu/README.md)随 DAM 一起安装。本机已有 Bennu 时，首次安装此任务会启用软件包监听和定时补查。更新后先在隔离桌面实测官方版。原生支持时自动暂停补丁并使用系统版，后续版本失去支持时恢复构建。输入不匹配或编译失败时使用系统版。可用 `dam run bennu` 手动检查、`dam logs bennu` 查看日志、`dam disable bennu` 暂停自动检查。
 
 ## 安装与维护

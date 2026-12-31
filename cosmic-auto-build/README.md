@@ -30,7 +30,7 @@
 
 `dam run files` 仍只占用一个维护任务。先构建桌面图标，再检查普通窗口。两者分别从同一发行版源包开始，各自校验和发布。任一构建失败，另一个仍可继续维护。两者共享 `default-open.patch` 的文件关联修复。桌面单独使用 `desktop.patch`，保留空格重命名、右键添加组件、图标布局和输入焦点。普通窗口保留 Peek 预览。校验记录分别为 `files-applet.json` 和 `files.json`。
 
-只回退普通窗口可创建 `~/.config/disable-cosmic-files-window`，只回退桌面图标可创建 `~/.config/disable-cosmic-desktop-icons`。原有的 `disable-cosmic-quicklook` 仍会同时禁用两项。移除相应标记即可恢复。程序下次启动时生效，桌面图标一般需重新登录。
+使用 DAM 时，停用「文件管理器补丁」会让维护任务跳过普通窗口，继续维护桌面图标。只回退普通窗口也可创建 `~/.config/disable-cosmic-files-window`，只回退桌面图标可创建 `~/.config/disable-cosmic-desktop-icons`。原有的 `disable-cosmic-quicklook` 仍会同时禁用两项。移除相应标记即可恢复。程序下次启动时生效，桌面图标一般需重新登录。
 
 ## 浮层磨砂
 

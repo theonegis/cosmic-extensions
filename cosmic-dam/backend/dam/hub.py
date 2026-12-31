@@ -15,7 +15,7 @@ WPS = ('wps-office-wps','wps-office-et','wps-office-wpp','wps-office-pdf')
 FLAGS = {
     'cube': ('.config/disable-workspace-cube','工作区 Cube','重新登录后切换横向工作区的立体效果'),
     'overview': ('.config/disable-cosmic-icon-fix','工作区预览修复','图标与圆角，重新打开总览生效'),
-    'files-window': ('.config/disable-cosmic-files-window','文件管理器补丁','默认应用与快速预览，下次启动生效'),
+    'files-window': ('.config/disable-cosmic-files-window','文件管理器补丁','停用后不再构建窗口补丁，保留桌面图标维护'),
     'files-desktop': ('.config/disable-cosmic-desktop-icons','桌面图标补丁','图标排列和桌面菜单，重新登录生效'),
     'panel-ime': ('.config/disable-cosmic-panel-ime','面板扩展','中文输入与弹窗首帧，重新登录生效'),
     'wps-cursor': ('.local/lib/wps-xwayland/cursor.so.disabled','系统光标','用系统光标替换 WPS 自绘指针'),
@@ -109,7 +109,7 @@ def tasks(home,page):
     if page=='patches':
         for name in ('cube','panel-ime','overview','files-window','files-desktop'):
             rel,title,desc=FLAGS[name]
-            yield row('加载开关 · 独立于自动维护',title,desc,flag(home,name),
+            yield row('加载开关',title,desc,flag(home,name),
                       status='已停用' if (home/rel).exists() else '允许加载')
 
 

@@ -1,0 +1,9 @@
+#!/bin/sh
+# The desktop applet shares a package with the optional Files window.
+set -eu
+target=files
+if [ -e "$HOME/.config/disable-cosmic-files-window" ]; then
+    echo '已停用 COSMIC Files 窗口补丁，仅维护桌面图标'
+    target=files-applet
+fi
+exec /usr/bin/python3 -B "$HOME/.local/lib/cosmic-auto-build/maintain.py" "$target"

@@ -11,7 +11,7 @@ RECIPES = {
     'cosmic-local-build@comp': (('cosmic-comp',),
         '/usr/bin/python3 -B %h/.local/lib/cosmic-auto-build/maintain.py comp'),
     'cosmic-local-build@files': (('cosmic-files',),
-        '/usr/bin/python3 -B %h/.local/lib/cosmic-auto-build/maintain.py files'),
+        '/bin/sh %h/.local/lib/desktop-appearance-manager/maintain-files'),
     'desktop-repair@warp': (('warp-terminal', 'libwayland-client0:amd64'),
         '%h/.local/lib/desktop-repair/maintain warp'),
     'desktop-repair@wechat': (('wechat', 'fonts-noto-color-emoji', 'libfontconfig1:amd64'),
