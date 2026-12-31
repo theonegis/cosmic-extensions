@@ -6,6 +6,8 @@
 
 搜索「DAM」或运行 `dam gui` 打开[桌面外观管理器](cosmic-dam/)。同仓库提供 [DAM 配置与命令行](cosmic-dam/backend/) 和 [Kvantum 启动修复](cosmic-kvantum/)。
 
+Super+E 调用官方 Bennu 文件管理器。DAM 不再构建 Bennu，COSMIC Files 的桌面图标维护可单独保留。
+
 在 **DAM → 快捷键** 按组自定义窗口位置、跨屏操作和截图。Super+方向键贴边或调整平铺排列。Super+Shift+方向键每次微移浮动窗口 8 个逻辑像素，按住连续移动，保持窗口尺寸。Super+S 打开交互截图，Super+Ctrl+S 截取当前屏幕，Super+Alt+S 截取当前窗口。配合方向键，Super+Ctrl 移动光标，Super+Alt 移动窗口，Ctrl+Alt 同时移动两者。Super+0 到 Super+9 切换第 1 到第 10 个已有工作区。
 
 ## 开发与安装约定

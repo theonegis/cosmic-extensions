@@ -23,7 +23,6 @@ LIB = '.local/lib'
 FLAGS = ['cosmic-stock-core','disable-cosmic-native-drag','disable-three-finger-only']
 FLAGS += [f for flags in health.FLAGS.values() for f in flags]
 OPTIONAL = {'.config/'+f for f in FLAGS}
-OPTIONAL.add(LIB+'/bennu-hidden/disabled')
 TREES = [
     '.config/'+s for s in ('desktop-appearance-manager','cosmic-desktop-widgets','cosmic-weather',
         'blur-app-shell','fontconfig/conf.d','qq-fonts','wechat-fonts','wemeet-fonts','flatpak-fonts')
@@ -32,7 +31,6 @@ TREES = [
     'Theme.Light','Theme.Dark','Theme.Light.Builder','Theme.Dark.Builder','Theme.Mode','Tk','Term',
     'AppList','Notifications','ThemeBundle.cosmic-light.Theme','ThemeBundle.cosmic-light.Builder')
 ] + [LIB+'/'+s for s in (
-    'bennu-hidden',
     'blur-app-shell','cosmic-auto-build','cosmic-colloid-icons','cosmic-icon-fix','cosmic-input-memory',
     'cosmic-local-build','cosmic-native-drag','cosmic-notification-style','cosmic-panel-ime',
     'cosmic-quicklook','cosmic-quickshot','cosmic-app-grid','cosmic-search-light','cosmic-show-desktop',
@@ -51,7 +49,6 @@ PATTERNS = [
     '.config/input-remapper-2/presets/*/DAM-SuperTab-*.json',
     '.config/wordcraft/config.toml','.local/share/flatpak/overrides/global',
     '.local/state/desktop-appearance-manager/inventory.json',
-    '.local/bin/bennu','.local/share/dbus-1/services/io.github.nsjsv.Bennu.service',
     '.local/share/dbus-1/services/org.fcitx.Fcitx5.service',
     '.local/share/dbus-1/services/org.gnome.NautilusPreviewer.service',
     '.local/bin/cosmic-*', '.local/bin/dam-window-picker',
@@ -70,7 +67,6 @@ SYSTEM = ['/etc/greetd/cosmic-greeter.toml','/etc/cosmic/com.system76.CosmicComp
 RECEIPTS = {f'{LIB}/cosmic-auto-build/{key}.json':f'{LIB}/{folder}/cosmic-{key}' for key,folder in
             [('comp','blur-app-shell'),('panel','cosmic-panel-ime'),
              ('files','cosmic-quicklook'),('files-applet','cosmic-quicklook')]}
-RECEIPTS[LIB+'/bennu-hidden/ready.json'] = LIB+'/bennu-hidden/bin/bennu'
 RECEIPTS[LIB+'/cosmic-tabler-icons/ready.json'] = LIB+'/cosmic-tabler-icons/cosmic-applets'
 
 
@@ -321,6 +317,13 @@ def restore(key, apply=False, config_only=False, with_triggers=False):
     before = {}
     checked = set()
     for name,meta in data['files'].items():
+        # Older snapshots must not shadow the distribution's Bennu executable again.
+        if name in ('.local/bin/bennu', '.local/share/dbus-1/services/io.github.nsjsv.Bennu.service',
+                    LIB+'/desktop-appearance-manager/dam/bennu.py',
+                    LIB+'/desktop-appearance-manager/dam/bennu_probe.py') or name.startswith((
+                    LIB+'/bennu-hidden/', LIB+'/desktop-appearance-manager/bennu/',
+                    UNITS+'/cosmic-local-build@bennu.')):
+            continue
         if config_only and group(name)!='用户配置':
             continue
         dst = safe(name,allowed)
@@ -349,7 +352,9 @@ def restore(key, apply=False, config_only=False, with_triggers=False):
     if with_triggers:
         current = triggers()
         requested = data.get('triggers',{})
-        if not requested or any(type(v) is not bool or (k not in current and (v or k not in RETIRED))
+        requested = {k:v for k,v in requested.items() if k not in (
+            'cosmic-local-build@bennu.path','cosmic-local-build@bennu.timer')}
+        if not data.get('triggers') or any(type(v) is not bool or (k not in current and (v or k not in RETIRED))
                                 for k,v in requested.items()):
             raise ValueError('维护开关无法完整核对，未进行恢复')
         switches = {k:v for k,v in requested.items() if k in current and current[k]!=v}

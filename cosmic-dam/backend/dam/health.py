@@ -75,10 +75,6 @@ def core():
                 decision=choice if choice in LABELS else 'unknown',
                 sha256=record['inputs'][2][path.name] if valid else None)
         components[key] = row
-    from . import bennu
-    info = bennu.Task(HOME).component()
-    if info:
-        components['bennu'] = info
     from . import fcitx_modules
     for key in fcitx_modules.ADDONS:
         info = fcitx_modules.Task(HOME, key).component()

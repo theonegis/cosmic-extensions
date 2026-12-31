@@ -6,6 +6,15 @@ from dam import packages as p, performance
 
 
 class TestDispatch(TestCase):
+    def test_stock_bennu(self):
+        from dam import hub, system
+        for catalog in (p.INPUTS, hub.PATCHES, system.TASKS):
+            self.assertNotIn('bennu', catalog)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            p.publish({'bennu': 'installed\t1'}, 1, root)
+            self.assertEqual(p.publish({'bennu': 'installed\t2'}, 2, root), [])
+
     def test_workspace_updates(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

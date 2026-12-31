@@ -18,8 +18,6 @@ RECIPES = {
         '%h/.local/lib/desktop-repair/maintain notifications'),
     'cosmic-local-build@panel': (('cosmic-panel',),
         '/usr/bin/python3 -B %h/.local/lib/cosmic-auto-build/maintain.py panel'),
-    'cosmic-local-build@bennu': (('bennu',),
-        '/usr/bin/python3 -B -m dam.bennu'),
     'cosmic-local-build@fcitx-tray': (FCITX + ('librsvg2-2:amd64',),
         '/usr/bin/python3 -B -m dam.fcitx_modules fcitx-tray'),
     'cosmic-local-build@fcitx-wps': (FCITX + (

@@ -212,12 +212,6 @@ fn matches_app(p: &Proc, entry: &fde::DesktopEntry, exe: Option<&Path>) -> bool 
         "dev.warp.Warp" => "/opt/warpdotdev/warp-terminal/warp",
         "wechat" | "com.tencent.WeChat" => "/opt/wechat/wechat",
         "cosmic-files" | "com.system76.CosmicFiles" => "/usr/bin/cosmic-files",
-        "bennu" => {
-            return p.exe
-                == PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
-                    .join(".local/lib/bennu-hidden/bin/bennu")
-                || p.exe == Path::new("/usr/bin/bennu");
-        }
         _ => return false,
     };
     p.exe == Path::new(alias)

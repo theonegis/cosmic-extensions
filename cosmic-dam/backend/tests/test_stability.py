@@ -92,6 +92,19 @@ class Stability(unittest.TestCase):
             with self.assertRaises(ValueError):
                 r.restore(bad,with_triggers=True)
 
+    def test_restore_skips_old_bennu_override(self):
+        name = '.local/bin/bennu'
+        path = self.home/name
+        path.parent.mkdir(parents=True)
+        path.write_text('old launcher')
+        with patch.object(r, 'PATTERNS', r.PATTERNS + [name]):
+            key = r.save(dict(files={name:r.describe(path)}, packages=h.versions(),
+                              triggers={'cosmic-local-build@bennu.path':True}), '恢复前')
+        path.unlink()
+        with patch.object(r, 'triggers', return_value={}):
+            r.restore(key, apply=True, with_triggers=True)
+        self.assertFalse(path.exists())
+
     def test_integrity_and_dedup(self):
         self.snap(self.name)
         key = self.snap(self.name)

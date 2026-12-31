@@ -46,8 +46,6 @@ install -m755 desktop-appearance-manager "$base/"
 install -m644 dam/*.py "$base/dam/"
 install -m644 maintain-files "$base/"
 install -Dm644 units/cosmic-local-build@files.path.d/window.conf "$units/cosmic-local-build@files.path.d/window.conf"
-install -d -m755 "$base/bennu"
-install -m644 bennu/{dot-hidden.patch,launcher,README.md} "$base/bennu/"
 install -m644 profile.toml "$base/"
 install -d -m755 "$base/policy"
 for asset in policy/*; do
@@ -151,7 +149,7 @@ for rel in .local/bin/cosmic-quickshot .local/lib/cosmic-quickshot/cosmic-quicks
  fi
 done
 for cmd in dam desktop-appearance-manager;do ln -sfn "$base/desktop-appearance-manager" "$bin/$cmd";done
-install -m644 units/dam-scan.* units/dam-dwt.* units/dam-shortcuts.* units/dam-caps.* units/dam-keyboards.* "$units/"
+install -m644 units/dam-scan.{path,service,timer} units/dam-dwt.* units/dam-shortcuts.* units/dam-caps.* units/dam-keyboards.* "$units/"
 if [[ ! -x "$base/dam-gui" || ! -e "$apps/local.cosmic.Appearance.desktop" ]]; then
     sed "s|@HOME@|$HOME|g" local.cosmic.Appearance.desktop >"$apps/local.cosmic.Appearance.desktop"
 fi
@@ -162,10 +160,6 @@ for builder in cosmic-local-build@ desktop-repair@; do
 done
 # Keep older locally installed theme variants intact. Only splice into known scripts.
 python3 -B -m dam.icon_resources
-# Leave an explicitly paused Bennu task paused on reinstall.
-new_bennu=false
-if [[ ! -e "$units/cosmic-local-build@bennu.service" ]]; then new_bennu=true; fi
-install -m644 units/cosmic-local-build@bennu.{path,service} "$units/"
 # Upgrade the existing Fcitx entry point only. Preserve custom launch commands
 # and a previously paused build task.
 tray_unit=cosmic-local-build@fcitx-tray
@@ -228,10 +222,6 @@ for unit in cosmic-colloid-icons cosmic-wowtype-settings; do
   if [[ -e "$units/$unit.path" ]]; then systemctl --user try-restart "$unit.path"; fi
 done
 bash ./install-clients.sh
-if "$new_bennu" && [[ -x /usr/bin/bennu ]]; then
- systemctl --user enable --now cosmic-local-build@bennu.{path,timer}
- systemctl --user start --no-block cosmic-local-build@bennu.service
-fi
 if "$new_wps"; then
  systemctl --user enable --now "$wps_unit".{path,timer}
  systemctl --user start --no-block "$wps_unit.service"

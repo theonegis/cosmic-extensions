@@ -9,7 +9,7 @@ PATCH_GROUPS = {
     '合成器 · 4 项': ('comp',),
     '其他 COSMIC 组件': ('panel','files','workspaces','notifications','greeter-us','tabler'),
     '输入设备与输入法': ('drag','fcitx-tray','fcitx-wps'),
-    '应用适配': ('warp','bennu','wps-ui'),
+    '应用适配': ('warp','wps-ui'),
 }
 PATCHES = {key: group for group, keys in PATCH_GROUPS.items() for key in keys}
 PROFILES = {'qq':'qq','chatgpt':'chatgpt','wemeetapp':'wemeetapp',

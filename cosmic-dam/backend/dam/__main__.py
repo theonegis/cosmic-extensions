@@ -83,14 +83,6 @@ def main():
         from . import native
         for name,result in native.summary(Path.home()).items():
             print(name,result)
-        from . import bennu
-        info = bennu.Task(Path.home()).component()
-        if info:
-            if info['native']:
-                print('Bennu', info['version'], '官方版已通过 .hidden 检测，补丁暂停，使用系统版')
-            else:
-                patched = info['valid'] and not info['flags']
-                print('Bennu',info['version'],'下次启动使用 .hidden 补丁' if patched else '下次启动使用系统版')
         from . import fcitx_modules
         for key in fcitx_modules.ADDONS:
             addon = fcitx_modules.Task(Path.home(), key).component()
