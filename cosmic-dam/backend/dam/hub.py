@@ -203,6 +203,8 @@ def keys(home):
         section, key = '跨屏移动', '方向键'
         if group=='digits':
             section, key = '工作区', '0–9'
+        elif group in shortcuts.SHOT_KEYS:
+            section, key = '截图', 'S'
         elif group in shortcuts.APP_KEYS:
             key=shortcuts.APP_KEYS[group][1]
             section, key = '应用启动', {'Return':'Enter','space':'Space'}.get(key,key.upper())
@@ -234,7 +236,7 @@ def tools(home):
     yield row('应用与外观','统一应用图标尺寸','按 Colloid 标准检查并补齐应用图标',
               action('立即统一','hub','icons','sync'),action('预检','hub','icons','check',kind='view'),
               action('托管清单','hub','icons','status',kind='view'),icon='view-app-grid-symbolic')
-    yield row('应用与外观','扫描新应用','仅按现有自动适配策略处理新应用，保留手动修改',
+    yield row('应用与外观','扫描新应用','为新应用适配字体、光标和图标，更新已管理的启动项，保留手动修改',
               action('扫描','scan'),icon='edit-find-symbolic')
     yield row('检查与记录','桌面健康检查','核对字体、图标、输入设备与当前桌面配置',
               action('运行检查','status',kind='view'),icon='emblem-ok-symbolic')

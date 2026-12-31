@@ -192,7 +192,7 @@ dam enable scan
 
 Super+E 使用 `bennu --show`，未运行时启动，已有窗口时将其带到前台。Super+Enter 沿用个人 Warp 启动器。新系统需单独安装 Bennu、Warp、Chrome、App Grid 和 Search Light。Ctrl+Space 由 Fcitx 5 处理，DAM 在快捷键页只显示状态，不注册同名 COSMIC 动作。
 
-其他快捷键在 COSMIC 设置中管理。安装脚本保留现有的维护开关，不再自动启用或执行恢复。手动运行 `dam run shortcuts` 会把个人清单应用到桌面。维护仅合并清单中的组合键，保留其他绑定。无法识别的格式或重复组合键会停止写入，检查日志后再处理。上次合并前的配置保存在 ~/.local/state/desktop-appearance-manager/backup/shortcuts.previous。Super+Ctrl+S 截取屏幕，Super+Alt+S 截取当前窗口。两者都在图片目录的 Screenshots 下保存 PNG，并用 wl-clipboard 的 wl-copy 复制同一份图像。复制失败时保留文件并提示。安装时只升级已知的旧版截图脚本和它的恢复副本，保留本机已有的截图后端和其他自定义版本。其他程序仍需单独安装。
+在「快捷键 → 截图」可分别将这三组快捷键设为交互式截图、截取当前屏幕、截取当前窗口或禁用。其他快捷键在 COSMIC 设置中管理。安装脚本保留现有的维护开关，不再自动启用或执行恢复。手动运行 `dam run shortcuts` 会把个人清单应用到桌面。维护仅合并清单中的组合键，保留其他绑定。无法识别的格式或重复组合键会停止写入，检查日志后再处理。上次合并前的配置保存在 ~/.local/state/desktop-appearance-manager/backup/shortcuts.previous。Super+Ctrl+S 截取屏幕，Super+Alt+S 截取当前窗口。两者都在图片目录的 Screenshots 下保存 PNG，并用 wl-clipboard 的 wl-copy 复制同一份图像。复制失败时保留文件并提示。安装时只升级已知的旧版截图脚本和它的恢复副本，保留本机已有的截图后端和其他自定义版本。其他程序仍需单独安装。
 
 仓库中的 shortcuts.ron 是初始清单，@HOME@ 在合并时替换为个人目录。要调整托管组合键，请编辑 ~/.config/desktop-appearance-manager/shortcuts.ron。若曾开启维护，先用 `dam disable shortcuts` 暂停，再修改 COSMIC 设置。需要长期自动恢复时，再同步清单并执行 `dam enable shortcuts`。从清单移除某一项只停止维护它，不删除 COSMIC 中的现有绑定。Caps 长短按、输入法内部键位和触摸板手势不属于 COSMIC 的系统快捷键文件。
 

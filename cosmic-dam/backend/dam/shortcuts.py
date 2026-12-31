@@ -168,7 +168,14 @@ LAUNCHERS = {
 }
 APP_OPTIONS = {name: title for name, (title, _) in LAUNCHERS.items()}
 APP_OPTIONS['Disable'] = '禁用此快捷键'
-GROUPS = {**SCREEN_GROUPS, **{
+CAPTURE = {'interactive': '交互式截图', 'screen': '截取当前屏幕', 'window': '截取当前窗口',
+           'Disable': '禁用此快捷键'}
+SHOT_KEYS = {
+    'shot': (('Super',), 'interactive', CAPTURE),
+    'shot-screen': (('Super', 'Ctrl'), 'screen', CAPTURE),
+    'shot-window': (('Super', 'Alt'), 'window', CAPTURE),
+}
+GROUPS = {**SCREEN_GROUPS, **SHOT_KEYS, **{
     name: ((mod,), mode, APP_OPTIONS) for name, (mod, _, mode) in APP_KEYS.items()
 }}
 
@@ -177,6 +184,11 @@ def bindings(group, mode):
     if group not in GROUPS or mode not in GROUPS[group][2]:
         raise ValueError('不支持的快捷键组合或动作')
     mods = GROUPS[group][0]
+    if group in SHOT_KEYS:
+        action = {'interactive': 'System(Screenshot)', 'Disable': 'Disable'}.get(
+            mode, f'Spawn("@HOME@/.local/bin/cosmic-quickshot {mode}")')
+        yield (frozenset(mods), 's'), action
+        return
     if group in APP_KEYS:
         action = 'Disable' if mode == 'Disable' else f'Spawn("{LAUNCHERS[mode][1]}")'
         yield (frozenset(mods), APP_KEYS[group][1]), action

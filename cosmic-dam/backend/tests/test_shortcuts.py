@@ -88,6 +88,19 @@ class ShortcutTests(unittest.TestCase):
         for rel in QUICKSHOT:
             self.assertEqual((self.home / rel).read_bytes(), b'upgraded')
 
+    def test_screenshot_choice_survives_maintenance(self):
+        from dam import hub
+        maintain(self.home)
+        for choice in ('interactive','window','Disable','screen'):
+            configure(self.home, 'shot-screen', choice)
+            maintain(self.home)
+            data = parse(self.dest.read_text())
+            self.assertEqual(group_mode(data, 'shot-screen', self.home), choice)
+            self.assertEqual(group_mode(data, 'shot', self.home), 'interactive')
+            self.assertEqual(group_mode(data, 'shot-window', self.home), 'window')
+        items = [item for item in hub.keys(self.home) if item['group']=='截图']
+        self.assertEqual(len(items),3)
+
     def test_output_and_number_actions(self):
         data = parse(POLICY)
         self.assertEqual(len(parse(group_policy('all','recommended'))), 22)
