@@ -41,7 +41,7 @@ TASKS = {
     'wechat': ('微信数字与表情', 'desktop-repair@wechat', '修复 ASCII 数字，保留 Emoji 和键帽符号'),
     'notifications': ('通知弹窗', 'desktop-repair@notifications', 'OPPO Sans 中英文正文及主题圆角'),
     'tabler': ('Tabler 顶栏图标', 'cosmic-local-build@tabler', '更新后分别检查 cosmic-applets 和 Status Hub Flatpak，按需重建图标补丁，保留输入法状态'),
-    'comp': ('COSMIC 合成器', 'cosmic-local-build@comp', '分屏尺寸重试、工作区 Cube、普通应用磨砂，重新登录生效'),
+    'comp': ('COSMIC 合成器', 'cosmic-local-build@comp', '分屏尺寸重试、工作区 Cube、普通应用磨砂、浮动窗口微移，重新登录生效'),
     'panel': ('COSMIC 面板', 'cosmic-local-build@panel', '升级后重建顶栏弹窗首帧和 Wayland 中文输入补丁，下次登录生效，失败时使用原版'),
     'bennu': ('Bennu 隐藏名单', 'cosmic-local-build@bennu', '先实测官方版的 .hidden 支持，通过时暂停补丁，失去支持时自动重建'),
     'files': ('桌面图标与文件窗口', 'cosmic-local-build@files', '维护桌面图标和文件关联，按开关构建文件窗口的空格预览'),

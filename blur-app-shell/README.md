@@ -24,7 +24,7 @@ python3 -B install.py --ui-only
 
 ## 合成器构建与安装
 
-首次独立安装时，在本目录执行 `./build-settings.sh`、`./build.sh` 和 `python3 -B install.py`。构建脚本校验发行版源码并应用 [普通应用磨砂](app-blur.patch)、[分屏修复](../cosmic-window-state/snap-size.patch) 与 [工作区 Cube](workspace-cube.patch)。保留原安装路径便于 DAM 和手势启动器复用。需要匹配脚本版本的 cosmic-comp 源码包和 Rust 构建环境。
+首次独立安装时，在本目录执行 `./build-settings.sh`、`./build.sh` 和 `python3 -B install.py`。构建脚本校验发行版源码并应用 [普通应用磨砂](app-blur.patch)、[分屏修复](../cosmic-window-state/snap-size.patch)、[工作区 Cube](workspace-cube.patch) 与[浮动窗口微移](../cosmic-window-state/nudge.patch)。保留原安装路径便于 DAM 和手势启动器复用。需要匹配脚本版本的 cosmic-comp 源码包和 Rust 构建环境。
 
 已接入 [DAM 自动维护](../cosmic-auto-build/) 的安装只通过其安装器同步合成器配方，运行 `dam run comp` 和 `dam patches`，校验通过后重新登录。无需为磨砂设置重编合成器。通过 `bash tests/panels.sh` 检测搜索和切换面板的磨砂。
 

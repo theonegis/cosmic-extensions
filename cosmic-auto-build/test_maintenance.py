@@ -184,7 +184,7 @@ class TestMaintenance(unittest.TestCase):
         rules = self.home / ".config/blur-app-shell/rules.json"
         m.atomic(rules, b'{"layer:cosmic-switcher":{"enabled":true}}')
         task = m.Task("comp")
-        self.assertEqual([p.name for p in task.patches], ["snap-size.patch", "workspace-cube.patch", "app-blur.patch"])
+        self.assertEqual([p.name for p in task.patches], ["snap-size.patch", "workspace-cube.patch", "app-blur.patch", "nudge.patch"])
         self.assertTrue(task.valid(full=True))
 
     def test_package_change_during_build(self):

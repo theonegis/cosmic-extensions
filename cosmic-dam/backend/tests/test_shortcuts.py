@@ -101,6 +101,22 @@ class ShortcutTests(unittest.TestCase):
         items = [item for item in hub.keys(self.home) if item['group']=='截图']
         self.assertEqual(len(items),3)
 
+    def test_window_position_groups_are_independent(self):
+        from dam import hub
+        maintain(self.home)
+        configure(self.home, 'nudge', 'Disable')
+        configure(self.home, 'all', 'recommended')
+        data = parse(self.dest.read_text())
+        self.assertEqual(group_mode(data,'nudge'),'Disable')
+        self.assertEqual(group_mode(data,'arrange'),'Move')
+        configure(self.home, 'nudge', 'Move')
+        for path in [self.dest,self.home/PROFILE]:
+            data = parse(path.read_text())
+            for key in ('Left','Right','Up','Down'):
+                self.assertEqual(data[frozenset(['Super','Shift']),key][0], ('Move','(',key,')'))
+                self.assertNotIn((frozenset(['Ctrl','Shift']),key),data)
+        self.assertEqual(len([r for r in hub.keys(self.home) if r['group']=='窗口位置']),2)
+
     def test_output_and_number_actions(self):
         data = parse(POLICY)
         self.assertEqual(len(parse(group_policy('all','recommended'))), 22)

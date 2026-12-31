@@ -1,4 +1,13 @@
 {
+    (modifiers: [Super], key: "Left"): Move(Left),
+    (modifiers: [Super], key: "Right"): Move(Right),
+    (modifiers: [Super], key: "Up"): Move(Up),
+    (modifiers: [Super], key: "Down"): Move(Down),
+    (modifiers: [Super, Shift], key: "Left"): Move(Left),
+    (modifiers: [Super, Shift], key: "Right"): Move(Right),
+    (modifiers: [Super, Shift], key: "Up"): Move(Up),
+    (modifiers: [Super, Shift], key: "Down"): Move(Down),
+
     (modifiers: [Super, Ctrl], key: "Left"): SwitchOutput(Left),
     (modifiers: [Super, Ctrl], key: "Right"): SwitchOutput(Right),
     (modifiers: [Super, Ctrl], key: "Up"): SwitchOutput(Up),

@@ -17,13 +17,23 @@ echo "$HOME"
 export GDK_BACKEND=wayland
 shortcuts="$XDG_CONFIG_HOME/cosmic/com.system76.CosmicSettings.Shortcuts/v1"
 mkdir -p "$shortcuts"
-echo '{(modifiers:[Super],key:"Left"):Move(Left),(modifiers:[Super],key:"Right"):Move(Right),(modifiers:[Super],key:"m"):Maximize,}' >"$shortcuts/custom"
+{
+    echo '{'
+    grep -F '): Move(' ../cosmic-dam/backend/shortcuts.ron
+    echo '(modifiers:[Super],key:"m"):Maximize,}'
+} >"$shortcuts/custom"
 "${TEST_COMP:-build/cosmic-comp}" >"$HOME/render.log" 2>&1 & comp=$!
 trap 'kill ${fg:-} ${sw:-} "$comp" 2>/dev/null || true' EXIT
 sleep 2
 socket=$(find "$XDG_RUNTIME_DIR" -type s -name 'wayland-*' -print -quit)
 [[ -n "$socket" ]]
 export WAYLAND_DISPLAY="${socket##*/}"
+python3 tests/window.py NudgeTest >"$HOME/nudge.log" 2>&1 & fg=$!
+sleep 1
+python3 ../cosmic-window-state/keys.py nudge
+kill "$fg"
+wait "$fg" || :
+unset fg
 # This maximized fixture acknowledges every configure but never resizes.
 # A snap must elicit exactly two identical size requests, never a loop.
 for proto in stable/xdg-shell/xdg-shell staging/xdg-dialog/xdg-dialog-v1 unstable/xdg-decoration/xdg-decoration-unstable-v1; do

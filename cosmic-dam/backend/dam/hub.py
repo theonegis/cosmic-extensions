@@ -6,7 +6,7 @@ from . import system, policy, widgets, shortcuts
 from .engine import Manager, FAMILIES, put
 
 PATCH_GROUPS = {
-    '合成器 · 3 项': ('comp',),
+    '合成器 · 4 项': ('comp',),
     '其他 COSMIC 组件': ('panel','files','workspaces','notifications','greeter-us','tabler'),
     '输入设备与输入法': ('drag','fcitx-tray','fcitx-wps'),
     '应用适配': ('warp','bennu','wps-ui'),
@@ -210,6 +210,8 @@ def keys(home):
         section, key = '跨屏移动', '方向键'
         if group=='digits':
             section, key = '工作区', '0–9'
+        elif group in shortcuts.WINDOW_KEYS:
+            section = '窗口位置'
         elif group in shortcuts.SHOT_KEYS:
             section, key = '截图', 'S'
         elif group in shortcuts.APP_KEYS:

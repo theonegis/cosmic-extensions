@@ -6,7 +6,7 @@
 
 搜索「DAM」或运行 `dam gui` 打开[桌面外观管理器](cosmic-dam/)。同仓库提供 [DAM 配置与命令行](cosmic-dam/backend/) 和 [Kvantum 启动修复](cosmic-kvantum/)。
 
-在 **DAM → 快捷键** 按组自定义跨屏操作和截图。Super+S 打开交互截图，Super+Ctrl+S 截取当前屏幕，Super+Alt+S 截取当前窗口。配合方向键，Super+Ctrl 移动光标，Super+Alt 移动窗口，Ctrl+Alt 同时移动两者。Super+0 到 Super+9 切换第 1 到第 10 个已有工作区。
+在 **DAM → 快捷键** 按组自定义窗口位置、跨屏操作和截图。Super+方向键贴边或调整平铺排列。Super+Shift+方向键每次微移浮动窗口 8 个逻辑像素，按住连续移动，保持窗口尺寸。Super+S 打开交互截图，Super+Ctrl+S 截取当前屏幕，Super+Alt+S 截取当前窗口。配合方向键，Super+Ctrl 移动光标，Super+Alt 移动窗口，Ctrl+Alt 同时移动两者。Super+0 到 Super+9 切换第 1 到第 10 个已有工作区。
 
 ## 开发与安装约定
 
@@ -38,7 +38,7 @@
 
 ### 工作区立体切换
 
-DAM 的 `comp` 任务维护[逐个应用磨砂](blur-app-shell/app-blur.patch)、[横向工作区 Cube](blur-app-shell/workspace-cube.patch) 和[最大化转分屏的尺寸修复](cosmic-window-state/snap-size.patch)。手势和快捷键不变，更新合成器后重新登录。
+DAM 的 `comp` 任务维护[逐个应用磨砂](blur-app-shell/app-blur.patch)、[横向工作区 Cube](blur-app-shell/workspace-cube.patch)、[浮动窗口微移](cosmic-window-state/nudge.patch) 和[最大化转分屏的尺寸修复](cosmic-window-state/snap-size.patch)。保留现有手势，更新合成器后重新登录。
 
 ### 顶栏隐私指示器
 
@@ -114,7 +114,7 @@ DAM 的 `comp` 任务维护[逐个应用磨砂](blur-app-shell/app-blur.patch)�
 
 ## 安装与升级
 
-- **窗口最大化记忆** 随 [Switcher](cosmic-switcher/) 安装。合成器的三项补丁由 [Blur App Shell](blur-app-shell/) 提供构建入口。
+- **窗口最大化记忆** 随 [Switcher](cosmic-switcher/) 安装。合成器的四项补丁由 [Blur App Shell](blur-app-shell/) 提供构建入口。
 - **天气小程序需要手动添加到顶栏。** 安装后打开「COSMIC 设置 → 桌面 → 面板 → 配置面板小程序」，添加「天气」。原生中文候选窗还需要面板提供文字输入协议。
 - **升级系统前请核对版本。** 合成器、面板、文件管理器和工作区补丁分别针对特定版本的 `cosmic-comp`、`cosmic-panel`、`cosmic-files` 和 `cosmic-workspaces`。版本不匹配时，用户级启动器会回退到系统程序。各项目的适配版本和回退步骤见对应目录。
 

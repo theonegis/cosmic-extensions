@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent
 LIB = Path.home() / ".local/lib"
 DEST = {"comp": "blur-app-shell", "files": "cosmic-quicklook", "files-applet": "cosmic-quicklook", "panel": "cosmic-panel-ime"}
 PATCHES = {
-    "comp": ["cosmic-window-state/snap-size.patch", "blur-app-shell/workspace-cube.patch", "blur-app-shell/app-blur.patch"],
+    "comp": ["cosmic-window-state/snap-size.patch", "blur-app-shell/workspace-cube.patch", "blur-app-shell/app-blur.patch", "cosmic-window-state/nudge.patch"],
     "panel": ["cosmic-panel-ime/cosmic-panel-ime.patch", "cosmic-panel-ime/popup-frame.patch"],
     "files-applet": ["quicklook/default-open.patch", "quicklook/rename-dialog.patch", "quicklook/desktop.patch"],
     "files": ["quicklook/preview.patch", "quicklook/unified.patch", "quicklook/default-open.patch"],
@@ -25,6 +25,7 @@ PATCHES = {
 # precondition (the complete old side of that patch) and independent decision.
 RULES = {
     "snap-size": ("兼容处理", "退出最大化时分屏尺寸未生效，仅重试一次"),
+    "nudge": ("功能定制", "Super+Shift+方向键按 8 个逻辑像素微移浮动窗口"),
     "app-blur": ("功能定制", "按应用 ID 与别名设置普通窗口磨砂"),
     "workspace-cube": ("功能定制", "横向工作区立体切换"),
     "cosmic-panel-ime": ("Bug 修复", "面板转发文字输入"),

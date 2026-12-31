@@ -1,0 +1,123 @@
+--- a/src/input/mod.rs
++++ b/src/input/mod.rs
+@@ -2710,6 +2710,46 @@
+                     && cosmic_modifiers_eq_smithay(&binding.modifiers, modifiers)
+                 {
+                     modifiers_queue.clear(backend_id);
++                    // Only reinterpret the four native Move bindings. Leave HJKL,
++                    // plain Super, inhibited shortcuts and other actions untouched.
++                    let chord = shortcuts::Modifiers::new().logo().shift();
++                    if let shortcuts::Action::Move(direction) = *action
++                        && binding.modifiers == chord
++                        && matches!(
++                            binding.key,
++                            Some(Keysym::Left | Keysym::Right | Keysym::Up | Keysym::Down)
++                        )
++                    {
++                        let seat = seat.clone();
++                        let focus = keyboard.current_focus();
++                        let token = focus
++                            .filter(|f| !is_grabbed && self.nudge(&seat, f, direction))
++                            .and_then(|target| {
++                                let seat = seat.clone();
++                                self.common
++                                    .event_loop_handle
++                                    .insert_source(
++                                        Timer::from_duration(Duration::from_millis(260)),
++                                        move |_, _, state| {
++                                            if !cosmic_modifiers_eq_smithay(
++                                                &chord,
++                                                &keyboard.modifier_state(),
++                                            ) || !keyboard.pressed_keys().contains(&keycode)
++                                                || keyboard.current_focus().as_ref()
++                                                    != Some(&target)
++                                                || pointer.is_grabbed()
++                                                || !state.nudge(&seat, &target, direction)
++                                            {
++                                                return TimeoutAction::Drop;
++                                            }
++                                            TimeoutAction::ToDuration(Duration::from_millis(40))
++                                        },
++                                    )
++                                    .ok()
++                            });
++                        seat.supressed_keys().add(backend_id, &handle, token);
++                        return FilterResult::Intercept(None);
++                    }
+                     seat.supressed_keys().add(backend_id, &handle, None);
+                     return FilterResult::Intercept(Some((
+                         Action::Shortcut(action.clone()),
+@@ -2727,6 +2767,27 @@
+         FilterResult::Forward
+     }
+
++    fn nudge(&self, seat: &Seat<State>, focus: &KeyboardFocusTarget, direction: Direction) -> bool {
++        let KeyboardFocusTarget::Element(window) = focus else {
++            return false;
++        };
++        let Some(output) = seat.focused_output() else {
++            return false;
++        };
++        let mut shell = self.common.shell.write();
++        if shell.session_lock.is_some() || shell.overview_mode().0.active_trigger().is_some() {
++            return false;
++        }
++        if let Some(set) = shell.workspaces.sets.get_mut(&output)
++            && set.sticky_layer.element_geometry(window).is_some()
++        {
++            return set.sticky_layer.nudge(window, direction);
++        }
++        shell
++            .active_space_mut(&output)
++            .is_some_and(|ws| ws.floating_layer.nudge(window, direction))
++    }
++
+     fn keyboard_swap(
+         &self,
+         seat: &Seat<Self>,
+--- a/src/shell/layout/floating/mod.rs
++++ b/src/shell/layout/floating/mod.rs
+@@ -796,6 +796,43 @@
+         }
+     }
+
++    /// Move by one logical step inside the usable output, without resizing.
++    pub fn nudge(&mut self, window: &CosmicMapped, direction: Direction) -> bool {
++        let Some(mut rect) = self.element_geometry(window) else {
++            return false;
++        };
++        let Some(output) = self.space.outputs().next().cloned() else {
++            return false;
++        };
++        if window.is_fullscreen(true)
++            || window.is_maximized(true)
++            || window.maximized_state.lock().unwrap().is_some()
++            || window.floating_tiled.lock().unwrap().is_some()
++        {
++            return false;
++        }
++        let area = layer_map_for_output(&output).non_exclusive_zone();
++        // A partially off-screen window can still move back without jumping.
++        let (axis, limit, sign) = match direction {
++            Direction::Left => (&mut rect.loc.x, area.loc.x, -1),
++            Direction::Right => (&mut rect.loc.x, area.loc.x + area.size.w - rect.size.w, 1),
++            Direction::Up => (&mut rect.loc.y, area.loc.y, -1),
++            Direction::Down => (&mut rect.loc.y, area.loc.y + area.size.h - rect.size.h, 1),
++        };
++        let distance = ((limit - *axis) * sign).clamp(0, 8);
++        if distance == 0 {
++            return false;
++        }
++        *axis += sign * distance;
++        self.animations.remove(window);
++        window.moved_since_mapped.store(true, Ordering::SeqCst);
++        window.set_geometry(rect.to_global(&output));
++        self.space
++            .map_element(window.clone(), rect.loc.as_logical(), false);
++        self.space.refresh();
++        true
++    }
++
+     pub fn element_geometry(&self, elem: &CosmicMapped) -> Option<Rectangle<i32, Local>> {
+         self.space.element_geometry(elem).map(RectExt::as_local)
+     }

@@ -175,7 +175,9 @@ dam enable scan
 
 打开 DAM → 快捷键，点「更改」按组选择动作或禁用。「应用启动」可逐键更改目标程序，保留其他自定义命令。点「应用方案」只设置下表前四组，也可以执行 `dam hub keys all recommended`。已安装 DAM 的用户先用 `./install.sh --hub-only` 更新接口，再更新图形界面。新安装的初始清单已包含这 22 个绑定。已有个人清单不会在安装时被覆盖。
 
-这些操作直接使用 COSMIC 的原生动作。屏幕按显示设置中的相对位置选择，指定方向没有相邻屏幕则不移动。工作区从数字 0 开始索引，按 9 切到第 10 个工作区。目标不存在时保持原位，不会自动新建或固定工作区。Super+Ctrl+方向键原有的工作区切换仍可通过四指横滑及 Super+Ctrl+H/L 实现。Super+Shift+数字键保持原样。
+跨屏和工作区操作直接使用 COSMIC 的原生动作。屏幕按显示设置中的相对位置选择，指定方向没有相邻屏幕则不移动。工作区从数字 0 开始索引，按 9 切到第 10 个工作区。目标不存在时保持原位，不会自动新建或固定工作区。Super+Ctrl+方向键原有的工作区切换仍可通过四指横滑及 Super+Ctrl+H/L 实现。Super+Shift+数字键保持原样。
+
+「窗口位置」独立于 22 键组合方案。用 `dam hub keys arrange Move` 启用 Super+方向键排列，用 `dam hub keys nudge Move` 启用 Super+Shift+方向键微移。后者需要加载新版合成器，原版的同名动作会排列窗口。在 DAM 里可以独立停用其中任意一组。
 
 设置会同时更新个人清单与 COSMIC 的用户快捷键。仅编辑选定的组合，遇到不属于可选动作的自定义命令时停止。更新不会改变自动维护开关。
 
@@ -216,7 +218,7 @@ Super+E 使用 `bennu --show`，未运行时启动，已有窗口时将其带到
 
 ## 维护范围与修复权限
 
-在维护页选择任务，Enter 检查，L 查看日志，T 暂停或恢复。P0 和 P1 的指定字段会自动恢复，手动调整前可先用 `dam disable 任务名` 暂停。软件包状态稳定 4 秒后，按包版本和 dpkg 清单文件标识定向通知。13 项构建的依赖和命令统一在 dam/recipes.py 中声明。快捷键和打字防误触仅监听关联文件，其他任务保留各自复查周期。补丁任务有独立的编译周期。触发维护时不会强行退出应用、重启合成器或注销。登录语言、部分环境变量和正在运行的程序需要重新登录或重新启动应用才能体现改变。
+在维护页选择任务，Enter 检查，L 查看日志，T 暂停或恢复。P0 和 P1 的指定字段会自动恢复，手动调整前可先用 `dam disable 任务名` 暂停。软件包状态稳定 4 秒后，按包版本和 dpkg 清单文件标识定向通知。各构建任务的依赖和命令统一在 dam/recipes.py 中声明。快捷键和打字防误触仅监听关联文件，其他任务保留各自复查周期。补丁任务有独立的编译周期。触发维护时不会强行退出应用、重启合成器或注销。登录语言、部分环境变量和正在运行的程序需要重新登录或重新启动应用才能体现改变。
 
 | 任务 | 范围 |
 | --- | --- |
@@ -304,7 +306,7 @@ DAM 维护页的 `switcher` 管理已有的 `cosmic-switcher.service`，`window`
 
 ### 合成器与用户扩展
 
-`dam patches` 中的 `cosmic-comp` 维护 `snap-size.patch`、`workspace-cube.patch` 和 `app-blur.patch`，分别处理最大化转分屏尺寸重试、横向工作区立体切换和逐个应用磨砂。更新 [cosmic-auto-build](https://github.com/theonegis/cosmic-extensions/tree/main/cosmic-auto-build) 后执行 `dam run comp`，核验成功再重新登录。日常更新不额外复制旧程序。构建失败时系统原版仍然可用。
+`dam patches` 中的 `cosmic-comp` 维护 `snap-size.patch`、`workspace-cube.patch`、`app-blur.patch` 和 `nudge.patch`，分别处理最大化转分屏尺寸重试、横向工作区立体切换、逐个应用磨砂和键盘微移。更新 [cosmic-auto-build](https://github.com/theonegis/cosmic-extensions/tree/main/cosmic-auto-build) 后执行 `dam run comp`，核验成功再重新登录。日常更新不额外复制旧程序。构建失败时系统原版仍然可用。
 
 应用网格、搜索和切换器通过客户端接口请求磨砂，强度跟随系统主题。切换器复用窗口事件恢复最大化。Wayland 客户端不能任意改变其他窗口的透明度、坐标和尺寸。自绘阴影、窗口描边和标题栏沿用系统与应用协商的效果，取消微信和 WPS 的合成器特例。
 

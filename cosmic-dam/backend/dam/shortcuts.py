@@ -175,7 +175,11 @@ SHOT_KEYS = {
     'shot-screen': (('Super', 'Ctrl'), 'screen', CAPTURE),
     'shot-window': (('Super', 'Alt'), 'window', CAPTURE),
 }
-GROUPS = {**SCREEN_GROUPS, **SHOT_KEYS, **{
+WINDOW_KEYS = {
+    'arrange': (('Super',), 'Move', {'Move':'向对应方向贴边或调整平铺排列', 'Focus':'切换焦点', 'Disable':'停用这组快捷键'}),
+    'nudge': (('Super','Shift'), 'Move', {'Move':'微移浮动窗口 8 个逻辑像素，按住连续移动（需新版合成器）', 'Disable':'停用这组快捷键'}),
+}
+GROUPS = {**SCREEN_GROUPS, **WINDOW_KEYS, **SHOT_KEYS, **{
     name: ((mod,), mode, APP_OPTIONS) for name, (mod, _, mode) in APP_KEYS.items()
 }}
 
