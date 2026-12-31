@@ -1,0 +1,19 @@
+[package]
+name = "cosmic-privacy"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+
+[dependencies]
+libcosmic = { git = "https://github.com/pop-os/libcosmic", default-features = false, features = ["applet", "single-instance"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+freedesktop-desktop-entry = "0.8.1"
+freedesktop-icons = { package = "cosmic-freedesktop-icons", git = "https://github.com/pop-os/freedesktop-icons" }
+log = "0.4"
+tokio = { version = "1", features = ["time"] }
+inotify = "0.11"
+nix = {version = "0.31", features = ["socket","uio","user"]}
+
+[profile.dev]
+debug = 0

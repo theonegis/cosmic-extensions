@@ -2,6 +2,8 @@
 
 在已有 blur-app-shell、cosmic-window-state、quicklook 与 DAM 的用户环境中运行 `python3 -B install.py`。安装器只接受已知启动器，保留光标、手势和系统回退入口。原启动器首次备份在 `~/.local/lib/cosmic-auto-build/previous/`。项目中的补丁有变动时重新运行安装器以同步到用户目录。日常运行不依赖本仓库。
 
+合成器的 [privacy-events.patch](../cosmic-privacy/privacy-events.patch) 通过本地非阻塞套接字向[隐私指示器](../cosmic-privacy/)报告画面捕获、窗口截图和模拟输入事件。只发送类别、进程号或客户端名称，不传输画面和按键内容。通过 `dam run comp` 检查合成器，重新登录后加载。指示器和监测服务由 `dam run privacy` 单独维护。
+
 ## 系统升级后如何判定
 
 `dam patches` 显示四个核心程序的校验结果、每个补丁的用途与本次构建决定。也可运行 `python3 -B ~/.local/lib/cosmic-auto-build/maintain.py --status`。定制版就绪后，启动开关仍有优先权。

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Privacy Activity
+Name[zh_CN]=隐私活动
+Comment=Review recent capture and input control sessions
+Comment[zh_CN]=查看敏感资源使用记录并管理应用授权
+Exec=cosmic-privacy --manage
+Icon=security-high-symbolic
+Categories=Settings;Security;
+Keywords=Camera;Microphone;Privacy;隐私;摄像头;麦克风;

@@ -1,0 +1,16 @@
+[Unit]
+Description=COSMIC privacy activity monitor
+PartOf=graphical-session.target
+After=pipewire.service
+
+[Service]
+ExecStart=%h/.local/bin/cosmic-privacy --daemon
+Restart=on-failure
+RestartSec=3
+RuntimeDirectory=cosmic-privacy
+RuntimeDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=graphical-session.target

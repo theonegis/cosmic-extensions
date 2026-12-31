@@ -19,12 +19,17 @@
 | [COSMIC Window State](cosmic-window-state/) | 按应用记住 Wayland 与 XWayland 浮动主窗口的位置、大小和最大化状态，修复部分 Wayland 窗口从最大化切到分屏时尺寸不变的问题。 |
 | [COSMIC Tabler Icons](cosmic-tabler-icons/) | 仅在顶栏使用 Tabler 线性图标，动态显示信号、电量、充电、天气和通知状态。 |
 | [COSMIC Weather](cosmic-weather/) | 在顶栏显示天气，支持多城市收藏、中文和拼音搜索、未来 5 小时及最多 5 天的预报。 |
+| [COSMIC Privacy](cosmic-privacy/) | 位于顶栏中央天气组件之后。检测到录音、摄像头、画面捕获或键鼠控制时显示图标，可查看应用和最近活动，管理已有的 Portal 授权。 |
 | [COSMIC Desktop Widgets](cosmic-desktop-widgets/) | 桌面卡片显示天气、月历、CPU 与内存、设备状态，支持拖动对齐和布局记忆。独立的顶栏工作区指示器支持点击切换。 |
 | [COSMIC Panel IME](cosmic-panel-ime/) | 为面板小程序转发 Wayland `text-input-v3`，支持系统输入法候选窗，并修复顶栏弹窗先显示空白背景的问题。 |
 | [Quicklook](quicklook/) | 双击文件时使用系统默认应用。在 COSMIC Files 中按空格用 Peek 预览，在桌面按空格重命名。 |
 | [Unite App Icons](unite-app-icons/) | 配合 Colloid 统一应用图标的视觉尺寸，图标或托管启动项更新后自动刷新 Dock 应用列表。 |
 
 ## 近期更新
+
+### 顶栏隐私指示器
+
+[隐私活动](cosmic-privacy/)在空闲时隐藏，可从应用网格打开。点击顶栏图标能查看敏感活动的来源、停止支持的 PipeWire 采集流，或查看最近 20 条记录。DAM 单独维护指示器，合成器补丁在下次登录后补充 Wayland 画面捕获和模拟输入提示。部分直接设备访问可能无法识别。
 
 ### Rust + GTK 4 界面
 

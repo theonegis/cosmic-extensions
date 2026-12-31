@@ -1,0 +1,147 @@
+--- a/src/backend/kms/surface/mod.rs
++++ b/src/backend/kms/surface/mod.rs
+@@ -1902,6 +1902,7 @@
+         vec![],
+     )? {
+         if frame_result.is_empty {
++            crate::privacy::copied(&data.frame);
+             data.frame
+                 .success(transform, data.damage, presentation_time);
+         } else {
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -45,6 +45,7 @@
+ pub mod hooks;
+ pub mod input;
+ pub mod libei;
++mod privacy;
+ mod logger;
+ pub mod session;
+ pub mod shell;
+--- a/src/libei.rs
++++ b/src/libei.rs
+@@ -123,6 +123,9 @@
+                     }
+                     EiInputEvent::Event(event) => {
+                         use smithay::backend::input::{InputEvent, KeyboardKeyEvent};
++                        if !matches!(&event, InputEvent::DeviceAdded { .. } | InputEvent::DeviceRemoved { .. }) {
++                            crate::privacy::event("ei", 0, connection.name().unwrap_or_default());
++                        }
+                         match event {
+                             InputEvent::Keyboard { event } => {
+                                 data.inject_ei_key(
+--- /dev/null
++++ b/src/privacy.rs
+@@ -0,0 +1,52 @@
++// SPDX-License-Identifier: GPL-3.0-only
++//! Best effort metadata only. Never wait for the observer from render or input.
++use smithay::{reexports::wayland_server::Resource, wayland::image_copy_capture::Frame};
++use std::{
++    cell::RefCell,
++    os::unix::net::UnixDatagram,
++    path::PathBuf,
++    time::{Duration, Instant},
++};
++
++pub fn copied(frame: &Frame) {
++    let buffer = frame.buffer();
++    if let (Some(client), Some(handle)) = (buffer.client(), buffer.handle().upgrade())
++        && let Ok(cred) = client.get_credentials(&handle.into())
++    {
++        event("capture", cred.pid as u32, "");
++    }
++}
++
++pub fn event(kind: &'static str, pid: u32, label: &str) {
++    thread_local! {
++        static TX: Option<(UnixDatagram, PathBuf)> = std::env::var_os("XDG_RUNTIME_DIR").and_then(|dir| {
++            let socket = UnixDatagram::unbound().ok()?;
++            socket.set_nonblocking(true).ok()?;
++            Some((socket, PathBuf::from(dir).join("cosmic-privacy/events")))
++        });
++        static RECENT: RefCell<Vec<(&'static str,u32,String,Instant)>> = const { RefCell::new(Vec::new()) };
++    }
++    let now = Instant::now();
++    let label = label.get(..label.len().min(128)).unwrap_or("");
++    let duplicate = RECENT.with(|r| {
++        let mut seen = r.borrow_mut();
++        seen.retain(|x| now.duration_since(x.3) < Duration::from_secs(1));
++        if seen
++            .iter()
++            .any(|x| (x.0, x.1, x.2.as_str()) == (kind, pid, label))
++        {
++            return true;
++        }
++        if seen.len() < 128 {
++            seen.push((kind, pid, label.to_owned(), now));
++        }
++        false
++    });
++    if !duplicate {
++        TX.with(|sink| {
++            if let Some((tx, addr)) = sink {
++                let _ = tx.send_to(format!("{kind} {pid} {label}").as_bytes(), addr);
++            }
++        });
++    }
++}
+--- a/src/utils/screenshot.rs
++++ b/src/utils/screenshot.rs
+@@ -91,6 +91,7 @@
+             encoder.set_source_chromaticities(source_chromaticities);
+             let mut writer = encoder.write_header()?;
+             writer.write_image_data(gl_data)?;
++            crate::privacy::event("shot", std::process::id(), "");
+         }
+ 
+         Ok(())
+--- a/src/wayland/handlers/image_copy_capture/render.rs
++++ b/src/wayland/handlers/image_copy_capture/render.rs
+@@ -96,6 +96,7 @@
+     ) {
+         let presented = presented.into();
+         if self.sync.is_reached() {
++            crate::privacy::copied(&self.frame);
+             self.frame.success(transform, self.damage, presented);
+         } else if let Some(fence_fd) = self.sync.export() {
+             let source = calloop::generic::Generic::new(
+@@ -107,6 +108,7 @@
+             loop_handle
+                 .insert_source(source, move |_, _, _| {
+                     let data = data.take().unwrap();
++                    crate::privacy::copied(&data.frame);
+                     data.frame.success(transform, data.damage, presented);
+                     Ok(calloop::PostAction::Remove)
+                 })
+@@ -114,6 +116,7 @@
+         } else {
+             // Should be able to export fence; but otherwise wait
+             let _ = self.sync.wait();
++            crate::privacy::copied(&self.frame);
+             self.frame.success(transform, self.damage, presented);
+         }
+     }
+@@ -132,6 +135,7 @@
+     R: ExportMem + AsGlowRenderer,
+ {
+     let Some(damage) = damage else {
++        crate::privacy::copied(&frame);
+         frame.success(
+             transform,
+             None,
+--- a/src/wayland/handlers/virtual_keyboard.rs
++++ b/src/wayland/handlers/virtual_keyboard.rs
+@@ -85,6 +85,13 @@
+ 
+ impl VirtualKeyboardHandler for State {
+     fn process_virtual_keyboard_event(&mut self, event: InputEvent<VirtualKeyboardBackend>) {
++        use smithay::backend::input::Event;
++        if let InputEvent::Keyboard { event: key } = &event
++            && let Some(client) = key.device().client()
++            && let Ok(cred) = client.get_credentials(&self.common.display_handle)
++        {
++            crate::privacy::event("keyboard", cred.pid as u32, "");
++        }
+         if let InputEvent::Special(special) = &event {
+             match special {
+                 // Handled by `update_virtual_keyboard_keymap`

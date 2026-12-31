@@ -1,0 +1,12 @@
+[Unit]
+Description=Check COSMIC privacy indicator after desktop and media updates
+ConditionPathExists=%h/.local/lib/cosmic-privacy/maintain.py
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -B %h/.local/lib/cosmic-privacy/maintain.py
+TimeoutStartSec=60min
+Nice=15
+NoNewPrivileges=yes
+IOSchedulingClass=idle
+UMask=0077
