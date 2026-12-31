@@ -49,6 +49,7 @@ else
 fi
 patch --batch --forward -F0 -p1 < ../../../cosmic-window-state/snap-size.patch
 patch --batch --forward -F0 -p1 < ../../workspace-cube.patch
+patch --batch --forward -F0 -p1 < ../../app-blur.patch
 export RUSTUP_TOOLCHAIN=stable CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_OPT_LEVEL=2
 cargo build --release --frozen -j "${JOBS:-5}"
 "$CARGO_TARGET_DIR/release/cosmic-comp" --version

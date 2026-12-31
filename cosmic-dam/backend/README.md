@@ -295,7 +295,7 @@ DAM 维护页的 `switcher` 管理已有的 `cosmic-switcher.service`，`window`
 
 ### 合成器与用户扩展
 
-`dam patches` 中的 `cosmic-comp` 只维护 `snap-size.patch` 和 `workspace-cube.patch`，分别处理最大化转分屏尺寸重试和横向工作区立体切换。更新 [cosmic-auto-build](https://github.com/theonegis/cosmic-extensions/tree/main/cosmic-auto-build) 后执行 `dam run comp`，核验成功再重新登录。日常更新不额外复制旧程序。构建失败时系统原版仍然可用。
+`dam patches` 中的 `cosmic-comp` 维护 `snap-size.patch`、`workspace-cube.patch` 和 `app-blur.patch`，分别处理最大化转分屏尺寸重试、横向工作区立体切换和逐个应用磨砂。更新 [cosmic-auto-build](https://github.com/theonegis/cosmic-extensions/tree/main/cosmic-auto-build) 后执行 `dam run comp`，核验成功再重新登录。日常更新不额外复制旧程序。构建失败时系统原版仍然可用。
 
 应用网格、搜索和切换器通过客户端接口请求磨砂，强度跟随系统主题。切换器复用窗口事件恢复最大化。Wayland 客户端不能任意改变其他窗口的透明度、坐标和尺寸。自绘阴影、窗口描边和标题栏沿用系统与应用协商的效果，取消微信和 WPS 的合成器特例。
 

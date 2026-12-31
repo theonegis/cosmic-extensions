@@ -2,7 +2,7 @@
 
 在已安装 blur-app-shell、quicklook 和 DAM 的用户环境中运行 `python3 -B install.py`。安装器只接受已知启动器，保留光标、手势和系统入口，常规更新不保留旧副本。项目补丁更新后重新运行安装器同步到用户目录。日常运行不依赖本仓库。
 
-合成器只包含 [分屏尺寸重试](../cosmic-window-state/snap-size.patch) 和 [工作区 Cube](../blur-app-shell/workspace-cube.patch)。最大化记忆复用 [Switcher](../cosmic-switcher/)。[隐私监测](../cosmic-privacy/) 由 `dam run privacy` 独立维护。
+合成器包含[逐个应用磨砂](../blur-app-shell/app-blur.patch)、 [分屏尺寸重试](../cosmic-window-state/snap-size.patch) 和 [工作区 Cube](../blur-app-shell/workspace-cube.patch)。最大化记忆复用 [Switcher](../cosmic-switcher/)。[隐私监测](../cosmic-privacy/) 由 `dam run privacy` 独立维护。
 
 ## 横向工作区切换
 

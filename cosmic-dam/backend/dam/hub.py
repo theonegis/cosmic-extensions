@@ -5,8 +5,13 @@ from pathlib import Path
 from . import system, policy, widgets, shortcuts
 from .engine import Manager, FAMILIES, put
 
-PATCHES = {'comp','files','panel','workspaces','drag','tabler','bennu','fcitx-wps',
-           'fcitx-tray','greeter-us','warp','notifications'}
+PATCH_GROUPS = {
+    '合成器 · 3 项': ('comp',),
+    '其他 COSMIC 组件': ('panel','files','workspaces','notifications','greeter-us','tabler'),
+    '输入设备与输入法': ('drag','fcitx-tray','fcitx-wps'),
+    '应用适配': ('warp','bennu'),
+}
+PATCHES = {key: group for group, keys in PATCH_GROUPS.items() for key in keys}
 PROFILES = {'qq':'qq','chatgpt':'chatgpt','wemeetapp':'wemeetapp',
             'aurora-pdf':'aurora-pdf','ai.storyteller.wordcraft':'wordcraft'}
 APP_TASKS = {'dev.warp.Warp':'warp','wechat':'wechat',
@@ -81,11 +86,11 @@ def tasks(home,page):
     keys=[k for k in system.TASKS if category(k)==page]
     states=system.status(keys=keys)
     if page=='patches':
-        keys.sort(key=lambda k:k in ('fcitx-tray','fcitx-wps'))
+        keys.sort(key=list(PATCHES).index)
         yield row('版本与构建','补丁核验','核对软件包、构建版本、已应用及上游已修复的补丁',
                   action('查看清单','patches',kind='view'),icon='emblem-system-symbolic')
     if page=='live':
-        yield row('交互设置','面板磨砂','应用网格、Search Light、窗口切换器的磨砂与不透明度',
+        yield row('交互设置','应用与面板磨砂','逐个应用设置磨砂、玻璃效果和不透明度，另可调整三个浮层',
                   action('打开设置','blur-app-shell',kind='launch'),icon='preferences-desktop-theme-symbolic')
         file=home/'.config/cosmic-search-light/frequent-count'
         value=file.read_text().strip() if file.is_file() else ''
@@ -104,7 +109,7 @@ def tasks(home,page):
         elif page=='auto':
             group='巡检与提醒' if key in policy.P2 else '自动维护'
         else:
-            group='用户模块' if key in ('fcitx-tray','fcitx-wps') else '系统组件与应用补丁'
+            group=PATCHES[key]
         yield row(group,title,desc,*task_buttons(key,state),key=key+' '+unit,status=state)
     if page=='patches':
         for name in ('cube','panel-ime','overview','files-window','files-desktop'):
@@ -236,6 +241,8 @@ def tools(home):
     yield row('应用与外观','统一应用图标尺寸','按 Colloid 标准检查并补齐应用图标',
               action('立即统一','hub','icons','sync'),action('预检','hub','icons','check',kind='view'),
               action('托管清单','hub','icons','status',kind='view'),icon='view-app-grid-symbolic')
+    yield row('应用与外观','应用与面板磨砂','搜索应用并单独设置磨砂、玻璃效果和不透明度',
+              action('打开设置','blur-app-shell',kind='launch'),icon='preferences-desktop-theme-symbolic')
     yield row('应用与外观','扫描新应用','为新应用适配字体、光标和图标，更新已管理的启动项，保留手动修改',
               action('扫描','scan'),icon='edit-find-symbolic')
     yield row('检查与记录','桌面健康检查','核对字体、图标、输入设备与当前桌面配置',

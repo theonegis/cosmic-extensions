@@ -1,6 +1,6 @@
 # Blur App Shell
 
-在 DAM 打开「常驻功能 → 面板磨砂」或运行 `~/.local/bin/blur-app-shell`。设置工具使用 Rust 和 GTK 4。每个面板可单独开关磨砂，并设置 20% 到 100% 的底板不透明度。点击「应用」，下次打开面板生效。
+在 DAM 打开「按需工具 → 应用与面板磨砂」或运行 `~/.local/bin/blur-app-shell`。设置工具使用 Rust 和 GTK 4。搜索应用，选择磨砂、玻璃或自定义，打开该应用开关。强度范围 1–14，窗口不透明度 20%–100%。设置自动保存，可添加 Wayland app_id 或 X11 WM_CLASS 别名。普通应用降低不透明度会连文字一起变淡，已有透明背景的应用建议先试 100%。三个浮层独立调节底板不透明度，下次打开生效。
 
 | 面板 | 默认不透明度 | 配置键 |
 | --- | --- | --- |
@@ -8,7 +8,7 @@
 | Search Light | 64% | `layer:cosmic-search-light` |
 | Switcher 两种模式 | 88% | `layer:cosmic-switcher` |
 
-客户端在自己的 Wayland 表面请求背景效果。强度由 COSMIC 主题决定。设置工具只更新 `~/.config/blur-app-shell/rules.json` 中对应的 `enabled` 和 `opacity`，保留其他字段。旧版普通应用规则和独立强度已停用。应用自己决定背景是否透明。窗口的圆角、阴影、描边和标题栏由系统与应用处理。
+浮层通过 Wayland 请求背景效果，强度由主题决定。普通窗口由合成器读取 `~/.config/blur-app-shell/rules.json`，忽略所有 `layer:` 规则。安装新版合成器后需重新登录一次，后续修改自动生效。窗口的圆角、阴影、描边和标题栏由系统与应用处理。
 
 ## 只升级设置窗口
 
@@ -20,11 +20,11 @@ bash tests/settings.sh
 python3 -B install.py --ui-only
 ```
 
-应用网格与搜索需同步更新 [cosmic-overlays](../cosmic-overlays/)。`--list` 列出可管理的面板。测试使用私有显示器和临时配置目录。
+应用网格与搜索需同步更新 [cosmic-overlays](../cosmic-overlays/)。`--list` 列出应用和可管理的面板。测试使用私有显示器和临时配置目录。
 
 ## 合成器构建与安装
 
-首次独立安装时，在本目录执行 `./build-settings.sh`、`./build.sh` 和 `python3 -B install.py`。构建脚本校验发行版源码并仅应用 [分屏修复](../cosmic-window-state/snap-size.patch) 与 [工作区 Cube](workspace-cube.patch)。保留原安装路径便于 DAM 和手势启动器复用。需要匹配脚本版本的 cosmic-comp 源码包和 Rust 构建环境。
+首次独立安装时，在本目录执行 `./build-settings.sh`、`./build.sh` 和 `python3 -B install.py`。构建脚本校验发行版源码并应用 [普通应用磨砂](app-blur.patch)、[分屏修复](../cosmic-window-state/snap-size.patch) 与 [工作区 Cube](workspace-cube.patch)。保留原安装路径便于 DAM 和手势启动器复用。需要匹配脚本版本的 cosmic-comp 源码包和 Rust 构建环境。
 
 已接入 [DAM 自动维护](../cosmic-auto-build/) 的安装只通过其安装器同步合成器配方，运行 `dam run comp` 和 `dam patches`，校验通过后重新登录。无需为磨砂设置重编合成器。通过 `bash tests/panels.sh` 检测搜索和切换面板的磨砂。
 

@@ -178,13 +178,13 @@ class TestMaintenance(unittest.TestCase):
         self.assertNotEqual(comp.inputs(), before)
         self.assertEqual(comp.patches, m.Task("comp").patches)
 
-    def test_only_snap_and_cube_even_with_legacy_rules(self):
+    def test_effects_independent_of_rule_changes(self):
         comp = self.fixture("comp")
         comp.maintain()
         rules = self.home / ".config/blur-app-shell/rules.json"
         m.atomic(rules, b'{"layer:cosmic-switcher":{"enabled":true}}')
         task = m.Task("comp")
-        self.assertEqual([p.name for p in task.patches], ["snap-size.patch", "workspace-cube.patch"])
+        self.assertEqual([p.name for p in task.patches], ["snap-size.patch", "workspace-cube.patch", "app-blur.patch"])
         self.assertTrue(task.valid(full=True))
 
     def test_package_change_during_build(self):

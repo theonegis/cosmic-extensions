@@ -17,7 +17,7 @@
 | 项目 | 功能 |
 | --- | --- |
 | [DAM 桌面外观管理器](cosmic-dam/) | 用一个入口管理按需工具、常驻功能、自动维护、源码补丁、桌面组件、顶栏组件、应用适配和快捷键。采用 Rust 和 GTK 4，按页读取，关闭后不常驻。 |
-| [Blur App Shell](blur-app-shell/) | 分别调整应用网格、Search Light 和 Switcher 的磨砂开关及底板不透明度。 |
+| [Blur App Shell](blur-app-shell/) | 为普通应用设置背景磨砂，分别调整应用网格、Search Light 和 Switcher 的磨砂开关及底板不透明度。 |
 | [COSMIC Auto Build](cosmic-auto-build/) | 升级后逐项检查补丁，按需重建合成器、文件管理器、桌面图标和已接入的面板。支持原版回退与视觉回归测试。 |
 | [COSMIC App Grid](cosmic-app-grid/) | 按 `Super + Space` 或点击顶栏「应用程序」唤醒常驻的磨砂网格。每行 10 个应用，按行调整高度，最高占屏幕 80%。顶部可直接搜索，长名称悬停时原位展开。右键可立即隐藏图标，或勾选「固定到应用托盘」将应用加入 Dock。 |
 | [COSMIC Search Light](cosmic-search-light/) | 按 `Alt + Space` 唤醒常驻搜索面板。根据近期搜索频率动态推荐应用，默认最多显示 7 个，单击即可启动，按 Tab 可调整数量。支持搜索应用、设置和文件，计算或运行命令。单按 Super 和 Super+/ 已禁用。 |
@@ -38,7 +38,7 @@
 
 ### 工作区立体切换
 
-DAM 的 `comp` 任务只维护[横向工作区 Cube](blur-app-shell/workspace-cube.patch) 和[最大化转分屏的尺寸修复](cosmic-window-state/snap-size.patch)。手势和快捷键不变，更新合成器后重新登录。
+DAM 的 `comp` 任务维护[逐个应用磨砂](blur-app-shell/app-blur.patch)、[横向工作区 Cube](blur-app-shell/workspace-cube.patch) 和[最大化转分屏的尺寸修复](cosmic-window-state/snap-size.patch)。手势和快捷键不变，更新合成器后重新登录。
 
 ### 顶栏隐私指示器
 
@@ -65,7 +65,7 @@ DAM 的 `comp` 任务只维护[横向工作区 Cube](blur-app-shell/workspace-cu
 
 ### 窗口状态与外观
 
-- **普通窗口外观** 由应用和系统处理。取消强制磨砂、标题栏字体覆盖、Warp 裁剪及微信、WPS 弹窗描边特例。
+- **普通窗口外观** 默认由应用和系统处理。在 DAM 的「应用与面板磨砂」中可为选中的应用单独开启磨砂和调整不透明度，未选中的应用保持原样。
 - **最大化记忆** 由常驻切换器复用 Wayland 窗口事件。普通窗口的位置与尺寸交给系统和应用。
 - **从最大化切到分屏** 时，部分 Wayland 应用会忽略目标尺寸。若应用已确认请求、尺寸仍不符且分屏目标仍有效，合成器会[补发一次尺寸请求](cosmic-window-state/snap-size.patch)。手动缩放或改变布局后不再重试。
 
@@ -109,12 +109,12 @@ DAM 的 `comp` 任务只维护[横向工作区 Cube](blur-app-shell/workspace-cu
 
 ### 搜索与切换浮层的磨砂效果
 
-在 DAM 打开「常驻功能 → 面板磨砂」调整三个面板。应用网格和 Search Light 默认不透明度为 64%，Switcher 为 88%。强度由系统主题决定。重新打开面板即可生效。
+在 DAM 打开「按需工具 → 应用与面板磨砂」按应用设置开关、强度、不透明度和窗口别名，也可单独调整三个面板。应用网格和 Search Light 默认不透明度为 64%，Switcher 为 88%。强度由系统主题决定。重新打开面板即可生效。
 
 
 ## 安装与升级
 
-- **窗口最大化记忆** 随 [Switcher](cosmic-switcher/) 安装。合成器的两项补丁由 [Blur App Shell](blur-app-shell/) 提供构建入口。
+- **窗口最大化记忆** 随 [Switcher](cosmic-switcher/) 安装。合成器的三项补丁由 [Blur App Shell](blur-app-shell/) 提供构建入口。
 - **天气小程序需要手动添加到顶栏。** 安装后打开「COSMIC 设置 → 桌面 → 面板 → 配置面板小程序」，添加「天气」。原生中文候选窗还需要面板提供文字输入协议。
 - **升级系统前请核对版本。** 合成器、面板、文件管理器和工作区补丁分别针对特定版本的 `cosmic-comp`、`cosmic-panel`、`cosmic-files` 和 `cosmic-workspaces`。版本不匹配时，用户级启动器会回退到系统程序。各项目的适配版本和回退步骤见对应目录。
 

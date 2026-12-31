@@ -40,7 +40,7 @@ def ui_bytes():
     if not UI_BINARY.is_file():
         raise SystemExit("请先运行 ./build-settings.sh")
     result = subprocess.run([UI_BINARY, "--list"], check=True, stdout=subprocess.PIPE)
-    if {line.partition(b"\t")[0] for line in result.stdout.splitlines()} != {
+    if not {line.partition(b"\t")[0] for line in result.stdout.splitlines()} >= {
             b"layer:cosmic-app-grid", b"layer:cosmic-search-light", b"layer:cosmic-switcher"}:
         raise SystemExit("设置程序自检失败，保留原版本。")
     return UI_BINARY.read_bytes()
