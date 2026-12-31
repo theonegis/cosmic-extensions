@@ -16,7 +16,7 @@ test:
 
 install: build
 	install -Dm755 target/release/$(APP) "$(DESTDIR)$(PREFIX)/bin/$(APP)"
-	install -Dm644 data/$(ENTRY) "$(DESTDIR)$(PREFIX)/share/applications/$(ENTRY)"
+	if [ ! -x "$(DESTDIR)$(PREFIX)/lib/desktop-appearance-manager/dam-gui" ]; then install -Dm644 data/$(ENTRY) "$(DESTDIR)$(PREFIX)/share/applications/$(ENTRY)"; fi
 	install -Dm755 target/release/$(DOTS) "$(DESTDIR)$(PREFIX)/bin/$(DOTS)"
 	install -Dm644 data/$(DOTS_ENTRY) "$(DESTDIR)$(PREFIX)/share/applications/$(DOTS_ENTRY)"
 

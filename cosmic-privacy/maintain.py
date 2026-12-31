@@ -131,6 +131,9 @@ def setup(remove):
     if not remove:
         publish(True)
         for desktop in (ROOT/'data').glob('*.desktop'):
+            if (desktop.name == 'local.cosmic.PrivacySettings.desktop'
+                    and (HOME/'.local/lib/desktop-appearance-manager/dam-gui').is_file()):
+                continue
             text=desktop.read_text().replace('Exec=cosmic-privacy',f'Exec="{BIN}"')
             put(HOME/'.local/share/applications'/desktop.name,text.encode())
         first=not (UNITS/(TASK+'.service')).exists()

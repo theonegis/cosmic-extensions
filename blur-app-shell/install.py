@@ -126,7 +126,7 @@ def manage(home, remove=False):
     write(binary, src.read_bytes())
     write(gui, program)
     write(local / "state/blur-app-shell/settings.sha256", digest(program), 0o600)
-    write(desktop, f"""[Desktop Entry]
+    entry = f"""[Desktop Entry]
 Type=Application
 Name=应用背景模糊
 Comment=设置应用程序、搜索和切换面板的磨砂效果与不透明度
@@ -134,7 +134,9 @@ Exec="{gui}"
 Icon=preferences-desktop-theme
 Categories=Settings;DesktopSettings;
 Keywords=Blur;COSMIC;Glass;模糊;磨砂;
-""".encode(), 0o644)
+""".encode()
+    if not (local / "lib/desktop-appearance-manager/dam-gui").is_file():
+        write(desktop, entry, 0o644)
     updated = "\n".join(BLOCK if line == SYSTEM else line for line in clean.split("\n"))
     write(launcher, updated.encode())
 

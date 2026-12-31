@@ -50,7 +50,9 @@ class Tests(unittest.TestCase):
         install.manage(self.root, remove=True)
         self.assertEqual(launcher.read_text(), original)
         launcher.unlink()
+        install.write(self.root / ".local/lib/desktop-appearance-manager/dam-gui", b"installed")
         install.manage(self.root)
+        self.assertFalse((self.root / ".local/share/applications/io.github.BlurAppShell.desktop").exists())
         install.manage(self.root, remove=True)
         self.assertFalse(launcher.exists())
 

@@ -33,7 +33,7 @@
 
 ## 实时磨砂
 
-通过 Wayland 的 `ext-background-effect-v1` 请求 COSMIC 磨砂，强度跟随系统主题。在「APP背景模糊」单独调整底板不透明度和开关，默认 64%。下次打开时读取 `layer:cosmic-search-light`。16 像素圆角区域随结果列表变化，搜索框顶部固定。程序不抓取屏幕。
+通过 Wayland 的 `ext-background-effect-v1` 请求 COSMIC 磨砂，强度跟随系统主题。在 DAM 的「常驻功能 → 面板磨砂」单独调整底板不透明度和开关，默认 64%。下次打开时读取 `layer:cosmic-search-light`。16 像素圆角区域随结果列表变化，搜索框顶部固定。程序不抓取屏幕。
 
 缺少组件或合成器不支持模糊时，自动沿用 98.5% 不透明度的原样式。可执行 `COSMIC_SEARCH_LIGHT_BLUR=0 cosmic-search-light` 单次关闭效果进行对比，注意先关闭已有浮层。
 
