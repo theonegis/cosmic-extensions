@@ -89,7 +89,9 @@ class CapsTests(TestCase):
         caps.shortcuts.maintain(self.home)
         for path, (_, new) in caps.changes(self.home).items():
             (self.home / path).write_bytes(new)
-        old, rule, alt, sup, hold = json.loads(self.preset.read_text())
+        old, rule, alt, sup, hold, *clipboard = json.loads(self.preset.read_text())
+        self.assertEqual([[k['code'] for k in r['input_combination']] for r in clipboard],
+                         [[125,46], [125,47], [126], [126,46], [126,47]])
         self.assertEqual(hold['output_symbol'], caps.SUPER_HOLD)
         self.assertEqual([c['code'] for c in hold['input_combination']], [125])
         self.assertEqual(old, self.extra)
@@ -99,6 +101,11 @@ class CapsTests(TestCase):
             self.assertFalse(entry['release_combination_keys'])
             self.assertEqual(entry['output_symbol'], key)
         self.assertEqual(caps.changes(self.home), {})
+        hold['output_symbol'] = caps.LEGACY_SUPER_HOLD
+        self.preset.write_text(json.dumps([old,rule,alt,sup,hold]))
+        upgraded = json.loads(caps.changes(self.home)[caps.PRESET][1])
+        self.assertEqual(upgraded[4]['output_symbol'], caps.SUPER_HOLD)
+        self.assertEqual(upgraded[5:], clipboard)
         self.preset.write_text(json.dumps([old,rule,alt,alt]))
         with self.assertRaises(ValueError):
             caps.changes(self.home)

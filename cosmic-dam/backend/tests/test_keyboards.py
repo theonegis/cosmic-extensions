@@ -45,9 +45,12 @@ class Keyboards(TestCase):
                          [('USB Keyboard',(125,)),('USB Keyboard 2',(125,126))])
 
     def test_separate_side_and_keyboard(self):
-        left, hold, right, hold_right = kb.rules(self.board,[])
+        left, hold, lc, lv, right, hold_right, rc, rv = kb.rules(self.board,[])
         self.assertEqual([e['code'] for e in left['input_combination']],[125,15])
         self.assertEqual([e['code'] for e in right['input_combination']],[126,15])
+        for item, side, letter in ((lc,125,'C'),(lv,125,'V'),(rc,126,'C'),(rv,126,'V')):
+            self.assertEqual(item['output_symbol'], caps.clipboard_macro(
+                caps.SUPERS[side], f'dam{kb.ident(self.board)}_{side}', letter))
         self.assertIn('KEY_RIGHTMETA', hold_right['output_symbol'])
         self.assertIn('KEY_LEFTMETA', hold['output_symbol'])
         self.assertIn('KEY_F16',hold['output_symbol'])
@@ -125,7 +128,7 @@ class Keyboards(TestCase):
                 'output_symbol':'KEY_ESC'} for codes in [(58,), (56,15), (56,30), (29,15)]]
         before = json.dumps(old)
         rules = kb.rules(board,old)
-        self.assertEqual(len(rules),8)
+        self.assertEqual(len(rules),12)
         self.assertEqual(rules[:2],old[2:])
         self.assertEqual(json.dumps(old),before)
         self.assertEqual(set(kb.features([board])),{'Caps','Alt+Tab','Super+Tab'})

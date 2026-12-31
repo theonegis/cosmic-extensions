@@ -21,7 +21,13 @@ BUS = ('busctl', '--system', '--auto-start=no', 'call', 'inputremapper.Control',
        '/inputremapper/Control', 'inputremapper.Control')
 MACRO = 'if_tap(modify(KEY_LEFTCTRL,key(KEY_SPACE)),key(KEY_CAPSLOCK),300)'
 # Only a real Super release after a mapped Tab produces the commit signal.
-SUPER_HOLD = 'set(dampicker,0).hold(KEY_LEFTMETA).if_eq($dampicker,1,key(KEY_F16))'
+LEGACY_SUPER_HOLD = 'set(dampicker,0).hold(KEY_LEFTMETA).if_eq($dampicker,1,key(KEY_F16))'
+# 0 = held, 1 = picker active, 2 = released. Never restore a released Super.
+SUPER_HOLD = LEGACY_SUPER_HOLD + '.set(dampicker,2)'
+PLAIN_HOLD = 'set(dampicker,0).hold(KEY_LEFTMETA).set(dampicker,2)'
+SUPERS = {125: 'KEY_LEFTMETA', 126: 'KEY_RIGHTMETA'}
+BUILTIN_VARS = {125: 'dampicker', 126: 'damright'}
+CLIPBOARD = {46: 'C', 47: 'V'}
 SUPER_TAB = 'set(dampicker,1).hold(KEY_F18)'
 ALT_TAB = 'KEY_F17'
 ALT_MAPPED = 'set(damalt,1).hold(KEY_F17)'
@@ -62,6 +68,38 @@ def is_caps(item):
     if not isinstance(combo, list) or not all(isinstance(x, dict) for x in combo):
         raise ValueError('无法识别 input-remapper 组合键')
     return len(combo) == 1 and combo[0].get('type') == 1 and combo[0].get('code') == 58
+
+
+def clipboard_macro(meta, var, letter):
+    # The virtual keyboard owns Super. Lift it before sending Ctrl+Shift.
+    return (f'key_up({meta}).key_down(KEY_LEFTCTRL).key_down(KEY_LEFTSHIFT).'
+            f'hold(KEY_{letter}).key_up(KEY_LEFTSHIFT).key_up(KEY_LEFTCTRL).'
+            f'if_eq(${var},0,key_down({meta}))')
+
+
+def add_clipboard(preset, origin, code, var):
+    meta = SUPERS[code]
+    for key in (None, *CLIPBOARD):
+        codes = (code,) if key is None else (code, key)
+        found = [r for r in preset if len(r['input_combination']) == len(codes) and
+                 {(k.get('type'), k.get('code')) for k in r['input_combination']}
+                 == {(1, c) for c in codes}]
+        if key is None:
+            macro = PLAIN_HOLD.replace('KEY_LEFTMETA', meta).replace('dampicker', var)
+            picker = SUPER_HOLD.replace('KEY_LEFTMETA', meta).replace('dampicker', var)
+            if len(found) == 1 and found[0].get('output_symbol') == picker:
+                continue
+        else:
+            macro = clipboard_macro(meta, var, CLIPBOARD[key])
+        if len(found) > 1 or (found and found[0].get('output_symbol') != macro):
+            raise ValueError('Super 组合键已有其他映射，保留原预设')
+        rule = dict(input_combination=[dict(type=1, code=c, origin_hash=origin) for c in codes],
+                    target_uinput='keyboard', mapping_type='key_macro', output_symbol=macro,
+                    release_combination_keys=False)
+        if found:
+            found[0].update(rule)
+        else:
+            preset.append(rule)
 
 
 def window_keys(home, preset, origin):
@@ -117,7 +155,8 @@ def window_keys(home, preset, origin):
             single = [p for p in preset if len(p['input_combination']) == 1 and
                       p['input_combination'][0].get('type') == 1 and
                       p['input_combination'][0].get('code') == code]
-            if len(single) > 1 or (single and single[0].get('output_symbol') != hold_macro):
+            allowed = (hold_macro, LEGACY_SUPER_HOLD, PLAIN_HOLD) if mod == 'Super' else (hold_macro,)
+            if len(single) > 1 or (single and single[0].get('output_symbol') not in allowed):
                 raise ValueError(f'左 {mod} 已有其他映射，保留现有预设')
             hold = dict(expected, input_combination=combo[:1], output_symbol=hold_macro)
             if single:
@@ -143,7 +182,11 @@ def changes(home):
     if not rule['input_combination'][0].get('origin_hash'):
         rule['input_combination'][0]['origin_hash'] = ORIGIN
     rule.update(mapping_type='key_macro', target_uinput='keyboard', output_symbol=MACRO)
-    window_keys(home, preset, rule['input_combination'][0]['origin_hash'])
+    origin = rule['input_combination'][0]['origin_hash']
+    window_keys(home, preset, origin)
+    if (home / shortcuts.PROFILE).is_file() and (home / '.config/cosmic' / shortcuts.ENTRY).is_file():
+        for code, var in BUILTIN_VARS.items():
+            add_clipboard(preset, origin, code, var)
     config['autoload'][DEVICE] = NAME
     result = {}
     for rel, obj in ((PRESET, preset), (CONFIG, config)):

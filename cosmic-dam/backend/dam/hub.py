@@ -227,6 +227,17 @@ def keys(home):
         item['menu']='更改'
         yield item
     from . import caps
+    try:
+        preset=json.loads(caps.read(home/caps.PRESET) or b'[]')
+        outputs={tuple(k['code'] for k in r['input_combination']): r.get('output_symbol')
+                 for r in preset if r.get('target_uinput')=='keyboard'}
+    except (ValueError,OSError,TypeError,KeyError,AttributeError):
+        outputs={}
+    for code,letter in caps.CLIPBOARD.items():
+        ready=all(outputs.get((side,code))==caps.clipboard_macro(caps.SUPERS[side],var,letter)
+                  for side,var in caps.BUILTIN_VARS.items())
+        yield row('键盘映射',f'Super + {letter}',f'向当前应用发送 Ctrl + Shift + {letter}，由应用决定操作。',
+                  status='已配置' if ready else '待配置',icon='input-keyboard-symbolic')
     trigger=live.get((frozenset(['Ctrl']),'space'))
     try:
         data=caps.read(home/caps.FCITX)

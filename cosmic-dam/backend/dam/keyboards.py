@@ -13,7 +13,6 @@ STATE = Path('.local/state/desktop-appearance-manager/keyboards')
 PRESETS = caps.BASE / 'presets'
 CODES = {1:'key', 2:'rel', 3:'abs', 4:'msc', 5:'sw', 17:'led', 18:'snd', 21:'ff'}
 LEFT_ALT, CAPS_LOCK = 56, 58
-SUPERS = {125:'KEY_LEFTMETA', 126:'KEY_RIGHTMETA'}
 
 
 def bits(text):
@@ -87,7 +86,7 @@ def discover(root=Path('/sys/class/input')):
             i += 1
         used.add(key)
         for _, keys, origin, node in devices:
-            supers = tuple(sorted(keys.intersection(SUPERS)))
+            supers = tuple(sorted(keys.intersection(caps.SUPERS)))
             extras = tuple(sorted(keys.intersection({LEFT_ALT, CAPS_LOCK})))
             if {15, 30, 44, 57}.issubset(keys) and (supers or extras):
                 yield Keyboard(key, name, origin, supers, node, extras)
@@ -141,9 +140,10 @@ def rules(board, original, *, explicit_alt=False):
     for code in board.supers:
         # The macro variable store is shared with other keyboards.
         var = 'dam' + ident(board) + '_' + str(code)
-        hold = caps.SUPER_HOLD.replace('KEY_LEFTMETA', SUPERS[code])
+        hold = caps.SUPER_HOLD.replace('KEY_LEFTMETA', caps.SUPERS[code])
         for codes, macro in (((code, 15), caps.SUPER_TAB), ((code,), hold)):
             add(codes, macro.replace('dampicker', var))
+        caps.add_clipboard(result, board.origin, code, var)
     return result
 
 
