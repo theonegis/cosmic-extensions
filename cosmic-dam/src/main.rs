@@ -59,7 +59,7 @@ const PAGES: [(&str, &str, &str, &str); 8] = [
         "keys",
         "快捷键",
         "input-keyboard-symbolic",
-        "按组更改方向键和数字键。没有相邻屏幕或目标工作区时，当前画面保持不变。",
+        "设置跨屏移动、工作区和应用启动快捷键。Ctrl + Space 由输入法处理。",
     ),
 ];
 type Args = Vec<String>;
