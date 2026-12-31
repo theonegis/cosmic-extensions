@@ -4,7 +4,7 @@
 
 本仓库统一维护 COSMIC 专用的配置、快捷键、手势、应用、组件和补丁。跨桌面通用的 Linux 和应用配置由 [linux-config-tweak](https://github.com/theonegis/linux-config-tweak) 维护。详见[仓库分工](AGENTS.md#仓库分工)。
 
-搜索「DAM」或运行 `dam gui` 打开[桌面外观管理器](cosmic-dam/)。当前版本仍需安装 [DAM 配置与命令行](https://github.com/theonegis/linux-config-tweak/tree/main/cosmic)。
+搜索「DAM」或运行 `dam gui` 打开[桌面外观管理器](cosmic-dam/)。同仓库提供 [DAM 配置与命令行](cosmic-dam/backend/) 和 [Kvantum 启动修复](cosmic-kvantum/)。
 
 在 **DAM → 快捷键** 按组自定义跨屏操作。配合方向键，Super+Ctrl 移动光标，Super+Alt 移动窗口，Ctrl+Alt 同时移动两者。Super+0 到 Super+9 切换第 1 到第 10 个已有工作区。
 
@@ -119,7 +119,7 @@ DAM 的 `comp` 任务只维护[横向工作区 Cube](blur-app-shell/workspace-cu
 
 ### 自动维护与回退
 
-[桌面外观管理器（DAM）](https://github.com/theonegis/linux-config-tweak/tree/main/cosmic) 通过 `dam tasks` 管理应用网格、Search Light 和 Switcher 的常驻服务。[Switcher](cosmic-switcher/) 可在未安装旧版切换器的环境中直接安装和回退。[Tabler](cosmic-tabler-icons/) 统一维护网络图标和通知历史，移除了对这两项旧服务的启动依赖。Switcher、Tabler 和桌面小组件的安装入口使用 Release 构建。
+[桌面外观管理器（DAM）](cosmic-dam/backend/) 通过 `dam tasks` 管理应用网格、Search Light 和 Switcher 的常驻服务。[Switcher](cosmic-switcher/) 可在未安装旧版切换器的环境中直接安装和回退。[Tabler](cosmic-tabler-icons/) 统一维护网络图标和通知历史，移除了对这两项旧服务的启动依赖。Switcher、Tabler 和桌面小组件的安装入口使用 Release 构建。
 
 已安装 Blur App Shell 和 Quicklook，并使用 Desktop Appearance Manager（DAM）时，可按 [COSMIC Auto Build 安装说明](cosmic-auto-build/) 启用自动维护。已安装本项目面板启动器时，还可接入面板维护。更新仓库中的补丁后，在仓库根目录运行 `python3 -B cosmic-auto-build/install.py` 同步到用户目录。
 

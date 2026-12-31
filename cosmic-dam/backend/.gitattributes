@@ -1,0 +1,5 @@
+# Preserve byte-exact managed templates used in comparisons.
+maintenance/scripts/desktop-repair/wechat.desktop whitespace=-blank-at-eof
+policy/*.desktop whitespace=-blank-at-eof
+policy/profile whitespace=-blank-at-eof
+policy/system.sources whitespace=-blank-at-eof

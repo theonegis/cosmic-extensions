@@ -19,7 +19,7 @@ fi
 [[ $HOME == /tmp/dam-test-* && $HOME == "$XDG_RUNTIME_DIR" && $DISPLAY == :* ]]
 panel="$HOME/.config/cosmic/com.system76.CosmicPanel.Panel/v1"
 mkdir -p "$HOME/.local/bin" "$panel" "$HOME/.config/desktop-appearance-manager"
-cfg="$PWD/../../linux-config-tweak/cosmic"
+cfg="$PWD/backend"
 cp "$cfg/shortcuts.ron" "$cfg/profile.toml" "$HOME/.config/desktop-appearance-manager/"
 ln -s "$cfg/desktop-appearance-manager" "$HOME/.local/bin/dam"
 echo 'Some((["local.cosmic.AppControl"],["local.Tabler.TopbarPower"]))' > "$panel/plugins_wings"

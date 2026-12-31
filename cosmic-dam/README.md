@@ -6,11 +6,11 @@
 
 ## 安装
 
-使用普通桌面账户。依赖 Rust 2024 工具链、GTK 4.12 或更新版及开发文件、pkg-config、Python 3、desktop-file-utils 和 gtk-update-icon-cache。先安装 [DAM 配置与命令行](https://github.com/theonegis/linux-config-tweak/tree/main/cosmic)。两个仓库并排放置时，从本目录执行以下命令。
+使用普通桌面账户。依赖 Rust 2024 工具链、GTK 4.12 或更新版及开发文件、pkg-config、Python 3、desktop-file-utils 和 gtk-update-icon-cache。先安装 [DAM 配置与命令行](backend/)。从本目录执行以下命令。WPS 输入法联动可选，详见后端说明。
 
 ```sh
 # 已安装 DAM 的用户仅更新接口。首次部署时去掉 --hub-only。
-(cd ../../linux-config-tweak/cosmic && ./install.sh --hub-only)
+(cd backend && ./install.sh --hub-only)
 ./build.sh
 python3 -B install.py
 ~/.local/bin/dam gui

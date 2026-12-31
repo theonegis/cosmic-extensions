@@ -25,7 +25,7 @@ Rust 和 libcosmic 编写的顶栏隐私指示器，位于顶栏中央的天气�
 
 ## 安装与维护
 
-在本仓库的 Pop!_OS 用户环境中安装，需现有 [DAM](https://github.com/theonegis/linux-config-tweak/tree/main/cosmic)、顶栏中央的天气组件、Rust 工具链、libcosmic 构建依赖，以及 cosmic-panel、pipewire-bin、wireplumber、xdg-desktop-portal、xdg-desktop-portal-cosmic、systemd 和 flatpak。保留同仓库 cosmic-icon-fix 的图标解析源码。首次使用先更新 DAM，在本目录以桌面用户执行。
+在本仓库的 Pop!_OS 用户环境中安装，需现有 [DAM](../cosmic-dam/backend/)、顶栏中央的天气组件、Rust 工具链、libcosmic 构建依赖，以及 cosmic-panel、pipewire-bin、wireplumber、xdg-desktop-portal、xdg-desktop-portal-cosmic、systemd 和 flatpak。保留同仓库 cosmic-icon-fix 的图标解析源码。首次使用先更新 DAM，在本目录以桌面用户执行。
 
 ```sh
 cargo fetch --locked

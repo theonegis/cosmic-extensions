@@ -39,7 +39,7 @@ COSMIC Dock 在下次识别新窗口时可读取这条绑定。已存在的窗�
 
 构建脚本使用与安装版本对应的发行版源包，核对 SHA-256 和变更日志后，在临时目录应用两项补丁，使用包内 vendor 依赖离线编译。首次基准版本固定摘要，之后的版本从 APT 源码索引读取摘要。
 
-本机需先安装带有 [workspaces 任务的 DAM](https://github.com/theonegis/linux-config-tweak/tree/main/cosmic)。首次安装会启用软件包变动检查和每 6 小时补查，重装保留已暂停的维护开关。使用 `dam run workspaces`、`dam logs workspaces`、`dam patches` 检查。构建任务使用用户目录的脚本及补丁副本，失败时保留旧文件。使用 `dam disable workspaces` 暂停自动维护。升级后新程序在下一次启动工作区预览进程时加载。
+本机需先安装带有 [workspaces 任务的 DAM](../cosmic-dam/backend/)。首次安装会启用软件包变动检查和每 6 小时补查，重装保留已暂停的维护开关。使用 `dam run workspaces`、`dam logs workspaces`、`dam patches` 检查。构建任务使用用户目录的脚本及补丁副本，失败时保留旧文件。使用 `dam disable workspaces` 暂停自动维护。升级后新程序在下一次启动工作区预览进程时加载。
 
 安装在 ~/.local/lib/cosmic-icon-fix，通过 ~/.local/bin/cosmic-workspaces 启动。会话 PATH 需优先使用 ~/.local/bin。启动器检测到系统版本变化时自动回退到 /usr/bin/cosmic-workspaces。安装或回退后重新启动工作区预览进程或重新登录即可生效。
 
