@@ -191,7 +191,8 @@ def panel(home):
     for zone,items in enumerate(layout.zones):
         for key in items:
             title=names.pop(key,widgets.NAMES.get(key,key))
-            yield row('顶栏'+widgets.ZONES[zone],title,key,
+            desc = '右键状态中心可固定、隐藏和排列图标，DAM 自动检查组件依赖' if key=='local.cosmic.StatusHub' else key
+            yield row('顶栏'+widgets.ZONES[zone],title,desc,
                       action('卸载','hub','panel',key,'-1',confirm='仅从顶栏移除，保留程序、配置和后台服务。'),
                       key=key,icon='list-remove-symbolic')
     for key,title in sorted(names.items(),key=lambda kv:(kv[0] not in widgets.NAMES,kv[1])):

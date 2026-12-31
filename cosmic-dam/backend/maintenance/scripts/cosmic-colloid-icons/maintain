@@ -61,10 +61,6 @@ install_window_icons(icons, apps, put)
 for name in ('Colloid-Light','Colloid-Dark','Colloid'):
  if changes or missing(icons/name/'icon-theme.cache'):
   subprocess.run(['/usr/bin/gtk-update-icon-cache','-ft',str(icons/name)],check=True)
-hub=m['hub']
-hubicon=home/'.var/app'/hub/'data/icons/Cosmic/scalable/apps'/(hub+'-symbolic.svg')
-if (home/'.var/app'/hub).is_dir():
- put(hubicon,(icons/'Colloid/status/symbolic'/(hub+'-symbolic.svg')).read_bytes())
 for name,icon in m['desktop'].items():
  p=apps/name
  original=snapshot(p).decode()

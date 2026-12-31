@@ -23,6 +23,8 @@ with tempfile.TemporaryDirectory() as tmp:
         text=fixture.read_text()
         for key,(old,_) in cfg.entries.items():
             text=text.replace('"'+cfg.prefix+key+'"','"'+old+'"')
+        # The standalone tray now owns this slot, even on an older host.
+        text=text.replace('"local.Tabler.TopbarStatusHub"', '"local.cosmic.StatusHub"')
         fixture.write_text(text)
     dock=cfg.panel.parent.parent/'com.system76.CosmicPanel.Dock/v1/plugins_center'
     copy(dock)
@@ -32,7 +34,7 @@ with tempfile.TemporaryDirectory() as tmp:
     run()
     during=snapshot(h)
     panel=h/cfg.panel.relative_to(cfg.home)
-    assert sum(f.read_text().count(cfg.prefix) for f in panel.glob('plugins_*'))==11
+    assert sum(f.read_text().count(cfg.prefix) for f in panel.glob('plugins_*'))==len(cfg.entries)
     run()
     assert snapshot(h)==during
     recipe=h/cfg.recipe.relative_to(cfg.home)
@@ -47,27 +49,9 @@ with tempfile.TemporaryDirectory() as tmp:
     assert failure.returncode and 'exit status 42' in failure.stderr, failure.stderr
     assert subprocess.run(tool+['--valid'],env=env).returncode==1
     assert not (h/cfg.maintain.READY.relative_to(cfg.home)).exists()
-    # Enrol the optional recipe without an actual service or a Flatpak update.
-    from unittest.mock import patch
-    lib=h/cfg.lib.relative_to(cfg.home)
-    apps=h/cfg.apps.relative_to(cfg.home)
-    watch=h/cfg.hubpath.relative_to(cfg.home)
-    with patch.multiple(cfg,lib=lib,apps=apps,recipe=recipe,hubdest=lib/'status-hub',
-                        hubpath=watch), patch.object(cfg,'systemctl') as ctl, \
-            patch.object(cfg.status_hub,'valid',return_value=False):
-        cfg.install_status_hub(False)
-        cfg.install_status_hub(False)
-        assert [call.args for call in ctl.call_args_list]==[
-            ('daemon-reload',),('try-restart',cfg.unit+'.path'),('start',cfg.unit+'.service')]*2
-    assert watch.read_text().splitlines()==['[Path]','PathChanged=%h/.local/share/flatpak/.changed',
-                                          'PathChanged=/var/lib/flatpak/.changed']
-    for name in cfg.status_hub.BUILD_FILES:
-        assert (recipe/name).read_bytes()==(cfg.root/name).read_bytes()
     assert snapshot(panel)=={p.name:during[str(p.relative_to(h))] for p in panel.glob('plugins_*')}
     assert (h/dock.relative_to(cfg.home)).read_bytes()==before[str(dock.relative_to(cfg.home))]
     run('--remove')
-    assert not watch.exists()
-    assert all(not (recipe/name).exists() for name in cfg.status_hub.BUILD_FILES)
     assert not (h/cfg.dropin.relative_to(cfg.home)).exists()
     backups=h/'.local/state/cosmic-tabler-icons'
     assert {p.name for p in backups.iterdir()}=={'panel-previous'}

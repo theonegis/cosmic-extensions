@@ -27,7 +27,7 @@ Rust + GTK 4 [图形界面与安装步骤](../) 位于扩展仓库。已完整�
 
 ## 自动适配范围
 
-本机桌面和登录界面统一使用 OPPO Sans（Regular、Medium、Bold），英文、汉字和数字共用同一字体家族。等宽字体继续使用 Maple Mono NF CN。微信保留独立的表情字体规则。系统和 Status Hub 的字体配置沿用文件名 51-inter-display-oppo.conf，以兼容已有安装和监控路径。配置内容已统一使用 OPPO Sans。
+本机桌面和登录界面统一使用 OPPO Sans（Regular、Medium、Bold），英文、汉字和数字共用同一字体家族。等宽字体继续使用 Maple Mono NF CN。微信保留独立的表情字体规则。系统字体配置沿用文件名 51-inter-display-oppo.conf，以兼容已有安装和监控路径。配置内容已统一使用 OPPO Sans。
 
 
 首次扫描只登记现有应用。之后监听 dpkg 状态、应用目录、Flatpak 导出和个人配置变化，登录后和每 30 分钟补扫。后台扫描仅在 COSMIC 会话运行。同一账户的其他桌面也可能读取已生成的用户启动项。
@@ -223,7 +223,7 @@ Super+E 使用 `bennu --show`，未运行时启动，已有窗口时将其带到
 | 任务 | 范围 |
 | --- | --- |
 | fonts、cursor、theme | COSMIC 和 GTK 字体、光标、Colloid 明暗主题、12 px 卡片圆角（普通窗口为 16 px）、旧版 CosmicTk 字体链接、三指拖动启动入口 |
-| flatpak | 全局 Fontconfig、已有 GTK 只读共享和 Status Hub 字体兼容 |
+| flatpak | 全局 Fontconfig 和已有 GTK 只读共享 |
 | app-profiles | 保留桌面文件其他字段，修复 QQ、腾讯会议、ChatGPT、Aurora PDF 启动参数和 WordCraft 的 displayServer。腾讯会议优先使用原生 Wayland，保留会议链接参数，缺少 Wayland 环境或插件时回退到厂商脚本 |
 | fcitx | 开机启动、Qt 与 XMODIFIERS、英文及 WowType 顺序、按应用共享输入状态。保留额外输入法。若 WPS 已将 D-Bus 指向可执行的 fcitx5-wps，登录也使用相同入口。其他自定义登录命令保持原样 |
 | memory | 新应用默认英文，同一应用的多个窗口共享状态。匿名 Wayland 输入框按 COSMIC 应用标识记忆，输入框稍晚获得焦点也会重试。关闭应用最后一个窗口或重启服务会清空相应记忆。可用 `dam logs memory` 查看应用标识和输入法变化 |
@@ -243,7 +243,7 @@ shell、boot、mirrors 在文件变化时、登录后及每 6 小时检查。异
 
 ### 精简重复维护
 
-安装 [Status Hub 托盘图标补丁](../../cosmic-tabler-icons/#status-hub-应用图标) 后，DAM「源码补丁 → Tabler 顶栏图标」也会监听用户和系统的 Flatpak 更新。应用和运行时版本独立于 cosmic-applets 核验。只有通过图标测试与依赖检查的 Release 产物才会发布，失败时使用 Flatpak 原版。用 `dam patches` 查看兼容状态，`dam logs tabler` 查看日志，`dam run tabler` 立即检查。暂停此项会同时暂停两类维护。
+[COSMIC Status Hub](../../cosmic-status-hub/) 在「顶栏组件」中显示为「状态中心」。点击展开，每行最多 5 个应用，右键入口可固定、隐藏和排序。Fcitx 直接显示输入法提供的状态图像。DAM 扫描新应用后刷新托盘图标，`dam run clients` 检查已安装组件，缺库时尝试重建 Release 版。无需为托盘安装 Flatpak 或启用 Tabler 源码补丁。
 
 网络图标和通知历史由 `tabler` 一次构建，通知弹窗由 `notifications` 单独维护。窗口预览和应用切换统一使用 `switcher`。首次安装请同时安装下文的 COSMIC Switcher，它提供快捷键使用的 `dam-window-picker` 入口。系统快捷键和防误触也可以分别用 `dam disable shortcuts`、`dam disable dwt` 停止自动恢复，已写入的个人设置继续生效。
 

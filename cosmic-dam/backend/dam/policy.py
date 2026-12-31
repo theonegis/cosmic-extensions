@@ -11,14 +11,13 @@ import tomllib
 from .engine import BASE, put
 
 DATA = BASE / 'policy'
-HUB = 'io.github.marcelogomes90.cosmic-ext-applet-status-hub'
 VARIANTS = ['CosmicTheme.' + v for v in ('Light','Dark','Light.Builder','Dark.Builder')]
 VARIANTS += ['CosmicThemeBundle.cosmic-light.' + v for v in ('Theme','Builder')]
 USER = {
     'fonts': ('字体与回退','中英文统一 OPPO Sans，等宽 Maple Mono NF CN'),
     'cursor': ('光标与手势入口','Bibata、光标尺寸及三指拖动加载脚本'),
     'theme': ('COSMIC 主题','Colloid Tabler 图标、系统圆角和父主题资源'),
-    'flatpak': ('Flatpak 外观','字体、图标及 Status Hub 兼容配置'),
+    'flatpak': ('Flatpak 外观','字体和图标配置'),
     'app-profiles': ('应用专项配置','QQ、腾讯会议、ChatGPT、Aurora PDF 和 WordCraft'),
     'fcitx': ('Fcitx 基础环境','开机启动、输入法顺序、按应用记忆和输入环境'),
     'session': ('桌面与终端语言','中文界面、终端英文和关机日志重定向'),
@@ -193,8 +192,6 @@ class Policy:
     def flatpak(self):
         path=self.cfg/'flatpak-fonts/flatpak.conf'
         self.write(path,template('flatpak.conf',self.h))
-        self.write(self.h/'.var/app'/HUB/'config/fontconfig/conf.d/51-inter-display-oppo.conf',
-                   template('51-inter-display-oppo.conf',self.h))
         target=self.h/'.local/share/flatpak/overrides/global'
         s=self.text(target)
         context=re.search(r'(?ms)^\[Context\]\s*(.*?)(?=^\[|\Z)',s)

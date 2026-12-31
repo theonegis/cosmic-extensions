@@ -4,26 +4,6 @@ base="$HOME/.local/lib/cosmic-tabler-icons"
 program=$1
 shift
 case "$program" in
-    status-hub)
-        id=io.github.marcelogomes90.cosmic-ext-applet-status-hub
-        # The panel only forwards inherited Wayland sockets automatically for
-        # .desktop files under Flatpak's exports. Mirror the same argument list.
-        args=(--socket=inherit-wayland-socket --die-with-parent --command=env)
-        for key in WAYLAND_SOCKET X_PRIVILEGED_WAYLAND_SOCKET X_MINIMIZE_APPLET "${!COSMIC_PANEL_@}"; do
-            if [[ -v $key ]]; then args+=("--env=$key=${!key}"); fi
-        done
-        opts=()
-        program=/app/bin/cosmic-ext-applet-status-hub
-        if [[ ${COSMIC_PANEL_NAME:-} == Panel ]]; then
-            opts+=("XDG_DATA_HOME=$HOME/.var/app/$id/data/tabler")
-            client="$base/status-hub"
-            if /usr/bin/python3 -B "$base/maintenance/status_hub.py" --valid; then
-                args+=("--filesystem=$client:ro")
-                program="$client/${program##*/}"
-            fi
-        fi
-        exec /usr/bin/flatpak run "${args[@]}" "$id" "${opts[@]}" "$program"
-        ;;
     cosmic-weather)
         if [[ ${COSMIC_PANEL_NAME:-} == Panel && -x $base/cosmic-weather ]]; then
             exec "$base/cosmic-weather" "$@"

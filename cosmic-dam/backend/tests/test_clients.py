@@ -23,6 +23,15 @@ class ClientTests(TestCase):
             clients.maintain(self.local, self.root)
             build.assert_not_called()
 
+    def test_tray_gets_icons_and_client_repair(self):
+        dest=self.local/'bin/cosmic-status-hub'
+        dest.write_bytes(b'broken')
+        with mock.patch.object(clients,'build',return_value=Path('/usr/bin/true')), \
+             mock.patch('dam.tray_icons.refresh') as refresh:
+            clients.maintain(self.local, self.root)
+            refresh.assert_called_once_with(self.local)
+            self.assertTrue(clients.linked(dest))
+
     def test_bad_replacement_preserves_original(self):
         self.dest.write_bytes(b'original')
         with mock.patch.object(clients,'build',return_value=self.dest):

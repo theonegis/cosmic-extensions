@@ -126,17 +126,12 @@ def build(destination):
 def maintain():
     with (LIB/'.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        try:
-            if valid(full=True):
-                print('Verified Tabler', package()[0], '— no rebuild needed')
-            else:
-                READY.unlink(missing_ok=True)
-                build(None)
-                print('Published Tabler', package()[0])
-        finally:
-            if (RECIPE/'status-hub/build').is_file() and (LIB/'status-hub').is_dir():
-                import status_hub
-                status_hub.maintain(LIB/'status-hub')
+        if valid(full=True):
+            print('Verified Tabler', package()[0], '— no rebuild needed')
+        else:
+            READY.unlink(missing_ok=True)
+            build(None)
+            print('Published Tabler', package()[0])
 
 
 def refresh():
@@ -195,9 +190,6 @@ if __name__ == '__main__':
         sys.exit(0 if valid() else 1)
     elif sys.argv[1:] == ['--refresh']:
         refresh()
-        if (LIB/'status-hub').is_dir():
-            import status_hub
-            status_hub.refresh(LIB/'status-hub')
     elif sys.argv[1:] == ['--stage']:
         build(RECIPE/'build/bin')
     else:

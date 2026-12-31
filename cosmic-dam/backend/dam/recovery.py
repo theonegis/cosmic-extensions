@@ -41,7 +41,7 @@ PATTERNS = [
     '.config/cosmic/com.system76.CosmicSettings/v1/system_locales',
     '.config/cosmic-search-light/frequent-count','.local/state/blur-app-shell/settings.sha256',
     '.config/mimeapps.list','.config/cosmic-mimeapps.list',
-    '.config/cosmic/io.github.marcelogomes90.cosmic-ext-applet-status-hub/**',
+    '.config/cosmic/local.cosmic.StatusHub/**',
     '.config/environment.d/8[56]-*.conf','.config/autostart/org.fcitx.Fcitx5.desktop',
     '.config/fcitx5/config','.config/fcitx5/profile','.config/fcitx5/conf/classicui.conf',
     '.config/fcitx5/conf/wowtype.conf','.config/input-remapper-2/config.json',

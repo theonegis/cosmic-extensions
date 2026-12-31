@@ -86,13 +86,6 @@ for name,opts in settings.items():
     if edit(conf/(name+'.conf'),formatted):changed.add(name)
 keyboard=data/'inputmethod/keyboard-us.conf'
 edit(keyboard,{'Label':'美'},'InputMethod',(base/'keyboard-us.conf').read_text())
-pins=home/'.config/cosmic/io.github.marcelogomes90.cosmic-ext-applet-status-hub/v1/pinned'
-if pins.parent.is_dir():
-    old=read(pins)
-    text=old.decode().strip() or '[]'
-    if text.startswith('[') and text.endswith(']') and not re.search(r'\bid\s*:\s*"Fcitx"',text):
-        rest=text[1:-1].strip()
-        save(pins,('[(id: "Fcitx", dup: 0)'+(', '+rest if rest else '')+']\n').encode(),old)
 print('Updated:', ', '.join(changes) or 'none',flush=True)
 if '--offline' in sys.argv:sys.exit(0)
 import dbus

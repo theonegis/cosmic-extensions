@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Status Hub
+Name[zh_CN]=状态中心
+Comment=Application tray and input method status
+Comment[zh_CN]=管理托盘图标、固定项和输入法状态
+Icon=local.cosmic.StatusHub-symbolic
+Exec="@HOME@/.local/bin/cosmic-status-hub"
+Categories=COSMIC;
+NoDisplay=true
+Terminal=false
+X-CosmicApplet=true
+X-CosmicShrinkable=true
+X-OverflowPriority=90
+X-OverflowMinSize=1

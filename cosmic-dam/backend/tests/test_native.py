@@ -51,16 +51,6 @@ class NativeTests(unittest.TestCase):
         self.assertNotEqual(sp.run(cmd,cwd=self.home,stderr=sp.PIPE).returncode,0)
         self.assertFalse((self.home/'features.json').exists())
 
-    def test_status_hub_reports_verified_client_only(self):
-        d = self.home/'.local/lib/cosmic-tabler-icons/maintenance'
-        (d/'status-hub').mkdir(parents=True)
-        key = 'Status Hub 托盘图标'
-        self.assertNotIn(key, native.summary(self.home))
-        (d/'status-hub/build').touch()
-        for code, expected in [(1, '原版'), (0, '保留输入法')]:
-            (d/'status_hub.py').write_text(f'import sys; assert sys.argv[1:] == ["--valid"]; sys.exit({code})')
-            self.assertIn(expected, native.summary(self.home)[key])
-
     def test_state_checks_ignore_damaged_records(self):
         d = self.home/'.local/state/desktop-appearance-manager/native'
         d.mkdir(parents=True)

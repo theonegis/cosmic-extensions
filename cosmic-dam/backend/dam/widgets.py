@@ -19,7 +19,7 @@ TAB = 'local.Tabler.Topbar'
 ORDER = (
     ['local.cosmic.AppControl', TAB+'Workspaces', TAB+'AppLibrary', 'local.cosmic.WorkspaceDots'],
     ['com.system76.CosmicAppletTime', TAB+'Weather', 'local.cosmic.Privacy'],
-    [TAB+k for k in ('StatusHub','Tiling','Audio','Bluetooth','Network','Battery','Notifications','Power')],
+    ['local.cosmic.StatusHub'] + [TAB+k for k in ('Tiling','Audio','Bluetooth','Network','Battery','Notifications','Power')],
 )
 NAMES = dict(zip(sum(ORDER, []), (
     '应用管理','工作区总览','应用程序','工作区指示器','日期与时间','天气','隐私指示器',

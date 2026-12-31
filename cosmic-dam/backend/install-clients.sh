@@ -8,6 +8,7 @@ base=$HOME/.local/lib/desktop-appearance-manager
 units=$HOME/.config/systemd/user
 mkdir -p "$base" "$units"
 printf '%s\n' "$root" >"$base/client-root"
+install -Dm644 units/dam-scan.service.d/90-status-hub.conf "$units/dam-scan.service.d/90-status-hub.conf"
 theme=colloid-tabler-icons
 if [[ -f "$generic/$theme/theme.py" ]] && grep -q 'def refresh(' "$generic/$theme/theme.py"; then
     mkdir -p "$base/$theme"/{apps,tabler}
