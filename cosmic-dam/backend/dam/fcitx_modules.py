@@ -143,8 +143,16 @@ class Task:
                 and (path.parent/'sha256').read_bytes() == f'{digest(path)}  {self.addon.module}\n'.encode())
 
     def configured(self):
-        return (self.wrapper.is_file() and os.access(self.wrapper, os.X_OK)
-                and f'{self.addon.folder}/modules/'.encode() in self.wrapper.read_bytes())
+        if not self.wrapper.is_file() or not os.access(self.wrapper, os.X_OK):
+            return False
+        script = self.wrapper.read_bytes()
+        if f'{self.addon.folder}/modules/'.encode() in script:
+            return True  # Earlier combined launcher
+        if b'integration.conf' not in script:
+            return False
+        config = self.wrapper.with_name('integration.conf')
+        return (self.key == 'fcitx-wps' or
+                (config.is_file() and f'addon={self.addon.folder}' in config.read_text().splitlines()))
 
     def component(self):
         patch = self.addon.assets[1]

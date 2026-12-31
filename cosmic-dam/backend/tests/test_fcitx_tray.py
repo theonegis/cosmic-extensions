@@ -19,6 +19,8 @@ class TrayTests(TestCase):
         self.task = tray.Task(self.home, 'fcitx-tray')
         self.task.root.mkdir(parents=True)
         self.task.wrapper.parent.mkdir(parents=True)
+        config = Path(__file__).resolve().parents[1]/'maintenance/scripts/cosmic-wowtype-settings/integration.conf'
+        self.task.wrapper.with_name('integration.conf').write_bytes(config.read_bytes())
         # Run the real launch decision without starting an input method.
         self.task.wrapper.write_text(WRAPPER.read_text().replace(
             'exec /usr/bin/fcitx5 "$@"', 'echo "$FCITX_ADDON_DIRS"'))
@@ -46,6 +48,16 @@ class TrayTests(TestCase):
         return subprocess.check_output([self.task.wrapper], text=True, env={
             'VERSION':self.version, 'HOME':str(self.home),
             'PATH':str(self.home)+':/usr/bin:/bin'}).strip().split(':')
+
+    def test_generic_launcher_without_desktop_integration(self):
+        self.task.maintain()
+        config = self.task.wrapper.with_name('integration.conf')
+        config.unlink()
+        self.assertFalse(self.task.configured())
+        self.assertTrue(tray.Task(self.home, 'fcitx-wps').configured())
+        self.assertEqual(self.launcher(), [''])
+        config.write_text('addon=../cosmic-wowtype-settings\n')
+        self.assertEqual(self.launcher(), [''])
 
     def test_only_installed_versions_trigger_build(self):
         rows = {'fcitx5-modules:amd64':'installed\t5.1.19-1'}

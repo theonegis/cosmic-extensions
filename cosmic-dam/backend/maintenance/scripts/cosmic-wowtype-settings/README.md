@@ -29,3 +29,5 @@
 install -Dm644 -t "$HOME/.local/lib/cosmic-wowtype-settings/tray" tray/*.svg
 dam run wowtype
 ```
+
+DAM 在共享启动器旁安装 [integration.conf](integration.conf)，登记托盘模块目录和卸载时需暂停的两个维护任务。已有自定义登记表保持不变。
