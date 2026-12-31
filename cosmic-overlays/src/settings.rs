@@ -136,7 +136,7 @@ fn color(s: &str, key: &str, default: &str) -> String {
         .unwrap_or(default)
         .into()
 }
-fn opacity(path: &Path) -> Option<f64> {
+fn opacity(path: &Path, grid: bool) -> Option<f64> {
     let default = Some(0.64);
     if !path
         .symlink_metadata()
@@ -148,7 +148,11 @@ fn opacity(path: &Path) -> Option<f64> {
         .ok()
         .and_then(|s| serde_json::from_slice::<Value>(&s).ok())
         .unwrap_or_default();
-    let rule = &v["layer:cosmic-search-light"];
+    let rule = &v[if grid {
+        "layer:cosmic-app-grid"
+    } else {
+        "layer:cosmic-search-light"
+    }];
     match rule["enabled"].as_bool() {
         Some(false) => None,
         Some(true) => rule["opacity"]
@@ -190,11 +194,10 @@ pub fn apply(
         .and_then(|(_, s)| s.split('"').next())
         .filter(|s| !s.contains('\\'))
         .unwrap_or("Sans");
-    let alpha = if grid {
-        Some(0.64)
-    } else {
-        opacity(&glib::user_config_dir().join("blur-app-shell/rules.json"))
-    };
+    let alpha = opacity(
+        &glib::user_config_dir().join("blur-app-shell/rules.json"),
+        grid,
+    );
     let css = include_str!("style.css")
         .replace("$surface", &surface)
         .replace("$ink", &ink)
@@ -256,13 +259,14 @@ mod tests {
         h.set(0);
         h.record("ignored");
         assert!(!h.read().contains_key("ignored"));
-        assert_eq!(opacity(&h.file), Some(0.64));
+        assert_eq!(opacity(&h.file, false), Some(0.64));
         save(
             &h.file,
-            br#"{"layer:cosmic-search-light":{"enabled":false}}"#,
+            br#"{"layer:cosmic-search-light":{"enabled":false},"layer:cosmic-app-grid":{"enabled":true,"opacity":70}}"#,
         )
         .unwrap();
-        assert_eq!(opacity(&h.file), None);
+        assert_eq!(opacity(&h.file, false), None);
+        assert_eq!(opacity(&h.file, true), Some(0.70));
         fs::remove_dir_all(dir).unwrap();
     }
 }

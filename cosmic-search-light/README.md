@@ -33,7 +33,7 @@
 
 ## 实时磨砂
 
-通过 Wayland 的 `ext-background-effect-v1` 请求与 Blur App Shell 共用的 COSMIC 模糊渲染。默认底板不透明度为 64%，边缘带细高光。文字和图标独立绘制，深色主题会加深底色，增强浅色背景上小字的对比度。在「应用背景模糊 → COSMIC 浮层 → Search Light」中单独调整底板不透明度、开关和磨砂强度。下次打开浮层时读取 `layer:cosmic-search-light`。独立强度需要安装带 `panel-blur.patch` 的合成器并重新登录，否则沿用系统主题。面板的 16 像素圆角区域随结果列表和显示尺寸变化更新，面板外保持透明，搜索框顶部固定，结果区在下方伸缩。程序不抓取屏幕。
+通过 Wayland 的 `ext-background-effect-v1` 请求 COSMIC 磨砂，强度跟随系统主题。在「APP背景模糊」单独调整底板不透明度和开关，默认 64%。下次打开时读取 `layer:cosmic-search-light`。16 像素圆角区域随结果列表变化，搜索框顶部固定。程序不抓取屏幕。
 
 缺少组件或合成器不支持模糊时，自动沿用 98.5% 不透明度的原样式。可执行 `COSMIC_SEARCH_LIGHT_BLUR=0 cosmic-search-light` 单次关闭效果进行对比，注意先关闭已有浮层。
 
@@ -55,4 +55,4 @@
 
 ## 渲染验证
 
-运行 `../cosmic-overlays/tests/render.sh` 检查当前界面。运行 `../blur-app-shell/tests/panels.sh` 可在带补丁的合成器上验证搜索与切换器的磨砂效果。
+运行 `../cosmic-overlays/tests/render.sh` 检查当前界面。运行 `../blur-app-shell/tests/panels.sh` 可在隔离桌面验证搜索与切换器的磨砂效果。

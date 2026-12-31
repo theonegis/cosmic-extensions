@@ -40,7 +40,8 @@ def ui_bytes():
     if not UI_BINARY.is_file():
         raise SystemExit("请先运行 ./build-settings.sh")
     result = subprocess.run([UI_BINARY, "--list"], check=True, stdout=subprocess.PIPE)
-    if not result.stdout.startswith(b"layer:cosmic-search-light\t"):
+    if {line.partition(b"\t")[0] for line in result.stdout.splitlines()} != {
+            b"layer:cosmic-app-grid", b"layer:cosmic-search-light", b"layer:cosmic-switcher"}:
         raise SystemExit("设置程序自检失败，保留原版本。")
     return UI_BINARY.read_bytes()
 
@@ -128,7 +129,7 @@ def manage(home, remove=False):
     write(desktop, f"""[Desktop Entry]
 Type=Application
 Name=应用背景模糊
-Comment=为 COSMIC 窗口分别设置磨砂效果与不透明度
+Comment=设置应用程序、搜索和切换面板的磨砂效果与不透明度
 Exec="{gui}"
 Icon=preferences-desktop-theme
 Categories=Settings;DesktopSettings;

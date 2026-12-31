@@ -18,4 +18,4 @@ fi
 [[ "$HOME" == "$PWD"/build/ui-session-* && "$XDG_CONFIG_HOME" == "$HOME/.config" ]]
 ./build-settings.sh --test
 python3 -B -m unittest -v test_blur
-./build/ui-target/release/blur-app-shell --list | sed -n '1,2p'
+./build/ui-target/release/blur-app-shell --list | sed -n '1,3p'
