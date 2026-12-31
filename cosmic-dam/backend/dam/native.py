@@ -111,6 +111,16 @@ def summary(home):
                 rows['通知历史'] = features(data.get('history'))+'，保留顶栏图标'
         except (OSError,sp.SubprocessError):
             pass
+        hub = tabler/'maintenance/status_hub.py'
+        if (tabler/'maintenance/status-hub/build').is_file():
+            label = 'Status Hub 托盘图标'
+            rows[label] = pending
+            try:
+                ok = sp.run(['/usr/bin/python3', '-B', hub, '--valid'], capture_output=True, timeout=5)
+                rows[label] = ('已验证，保留输入法状态图标' if ok.returncode == 0 else
+                               '补丁未就绪，启动时使用 Flatpak 原版')
+            except (OSError, sp.SubprocessError):
+                pass
     overview = lib/'cosmic-icon-fix/maintenance/maintain.py'
     if overview.is_file():
         label = '工作区总览'

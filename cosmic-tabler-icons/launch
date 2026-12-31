@@ -17,10 +17,7 @@ case "$program" in
         if [[ ${COSMIC_PANEL_NAME:-} == Panel ]]; then
             opts+=("XDG_DATA_HOME=$HOME/.var/app/$id/data/tabler")
             client="$base/status-hub"
-            if [[ -x $client/${program##*/} && -f $client/manifest.sha256 ]] &&
-               app=$(/usr/bin/flatpak info --show-location "$id") &&
-               hash=$(sha256sum < "$app/files/manifest.json") &&
-               [[ ${hash%% *} == "$(< "$client/manifest.sha256")" ]]; then
+            if /usr/bin/python3 -B "$base/maintenance/status_hub.py" --valid; then
                 args+=("--filesystem=$client:ro")
                 program="$client/${program##*/}"
             fi

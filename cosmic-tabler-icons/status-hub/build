@@ -1,25 +1,28 @@
 #!/bin/bash
-# Build only the user applet, using the same upstream tree as the Flatpak.
+# Invoked both by a checkout (manual staging) and DAM's installed recipe.
 set -euo pipefail
 cd "$(dirname "$(realpath "$0")")"
-id=io.github.marcelogomes90.cosmic-ext-applet-status-hub
-rev=2a0cb426179a7729b407b0f47e7f012ccb14274e
-app=$(flatpak info --show-location "$id")
-grep -Fq "$rev" "$app/files/manifest.json" || { echo 'Status Hub 版本不匹配，请先检查上游变化'; exit 1; }
-runtime=$(flatpak info --show-location "$(flatpak info --show-runtime "$id")")
-out="$PWD/../build"
+if (( $# == 0 )); then exec /usr/bin/python3 -B ../status_hub.py --stage; fi
+rev=$1 runtime=$2 stage=$3
+[[ $rev =~ ^[0-9a-f]{40}$ ]]
+binary=cosmic-ext-applet-status-hub
+id=io.github.marcelogomes90.$binary
+export PATH="$HOME/.cargo/bin:/usr/bin:/bin" GIT_TERMINAL_PROMPT=0
+out="$HOME/.cache/cosmic-tabler-icons"
 mkdir -p "$out"
-out=$(realpath "$out")
+exec 9>"$out/status.lock"
+flock 9
 work=$(mktemp -d "$out/status.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
-archive="$out/status-$rev.tar.gz"
-if [[ ! -f $archive ]]; then
-    curl -fsSL --retry 2 "https://codeload.github.com/marcelogomes90/cosmic-ext-applet-status-hub/tar.gz/$rev" -o "$work/source"
-    mv "$work/source" "$archive"
+# Keep a verified checkout available for offline runtime-only rebuilds.
+repo="$out/status-git"
+git init -q --bare "$repo"
+if ! git -C "$repo" cat-file -e "$rev^{commit}" 2>/dev/null; then
+    git -C "$repo" fetch --no-tags --depth=1 "https://github.com/marcelogomes90/$binary.git" "$rev"
+    test "$(git -C "$repo" rev-parse 'FETCH_HEAD^{commit}')" = "$rev"
 fi
-echo "e0e748ca9b5372c58c3ce504f93bf30a240bf639727fec66abc00d012ceaeb9a  $archive" | sha256sum -c -
-tar -xzf "$archive" --strip-components=1 -C "$work"
-patch -d "$work" --batch -F0 -p1 <primary.patch
+git -C "$repo" archive "$rev" | tar -xf - -C "$work"
+patch -d "$work" --batch --forward -F0 -p1 <primary.patch
 cp launcher.rs "$work/src/applet/icons/"
 cd "$work"
 export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_OPT_LEVEL=2 CARGO_TARGET_DIR="$out/status-target"
@@ -27,12 +30,9 @@ export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_OPT_LEVEL=2 CARGO_T
 mkdir link
 ln -s "$runtime/files/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)/libm.so.6" link/libm.so
 test -f link/libm.so
-cargo rustc --release --locked -j"${JOBS:-4}" --bin cosmic-ext-applet-status-hub -- -L "native=$work/link"
-cargo test --release --locked -j"${JOBS:-4}" --lib applet::icons::
-binary=cosmic-ext-applet-status-hub
-mkdir -p "$out/status-bin"
-install -m755 "$CARGO_TARGET_DIR/release/$binary" "$out/status-bin/$binary"
-flatpak run --command=ldd --filesystem="$out/status-bin:ro" "$id" "$out/status-bin/$binary" >dependencies 2>&1
-cat dependencies
+cargo rustc --release --locked -j"${JOBS:-4}" --bin "$binary" -- -L "native=$work/link"
+cargo test --release --locked -j"${JOBS:-4}" --lib applet::icons:: -- --format pretty | tee tests.log
+grep -Fq 'launcher::tests::leave_input_modes_alone ... ok' tests.log
+install -m755 "$CARGO_TARGET_DIR/release/$binary" "$stage/$binary"
+flatpak run --command=ldd --filesystem="$stage:ro" "$id" "$stage/$binary" 2>&1 | tee dependencies
 if grep -q 'not found' dependencies; then exit 1; fi
-sha256sum "$app/files/manifest.json" | cut -d' ' -f1 >"$out/status-bin/manifest.sha256"

@@ -231,6 +231,8 @@ shell、boot、mirrors 在文件变化时、登录后及每 6 小时检查。异
 
 ### 精简重复维护
 
+安装 [Status Hub 托盘图标补丁](../../cosmic-tabler-icons/#status-hub-应用图标) 后，DAM「源码补丁 → Tabler 顶栏图标」也会监听用户和系统的 Flatpak 更新。应用和运行时版本独立于 cosmic-applets 核验。只有通过图标测试与依赖检查的 Release 产物才会发布，失败时使用 Flatpak 原版。用 `dam patches` 查看兼容状态，`dam logs tabler` 查看日志，`dam run tabler` 立即检查。暂停此项会同时暂停两类维护。
+
 网络图标和通知历史由 `tabler` 一次构建，通知弹窗由 `notifications` 单独维护。窗口预览和应用切换统一使用 `switcher`。首次安装请同时安装下文的 COSMIC Switcher，它提供快捷键使用的 `dam-window-picker` 入口。系统快捷键和防误触也可以分别用 `dam disable shortcuts`、`dam disable dwt` 停止自动恢复，已写入的个人设置继续生效。
 
 新版 DAM 与 cosmic-auto-build 同时部署后，创建 `~/.config/cosmic-stock-core` 再登录可诊断原版核心程序。合成器在加载触摸板库前直接进入系统版，面板、文件管理器和桌面图标使用发行版程序。移除标记并重新登录即可恢复。这个开关保留个人配置、独立扩展和输入法。

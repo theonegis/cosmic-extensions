@@ -126,18 +126,17 @@ def build(destination):
 def maintain():
     with (LIB/'.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        if (LIB/'status-hub/manifest.sha256').is_file():
-            try:
+        try:
+            if valid(full=True):
+                print('Verified Tabler', package()[0], '— no rebuild needed')
+            else:
+                READY.unlink(missing_ok=True)
+                build(None)
+                print('Published Tabler', package()[0])
+        finally:
+            if (RECIPE/'status-hub/build').is_file() and (LIB/'status-hub').is_dir():
                 import status_hub
-                status_hub.sync(LIB/'status-hub')
-            except (OSError, ImportError, ValueError) as error:
-                print('Status Hub icon update skipped:', error, file=sys.stderr)
-        if valid(full=True):
-            print('Verified Tabler', package()[0], '— no rebuild needed')
-            return
-        READY.unlink(missing_ok=True)
-        build(None)
-        print('Published Tabler', package()[0])
+                status_hub.maintain(LIB/'status-hub')
 
 
 def refresh():
@@ -196,6 +195,9 @@ if __name__ == '__main__':
         sys.exit(0 if valid() else 1)
     elif sys.argv[1:] == ['--refresh']:
         refresh()
+        if (LIB/'status-hub').is_dir():
+            import status_hub
+            status_hub.refresh(LIB/'status-hub')
     elif sys.argv[1:] == ['--stage']:
         build(RECIPE/'build/bin')
     else:

@@ -23,27 +23,28 @@ python3 -m unittest test_maintenance test_weather
 
 ## Status Hub 应用图标
 
-先安装 [Colloid-Tabler](https://github.com/theonegis/linux-config-tweak/tree/main/colloid-tabler-icons)、Status Hub Flatpak 和本目录的顶栏组件。需要 Rust、Cargo、curl、patch、Flatpak、Python 3、GTK 4 / GdkPixbuf 的 PyGObject 绑定和 Pillow。然后执行以下命令。
+先安装 [Colloid-Tabler](https://github.com/theonegis/linux-config-tweak/tree/main/colloid-tabler-icons)、Status Hub Flatpak 和本目录的顶栏组件。需要 Rust、Cargo、Git、patch、dpkg-dev、Flatpak、Python 3、GTK 4 / GdkPixbuf 的 PyGObject 绑定和 Pillow。然后执行以下命令。
 
 ```sh
-./status-hub/build
 python3 -B -m unittest test_status_hub
 ./install.py --status-hub-only
 ```
 
-重载 Status Hub 或重新登录后生效。只更新该客户端与图标缓存，不写面板、程序坞或托盘的排列和固定配置。
+这一步只注册 Status Hub 维护规则并运行一次 DAM 的 `tabler` 任务。保留顶栏和 Dock 布局、托盘顺序、固定项及原有任务开关。已暂停的任务可用 `dam enable tabler` 恢复自动检查。只部署文件时先运行 `./status-hub/build`，再运行 `./install.py --status-hub-only --no-systemd`，此时不会操作用户服务。
 
 - 托盘原本优先采用应用提交的图像或路径，透明留白不一。现在按桌面文件 ID、窗口类、图标名和应用名建立索引，保留 Unite 的别名。以 128 像素画布居中，图形长边占 112 像素，保留原始比例。使用应用网格原图，监视器的单独配色不会影响托盘。
 - 只替换主图。Fcitx 5、WowType、Rime 和 IBus 继续显示实时状态。独立角标和菜单仍由上游处理。应用把未读状态直接画进主图时，该变化会被固定图标替代。无法匹配时保留原托盘图标。
-- DAM 现有的 `tabler` 任务按需刷新变化的图标，无新增常驻服务。安装新应用后可执行 `dam run tabler` 刷新索引。调试和手动部署均只使用 Release 产物。
-- [客户端补丁](status-hub/primary.patch) 针对 [Status Hub 1.6.0 的固定提交](https://github.com/marcelogomes90/cosmic-ext-applet-status-hub/tree/2a0cb426179a7729b407b0f47e7f012ccb14274e)。构建脚本校验源码并在 Flatpak 中检查依赖。启动时只给该实例只读访问专用目录 `~/.local/lib/cosmic-tabler-icons/status-hub`。如果 Flatpak 构建清单变化，自动启动原版，适配新版后再重新编译。
+- DAM 复用 `tabler` 的构建锁、低优先级调度和定时器。用户级、系统级 Flatpak 的 `.changed` 事件会触发检查，其他应用更新只刷新有变化的应用图标。Status Hub 部署、运行时、清单或补丁变化，以及程序校验失败，才需要重建。无需常驻新进程。
+- 根据已安装 Flatpak 的 `files/manifest.json` 定位官方仓库的唯一主源码提交。新版本需要能访问 GitHub 和 Cargo 依赖。严格应用[补丁](status-hub/primary.patch)，按锁文件编译 Release，运行图标测试并确认输入法保护测试通过，在实际 Flatpak 环境中检查动态库。发布前再次核对部署。构建缓存位于 `~/.cache/cosmic-tabler-icons`。
+- 仅为受管顶栏实例只读挂载 `~/.local/lib/cosmic-tabler-icons/status-hub`。启动时核验版本和程序摘要。来源不明、补丁冲突、构建或验证失败时使用 Flatpak 原版，下次触发重试。切换产物只重载该实例。若上游结构不再兼容，需要适配补丁后再安装。
 
 ## 自动维护
 
-`cosmic-local-build@tabler` 复用现有用户级 path、timer 和 service 模板。专用的 service.d 覆盖文件只替换 Tabler 实例的构建命令。dpkg 状态变更会触发检查，用户管理器启动后约 45–75 秒和每六小时补查。在 DAM 的维护页可查看“Tabler 顶栏图标”。
+`cosmic-local-build@tabler` 复用现有用户级 path、timer 和 service 模板。专用的 service.d 覆盖文件只替换 Tabler 实例的构建命令。dpkg 状态变更会触发检查，登录后和每六小时补查。在 DAM 的「源码补丁」页可查看“Tabler 顶栏图标”。
 
 ```sh
 dam tasks
+dam patches
 dam run tabler
 dam logs tabler
 dam disable tabler

@@ -1,10 +1,15 @@
 """Prepare launcher artwork at install/maintenance time, outside the applet."""
 from pathlib import Path
+import os
+import signal
+import subprocess
+import sys
+import tempfile
 import io
 import json
 import re
 
-from maintain import atomic, digest
+from maintain import LIB, RECIPE, atomic, digest
 
 PROGRAM = 'cosmic-ext-applet-status-hub'
 APP = 'io.github.marcelogomes90.' + PROGRAM
@@ -110,13 +115,129 @@ def sync(dest):
 
 def remove(dest):
     state = dest/'icons.json'
-    if not state.is_file():
-        return
-    for name in json.loads(state.read_text()):
+    for name in json.loads(state.read_text()) if state.is_file() else ():
         if key(name) == name:
             (dest/'launcher-icons'/(name+'.png')).unlink(missing_ok=True)
-    for file in (state, dest/'manifest.sha256', dest/PROGRAM):
+    for file in (state, dest/'manifest.sha256', dest/'ready.json', dest/PROGRAM):
         file.unlink(missing_ok=True)
     for directory in (dest/'launcher-icons', dest):
         if directory.is_dir() and not any(directory.iterdir()):
             directory.rmdir()
+
+
+BUILD_FILES = ('status-hub/build', 'status-hub/primary.patch', 'status-hub/launcher.rs')
+ERRORS = (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError)
+
+
+def info(option, ref):
+    return subprocess.check_output(['/usr/bin/flatpak', 'info', option, ref],
+                                   text=True, timeout=10).strip()
+
+
+def source(manifest):
+    # Dependencies in flatpak-cargo/ also have git commits. Never build those
+    # as the app, or execute commands/URLs supplied by the manifest.
+    if manifest['id'] != APP or manifest['command'] != PROGRAM:
+        raise ValueError('Unexpected Status Hub application or command')
+    module, = (m for m in manifest['modules'] if m['name'] == PROGRAM)
+    repo, = (s for s in module['sources'] if s['type'] == 'git' and not s.get('dest'))
+    if (repo['url'].removesuffix('.git') != 'https://github.com/marcelogomes90/' + PROGRAM
+            or not re.fullmatch('[0-9a-f]{40}', repo['commit'])):
+        raise ValueError('Unknown Status Hub source or revision')
+    return repo['commit']
+
+
+def deployment():
+    app = Path(info('--show-location', APP))
+    runtime = Path(info('--show-location', info('--show-runtime', APP)))
+    manifest = app/'files/manifest.json'
+    return dict(app=str(app), runtime=str(runtime), manifest=digest(manifest),
+                commit=source(json.loads(manifest.read_bytes())),
+                recipe={name: digest(RECIPE/name) for name in BUILD_FILES})
+
+
+def valid(dest, current=None):
+    try:
+        data = json.loads((dest/'ready.json').read_bytes())
+        return (data['deployment'] == (current or deployment()) and os.access(dest/PROGRAM, os.X_OK)
+                and data['sha256'] == digest(dest/PROGRAM))
+    except ERRORS:
+        return False
+
+
+def publish(stage, dest, current):
+    binary = stage/PROGRAM
+    record = dict(deployment=current, sha256=digest(binary))
+    if deployment() != current:
+        raise ValueError('Status Hub changed during build, refusing stale binary')
+    dest.mkdir(parents=True, exist_ok=True)
+    atomic(dest/PROGRAM, binary, 0o755)
+    atomic(dest/'ready.json', json.dumps(record, sort_keys=True).encode())
+    (dest/'manifest.sha256').unlink(missing_ok=True)
+
+
+def build(dest, current):
+    print('Building Status Hub', current['commit'], flush=True)
+    with tempfile.TemporaryDirectory(dir=LIB, prefix='hub-') as tmp:
+        subprocess.run(['/bin/bash', RECIPE/BUILD_FILES[0], current['commit'],
+                        current['runtime'], tmp], check=True)
+        publish(Path(tmp), dest, current)
+    print('Published Status Hub', current['commit'])
+
+
+def maintain(dest):
+    try:
+        info('--show-location', APP)
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        print('Status Hub is not installed, skipping')
+        return
+    sync(dest)
+    current = deployment()
+    if valid(dest, current):
+        print('Verified Status Hub', current['commit'], '— no rebuild needed')
+    else:
+        build(dest, current)
+
+
+def managed(env):
+    return {b'COSMIC_PANEL_NAME=Panel', b'FLATPAK_ID=' + APP.encode(),
+            b'XDG_DATA_HOME=' + os.fsencode(Path.home()/'.var/app'/APP/'data/tabler')} <= set(env)
+
+
+def refresh(dest):
+    # Only the dedicated top-bar instance, including a fallback running in /app.
+    binary = dest/PROGRAM
+    original = '/app/bin/' + PROGRAM
+    try:
+        info('--show-location', APP)
+    except (OSError, subprocess.SubprocessError):
+        return
+    patched = valid(dest)
+    for proc in Path('/proc').glob('[0-9]*'):
+        try:
+            if proc.stat().st_uid != os.getuid() or (proc/'comm').read_text().strip() != PROGRAM[:15]:
+                continue
+            fd = os.pidfd_open(int(proc.name))
+            try:
+                exe = proc/'exe'
+                path = os.readlink(exe).removesuffix(' (deleted)')
+                if path not in (original, str(binary)) or not managed((proc/'environ').read_bytes().split(b'\0')):
+                    continue
+                if (patched and exe.samefile(binary)) or (not patched and path == original):
+                    continue
+                signal.pidfd_send_signal(fd, signal.SIGTERM)
+                print('Reloaded Status Hub', proc.name, 'patched' if patched else 'original')
+            finally:
+                os.close(fd)
+        except OSError:
+            continue
+
+
+if __name__ == '__main__':
+    if sys.argv[1:] == ['--valid']:
+        sys.exit(0 if valid(LIB/'status-hub') else 1)
+    if sys.argv[1:] == ['--stage']:
+        LIB.mkdir(parents=True, exist_ok=True)
+        build(RECIPE/'build/status-bin', deployment())
+    else:
+        sys.exit('Expected --valid or --stage')

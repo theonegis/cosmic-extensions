@@ -25,6 +25,8 @@ unit='cosmic-local-build@tabler'
 units=home/'.config/systemd/user'
 dropin=units/(unit+'.service.d')/'tabler.conf'
 recipe=lib/'maintenance'
+hubpath=units/(unit+'.path.d')/'status-hub.conf'
+hubdest=lib/'status-hub'
 triggers=[unit+'.path',unit+'.timer']
 marker='X-Tabler-Topbar=true'
 
@@ -82,27 +84,40 @@ def install_recipe():
     put(dropin,(root/'maintenance.conf').read_bytes())
 
 
-def install_status_hub():
-    stage=root/'build/status-bin'
-    manifest=Path(subprocess.check_output(['flatpak','info','--show-location',hub],text=True).strip())/'files/manifest.json'
-    if not (stage/status_hub.PROGRAM).is_file() or (stage/'manifest.sha256').read_text().strip()!=maintain.digest(manifest):
-        raise RuntimeError('请先运行 ./status-hub/build')
+def install_hub_recipe():
+    for name in status_hub.BUILD_FILES:
+        put(recipe/name,(root/name).read_bytes())
+    put(hubpath,(root/'status-hub/flatpak.conf').read_bytes())
+
+
+def install_status_hub(no_systemd):
     if not (apps/(prefix+'StatusHub.desktop')).is_file() or not (recipe/'maintain.py').is_file():
         raise RuntimeError('请先安装 Tabler 顶栏组件')
-    dest=lib/'status-hub'
+    stage=root/'build/status-bin'
     with (lib/'.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX)
         for old,new,previous in [
-            (lib/'launch',root/'launch','08bd2475a0b599de42c3fc9a4d81a23b7788953a2ff84e16570895b849813cca'),
-            (recipe/'maintain.py',root/'maintain.py','7f827bbbcab98bd90ec4a21cecf7082b8cc723aea740cf6a21986ea564714738')]:
+            (lib/'launch',root/'launch','ca466fabc98cfe4951d7d217068a621c5243b45d6ad7658e68706823d4c9d638'),
+            (recipe/'maintain.py',root/'maintain.py','81391dc16b9439ec148cb125b5e4043567e0e08441c653c541e051e58b8c8ae7'),
+            (recipe/'status_hub.py',root/'status_hub.py','c5acf22eee5aa63a10f4773baf4868aa916e8ada830b0490c2ef230c44a2a9bd')]:
             if old.is_symlink() or maintain.digest(old) not in (previous,maintain.digest(new)):
                 raise RuntimeError(f'保留自定义文件 {old}')
-        status_hub.sync(dest)
-        put(dest/status_hub.PROGRAM,(stage/status_hub.PROGRAM).read_bytes(),0o755)
-        put(dest/'manifest.sha256',(stage/'manifest.sha256').read_bytes())
+        staged=status_hub.valid(stage)
+        if no_systemd and not staged:
+            raise RuntimeError('请先运行 ./status-hub/build')
+        hubdest.mkdir(parents=True,exist_ok=True)
+        if no_systemd:
+            status_hub.sync(hubdest)
+        install_hub_recipe()
         for name in ('status_hub.py','maintain.py'):
             put(recipe/name,(root/name).read_bytes())
+        if staged and not status_hub.valid(hubdest):
+            status_hub.publish(stage,hubdest,json.loads((stage/'ready.json').read_text())['deployment'])
         put(lib/'launch',(root/'launch').read_bytes(),0o755)
+    if not no_systemd:
+        systemctl('daemon-reload')
+        systemctl('try-restart',unit+'.path')
+        systemctl('start',unit+'.service')
 
 
 def main():
@@ -117,7 +132,7 @@ def main():
         if path.exists() and marker not in path.read_text().splitlines():
             raise RuntimeError('Unmanaged entry: '+str(path))
     if args.status_hub_only:
-        install_status_hub()
+        install_status_hub(args.no_systemd)
         return
     if args.remove:
         if not args.no_systemd and dropin.is_file():
@@ -125,6 +140,9 @@ def main():
             systemctl('stop',unit+'.service')
         configure(True)
         dropin.unlink(missing_ok=True)
+        hubpath.unlink(missing_ok=True)
+        for name in status_hub.BUILD_FILES:
+            (recipe/name).unlink(missing_ok=True)
         if not args.no_systemd:
             systemctl('daemon-reload')
         for name in (*maintain.SCRIPTS, 'maintain.py', 'status_hub.py', 'assets/LICENSE'):
@@ -148,6 +166,8 @@ def main():
             if not (maintain.valid(full=True) and maintain.digest(maintain.BINARY)==metadata['sha256']):
                 maintain.publish(staged/'cosmic-applets',metadata)
             install_recipe()
+            if hubdest.is_dir():
+                install_hub_recipe()
             put(lib/'cosmic-weather',(staged/'cosmic-weather').read_bytes(),0o755)
             put(lib/'launch',(root/'launch').read_bytes(),0o755)
         put(lib/'LICENSE',(root/'assets/LICENSE').read_bytes())
@@ -156,6 +176,8 @@ def main():
         configure(False)
         if not args.no_systemd:
             systemctl('daemon-reload')
+            if hubpath.is_file():
+                systemctl('try-restart',unit+'.path')
             systemctl('enable','--now',*triggers)
             systemctl('start',unit+'.service')
     subprocess.run(['update-desktop-database',str(apps)],check=True)
