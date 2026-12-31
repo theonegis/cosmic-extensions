@@ -4,6 +4,12 @@
 
 为 Pop!_OS 26.04 的 [cosmic-workspaces](https://github.com/pop-os/cosmic-workspaces-epoch) 添加工作区预览图标补丁。基于发行版源码包 `1.12.0~1797368872~26.04~2d64914`，许可证见 LICENSE。默认安装不修改桌面启动项、图标主题、快捷键或窗口布局。
 
+## 工作区预览圆角
+
+[rounded-previews.patch](rounded-previews.patch) 把 COSMIC 普通窗口预览的图像、磨砂区域和焦点框对齐到 12 个逻辑像素的圆角。窗口画面使用共享内存帧和 iced 纹理裁剪，可能增加高分辨率动态预览的复制开销。顶部工作区缩略图保留原有的显示路径。非标准旋转或仅支持 DMA 的窗口捕获回退到原生显示，可能仍显示直角。
+
+把下方窗口拖到顶部最后一张空白工作区缩略图内，系统会自动补充一个空白工作区。最右侧没有缩略图的背景区域不接受放置。点击图钉可以固定工作区。补丁不更改拖放和自动回收规则。
+
 ## 图标查找
 
 打开预览或切换器时读取当前 COSMIC 图标主题，在后台按 XDG 搜索顺序扫描一次桌面文件。同名用户启动项优先，尊重 Hidden 标志。按桌面文件 ID、StartupWMClass、大小写不敏感的 ID 和类名、图标名匹配窗口。保留原始窗口 ID，不依赖窗口标题。
@@ -31,10 +37,15 @@ COSMIC Dock 在下次识别新窗口时可读取这条绑定。已存在的窗�
 ./install.sh
 ```
 
-构建脚本校验发行版源包摘要并使用包内 vendor 依赖离线编译。安装在 ~/.local/lib/cosmic-icon-fix，通过 ~/.local/bin/cosmic-workspaces 启动。会话 PATH 需优先使用 ~/.local/bin。启动器检测到系统版本变化时自动回退到 /usr/bin/cosmic-workspaces。安装或回退后重新启动工作区预览进程或重新登录即可生效。
+构建脚本使用与安装版本对应的发行版源包，核对 SHA-256 和变更日志后，在临时目录应用两项补丁，使用包内 vendor 依赖离线编译。首次基准版本固定摘要，之后的版本从 APT 源码索引读取摘要。
+
+本机需先安装带有 [workspaces 任务的 DAM](https://github.com/theonegis/linux-config-tweak/tree/main/cosmic)。首次安装会启用软件包变动检查和每 6 小时补查，重装保留已暂停的维护开关。使用 `dam run workspaces`、`dam logs workspaces`、`dam patches` 检查。构建任务使用用户目录的脚本及补丁副本，失败时保留旧文件。使用 `dam disable workspaces` 暂停自动维护。升级后新程序在下一次启动工作区预览进程时加载。
+
+安装在 ~/.local/lib/cosmic-icon-fix，通过 ~/.local/bin/cosmic-workspaces 启动。会话 PATH 需优先使用 ~/.local/bin。启动器检测到系统版本变化时自动回退到 /usr/bin/cosmic-workspaces。安装或回退后重新启动工作区预览进程或重新登录即可生效。
 
 ## 验证与回退
 
+- 运行 `tests/rounded.sh` 在隔离的 1280×800 显示器检查四角、拖放及动态创建工作区，需要用户版合成器、Xvfb、XTest、xwininfo、ImageMagick 和 Python Pillow。
 - 运行 `tests/migration.sh` 在临时用户目录验证迁移、重复执行、冲突保护和移除入口。
 - 构建时运行匹配顺序、别名与路径测试。运行 `tests/overview.sh` 可在嵌套 COSMIC、Xvfb 和私有 D-Bus 中用模拟窗口测试微信、文本编辑器和刷新逻辑。该集成测试针对本机 Colloid、Unite 图标和用户启动项，依赖相邻 blur-app-shell 的 Xvfb 环境、Python GTK 4 和 ImageMagick。
 - 运行 `python3 tests/audit.py <Rust测试程序路径> Colloid Colloid-Dark` 可在本机按可见启动项 ID 和已声明的 StartupWMClass 进行静态验证，并比对 Unite 托管的文件。测试程序路径见构建日志的 Running unittests 行。实际窗口 ID 可能与桌面文件 ID 不同。

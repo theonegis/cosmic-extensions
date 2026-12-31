@@ -1,0 +1,255 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -244,6 +244,8 @@
+     }
+ }
+ 
++const PREVIEW_RADIUS: u32 = 12;
++
+ impl App {
+     fn create_surface(&mut self, output: wl_output::WlOutput) -> Task<cosmic::Action<Msg>> {
+         let id = SurfaceId::unique();
+@@ -492,8 +494,7 @@
+                 .radius_s()
+                 .map(|x| if x < 4.0 { x } else { x + 8.0 });
+ 
+-            let mut rects = Vec::new();
+-            let mut strips: Vec<Rectangle> = self
++            let strips: Vec<Rectangle> = self
+                 .rects
+                 .iter()
+                 .filter_map(|(id, rect)| {
+@@ -520,8 +521,12 @@
+                             bottom_right: rad[2] as u32,
+                         }
+                     } else {
+-                        rects.push(*rect);
+-                        return None;
++                        CornerRadius {
++                            top_left: PREVIEW_RADIUS,
++                            top_right: PREVIEW_RADIUS,
++                            bottom_left: PREVIEW_RADIUS,
++                            bottom_right: PREVIEW_RADIUS,
++                        }
+                     };
+ 
+                     Some(cosmic::surface::corner_radius::rounded_rect_strips(
+@@ -530,7 +535,6 @@
+                 })
+                 .flatten()
+                 .collect();
+-            strips.append(&mut rects);
+ 
+             return Some(
+                 cosmic::iced::platform_specific::shell::commands::blur::blur(
+--- a/src/backend/wayland/buffer.rs
++++ b/src/backend/wayland/buffer.rs
+@@ -17,12 +17,16 @@
+     pub buffer: wl_buffer::WlBuffer,
+     pub buffer_damage: Vec<Rect>,
+     pub size: (u32, u32),
+-    #[cfg(feature = "no-subsurfaces")]
+-    pub mmap: memmap2::Mmap,
++    pub mmap: Option<memmap2::Mmap>,
+ }
+ 
+ impl AppData {
+-    fn create_shm_buffer(&self, format: wl_shm::Format, (width, height): (u32, u32)) -> Buffer {
++    fn create_shm_buffer(
++        &self,
++        format: wl_shm::Format,
++        (width, height): (u32, u32),
++        map: bool,
++    ) -> Buffer {
+         let fd = utils::create_memfile().unwrap(); // XXX?
+         rustix::fs::ftruncate(&fd, width as u64 * height as u64 * 4).unwrap();
+ 
+@@ -45,8 +49,8 @@
+ 
+         pool.destroy();
+ 
+-        #[cfg(feature = "no-subsurfaces")]
+-        let mmap = unsafe { memmap2::Mmap::map(&fd).unwrap() };
++        // Read only after the compositor has completed the frame.
++        let mmap = map.then(|| unsafe { memmap2::Mmap::map(&fd).unwrap() });
+ 
+         let full_damage = vec![Rect {
+             x: 0,
+@@ -69,7 +73,6 @@
+             ),
+             buffer,
+             buffer_damage: full_damage,
+-            #[cfg(feature = "no-subsurfaces")]
+             mmap,
+             size: (width, height),
+         }
+@@ -190,12 +193,19 @@
+             buffer,
+             buffer_damage: full_damage,
+             size: (width, height),
++            mmap: None,
+         }))
+     }
+ 
+-    pub fn create_buffer(&mut self, formats: &Formats) -> Buffer {
++    pub fn create_buffer(&mut self, formats: &Formats, toplevel: bool) -> Buffer {
+         // XXX Handle other formats?
+         let format = wl_shm::Format::Abgr8888;
++
++        // A Wayland subsurface bypasses iced's clipping. Only window previews
++        // need a texture. Keep workspace thumbnails on their native DMA path.
++        if (toplevel || cfg!(feature = "no-subsurfaces")) && formats.shm_formats.contains(&format) {
++            return self.create_shm_buffer(format, formats.buffer_size, true);
++        }
+ 
+         #[cfg(not(feature = "force-shm-screencopy"))]
+         if let Some((_, modifiers)) = formats
+@@ -221,7 +231,7 @@
+         // Fallback to shm buffer
+         // Assume format is already known to be valid
+         assert!(formats.shm_formats.contains(&format));
+-        self.create_shm_buffer(format, formats.buffer_size)
++        self.create_shm_buffer(format, formats.buffer_size, false)
+     }
+ }
+ 
+--- a/src/backend/mod.rs
++++ b/src/backend/mod.rs
+@@ -65,8 +65,7 @@
+     pub height: u32,
+     pub wl_buffer: SubsurfaceBuffer,
+     pub transform: wl_output::Transform,
+-    #[cfg(feature = "no-subsurfaces")]
+-    pub image: cosmic::widget::image::Handle,
++    pub image: Option<cosmic::widget::image::Handle>,
+ }
+ 
+ #[derive(Clone, Debug)]
+--- a/src/backend/mock.rs
++++ b/src/backend/mock.rs
+@@ -55,8 +55,9 @@
+         ))
+         .0,
+         transform: wl_output::Transform::Normal,
+-        #[cfg(feature = "no-subsurfaces")]
+-        image: cosmic::widget::image::Handle::from_rgba(512, 512, [r, g, b, 255].repeat(512 * 512)),
++        image: Some(cosmic::widget::image::Handle::from_rgba(
++            512, 512, [r, g, b, 255].repeat(512 * 512),
++        )),
+     }
+ }
+ 
+--- a/src/backend/wayland/screencopy.rs
++++ b/src/backend/wayland/screencopy.rs
+@@ -124,7 +124,8 @@
+ 
+         // Create new buffer if none, then start capturing
+         if session.buffers.is_none() {
+-            session.buffers = Some(array::from_fn(|_| self.create_buffer(formats)));
++            let toplevel = matches!(capture.source, CaptureSource::Toplevel(_));
++            session.buffers = Some(array::from_fn(|_| self.create_buffer(formats, toplevel)));
+             session.attach_buffer_and_commit(&capture, conn, &self.qh);
+         }
+     }
+@@ -187,12 +188,9 @@
+                 WEnum::Value(value) => value,
+                 WEnum::Unknown(value) => panic!("invalid capture transform: {}", value),
+             },
+-            #[cfg(feature = "no-subsurfaces")]
+-            image: cosmic::widget::image::Handle::from_rgba(
+-                front.size.0,
+-                front.size.1,
+-                front.mmap.to_vec(),
+-            ),
++            image: front.mmap.as_ref().map(|pixels| {
++                cosmic::widget::image::Handle::from_rgba(front.size.0, front.size.1, pixels.to_vec())
++            }),
+         };
+         match &capture.source {
+             CaptureSource::Toplevel(toplevel) => {
+@@ -232,7 +230,8 @@
+                 return;
+             };
+             if let Some(formats) = &session.formats {
+-                session.buffers = Some(array::from_fn(|_| self.create_buffer(formats)));
++                let toplevel = matches!(capture.source, CaptureSource::Toplevel(_));
++                session.buffers = Some(array::from_fn(|_| self.create_buffer(formats, toplevel)));
+             }
+             session.attach_buffer_and_commit(&capture, conn, &self.qh);
+         } else {
+--- a/src/view/mod.rs
++++ b/src/view/mod.rs
+@@ -528,6 +528,24 @@
+     .into()
+ }
+ 
++const PREVIEW_PADDING: f32 = 5.0;
++
++fn preview_style(selected: bool) -> cosmic::theme::Button {
++    use cosmic::theme::Button;
++    use cosmic::widget::button::Catalog;
++    let rounded = |mut style: widget::button::Style| {
++        // Keep the focus ring concentric with the inset image.
++        style.border_radius = (crate::PREVIEW_RADIUS as f32 + PREVIEW_PADDING).into();
++        style
++    };
++    Button::Custom {
++        active: Box::new(move |f, t| rounded(t.active(f, selected, &Button::Image))),
++        disabled: Box::new(move |t| rounded(t.disabled(&Button::Image))),
++        hovered: Box::new(move |f, t| rounded(t.hovered(f, selected, &Button::Image))),
++        pressed: Box::new(move |f, t| rounded(t.pressed(f, selected, &Button::Image))),
++    }
++}
++
+ fn toplevel_preview(
+     toplevel: &Toplevel,
+     is_being_dragged: bool,
+@@ -580,7 +598,21 @@
+     .padding([0, 0, 2, 0])
+     .align_y(Alignment::Center);
+     let alpha = if is_being_dragged { 0.5 } else { 1.0 };
+-    let content = capture_image(toplevel.img.as_ref(), alpha);
++    let selected = toplevel
++        .info
++        .state
++        .contains(&zcosmic_toplevel_handle_v1::State::Activated);
++    let texture = toplevel.img.as_ref()
++        .filter(|img| img.transform == wl_output::Transform::Normal)
++        .and_then(|img| img.image.as_ref());
++    let content: Element<'static, Msg> = if let Some(image) = texture {
++        widget::Image::new(image.clone())
++            .opacity(alpha)
++            .border_radius(crate::PREVIEW_RADIUS as f32)
++            .into()
++    } else {
++        capture_image(toplevel.img.as_ref(), alpha)
++    };
+ 
+     let preview = widget::button::custom(if toplevel.pending_move.is_some() || is_being_dragged {
+         Element::from(content)
+@@ -595,13 +627,9 @@
+             content,
+         ))
+     })
+-    .selected(
+-        toplevel
+-            .info
+-            .state
+-            .contains(&zcosmic_toplevel_handle_v1::State::Activated),
+-    )
+-    .class(cosmic::theme::Button::Image)
++    .selected(selected)
++    .padding(PREVIEW_PADDING)
++    .class(preview_style(selected))
+     .on_press(Msg::ActivateToplevel(toplevel.handle.clone()));
+ 
+     widget::mouse_area(crate::widgets::size_cross_nth(
+@@ -674,7 +702,7 @@
+         #[cfg(feature = "no-subsurfaces")]
+         {
+             // TODO alpha, transform
+-            widget::Image::new(image.image.clone()).into()
++            widget::Image::new(image.image.clone().unwrap()).opacity(alpha).into()
+         }
+         #[cfg(not(feature = "no-subsurfaces"))]
+         {

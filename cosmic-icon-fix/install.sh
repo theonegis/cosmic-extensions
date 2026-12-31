@@ -53,18 +53,4 @@ case ${1:-} in
     "") ;;
     *) exit 2 ;;
 esac
-v=$(cat version)
-[[ $(dpkg-query -W -f='${Version}' cosmic-workspaces) == "$v" ]]
-src="build/cosmic-workspaces-$v/target/release/cosmic-workspaces"
-[[ -x "$src" && -x /usr/bin/cosmic-workspaces ]]
-mkdir -p "$base" "$(dirname "$entry")"
-replace() {
-    local tmp
-    tmp=$(mktemp "$2.XXXXXX")
-    install -m "$3" "$1" "$tmp"
-    cmp "$tmp" "$1"
-    mv -Tf "$tmp" "$2"
-}
-replace "$src" "$base/cosmic-workspaces" 755
-replace version "$base/version" 644
-replace launcher "$entry" 755
+exec python3 -B maintain.py install
