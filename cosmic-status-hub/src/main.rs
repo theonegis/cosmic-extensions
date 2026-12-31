@@ -348,17 +348,7 @@ impl App {
                     .iter()
                     .filter(|i| self.settings.visible(i) && !self.settings.pinned.contains(&i.key))
                 {
-                    let btn = self.interactive(i, 32, [8, 8], false);
-                    let label = if i.attention {
-                        format!("● {}", i.title)
-                    } else {
-                        i.title.clone()
-                    };
-                    row = row.push(w::tooltip(
-                        btn,
-                        text::body(label),
-                        w::tooltip::Position::Bottom,
-                    ));
+                    row = row.push(self.interactive(i, 32, [8, 8], false));
                     count += 1;
                     if count % COLUMNS == 0 {
                         list = list.push(row);

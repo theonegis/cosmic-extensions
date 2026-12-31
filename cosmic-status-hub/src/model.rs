@@ -17,7 +17,6 @@ pub struct Item {
     pub menu: Option<String>,
     pub menu_only: bool,
     pub passive: bool,
-    pub attention: bool,
     pub image: icon::Handle,
     pub source: &'static str,
 }
@@ -194,7 +193,6 @@ mod tests {
             menu: None,
             menu_only: false,
             passive: false,
-            attention: false,
             image: icon::from_name("test").handle(),
             source: "theme",
         }

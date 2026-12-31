@@ -184,7 +184,6 @@ async fn item(c: &Connection, addr: &str) -> Result<Item> {
         menu,
         menu_only: flag(&p, "ItemIsMenu", false),
         passive: status == "Passive",
-        attention,
         image,
         source,
     })
