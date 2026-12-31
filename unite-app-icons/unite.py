@@ -284,7 +284,7 @@ class Extension:
             raise ValueError('未找到用户目录内的 Colloid 主题，未做改动')
         config = self.home/'.config/desktop-appearance-manager/profile.toml'
         profile = tomllib.loads(config.read_text()) if config.exists() else {}
-        active = profile.get('appearance',{}).get('icons','Colloid') in THEMES
+        active = profile.get('appearance',{}).get('icons','Colloid') in (*THEMES, 'Colloid-Tabler')
         if not active and not records and not any(r.get('dam') for r in self.owned.values()) and action!='disable':
             print('当前配置未选择 Colloid，跳过')
             return

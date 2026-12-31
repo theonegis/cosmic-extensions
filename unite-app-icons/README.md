@@ -51,5 +51,5 @@ unite-app-icons status
 - 按本机 Colloid 常用图标的实测比例，主体最长边为 64 中的 56。测量 Alpha ≥ 128 的可见边界，忽略浅色阴影的影响，保留长宽比，误差不超过 0.5 个逻辑像素的居中图标不处理。
 - 对静态 SVG 用 librsvg 测量透明度，调整外层 SVG 的 viewBox，保留内部的路径、渐变、遮罩与矢量坐标。位图使用 Lanczos 重采样为 512 × 512 透明 PNG。保留原有形状、颜色，不绘制额外底板，不修改品牌图形。低清源文件放大不会增加细节。
 - 从可见的 .desktop 项读取 Icon 名称，查找用户和系统的 hicolor、pixmaps、Flatpak 导出、Snap 等目录。优先使用 SVG 或高分辨率位图。保留 Colloid 已有图标和顶栏的 symbolic 图标，跳过隐藏项、动态或外链 SVG。应用自绘和无法从宿主机访问的沙箱资源不受主题覆盖。
-- 仅在当前用户的 Colloid 应用图标目录补充缺失名称，记录在 ~/.local/state/unite-app-icons/manifest.json。通过源文件和输出文件摘要判断更新。手改过的输出不覆盖，缺失的托管文件会在下次扫描时重建。切换到非 Colloid 的 DAM 配置时暂停生成。
+- 仅在当前用户的 Colloid 应用图标目录补充缺失名称，记录在 ~/.local/state/unite-app-icons/manifest.json。通过源文件和输出文件摘要判断更新。手改过的输出不覆盖，缺失的托管文件会在下次扫描时重建。DAM 选择 Colloid-Tabler 时仍维护父主题 Colloid，保留 Unite 别名，不改写子主题。切换到其他图标系列时暂停生成。
 - 如需完全卸载，先执行 `unite-app-icons disable`，再移除 ~/.config/systemd/user/dam-scan.service.d/60-unite-app-icons.conf、~/.local/bin/unite-app-icons 和 ~/.local/lib/unite-app-icons，最后执行 `systemctl --user daemon-reload`。保留源码不影响运行。

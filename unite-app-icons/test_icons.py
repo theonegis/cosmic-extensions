@@ -83,6 +83,15 @@ class Workflow(unittest.TestCase):
         self.output=self.out/'test.svg'
 
     @patch('unite.refresh_dock')
+    def test_tabler_child_keeps_parent_assets(self, refresh):
+        profile = self.h/'.config/desktop-appearance-manager/profile.toml'
+        profile.parent.mkdir(parents=True, exist_ok=True)
+        profile.write_text('[appearance]\nicons="Colloid-Tabler"\n')
+        self.ext.run('sync')
+        self.assertTrue(self.output.is_file())
+        self.assertFalse((self.h/'.local/share/icons/Colloid-Tabler').exists())
+
+    @patch('unite.refresh_dock')
     def test_refresh_after_batch_only(self, refresh):
         (self.apps/'other.desktop').write_text(self.desktop.read_text().replace('Icon=test','Icon=other'))
         (self.src/'other.svg').write_bytes(SVG)
