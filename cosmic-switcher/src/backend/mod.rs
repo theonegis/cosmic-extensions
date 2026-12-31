@@ -32,4 +32,5 @@ pub enum Event {
 pub enum Cmd {
     CaptureFilter(CaptureFilter),
     ActivateToplevel(Handle),
+    Maximize(Handle),
 }

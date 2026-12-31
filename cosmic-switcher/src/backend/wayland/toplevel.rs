@@ -56,10 +56,12 @@ impl ToplevelManagerHandler for AppData {
         &mut self,
         _conn: &Connection,
         _qh: &QueueHandle<Self>,
-        _capabilities: Vec<
+        capabilities: Vec<
             WEnum<zcosmic_toplevel_manager_v1::ZcosmicToplelevelManagementCapabilitiesV1>,
         >,
     ) {
+        use zcosmic_toplevel_manager_v1::ZcosmicToplelevelManagementCapabilitiesV1::Maximize;
+        self.can_maximize = capabilities.contains(&WEnum::Value(Maximize));
     }
 }
 

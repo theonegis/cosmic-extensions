@@ -66,6 +66,7 @@ pub struct AppData {
     screencopy_state: ScreencopyState,
     seat_state: SeatState,
     shm_state: Shm,
+    can_maximize: bool,
     toplevel_manager_state: Option<ToplevelManagerState>,
     sender: mpsc::Sender<Event>,
     capture_filter: CaptureFilter,
@@ -88,6 +89,16 @@ impl AppData {
             Cmd::CaptureFilter(filter) => {
                 self.capture_filter = filter;
                 self.invalidate_capture_filter();
+            }
+            Cmd::Maximize(handle) => {
+                if self.can_maximize
+                    && let Some(state) = &self.toplevel_manager_state
+                    && let Some(info) = self.toplevel_info_state.info(&handle)
+                    && let Some(win) = &info.cosmic_toplevel
+                    && crate::window_state::normal(info)
+                {
+                    state.manager.set_maximized(win);
+                }
             }
             Cmd::ActivateToplevel(toplevel_handle) => {
                 let info = self.toplevel_info_state.info(&toplevel_handle);
@@ -211,6 +222,7 @@ fn start(conn: Connection) -> mpsc::Receiver<Event> {
             dmabuf_state,
             workspace_state: WorkspaceState::new(&registry_state, &qh), // Create before toplevel info state
             toplevel_info_state: ToplevelInfoState::new(&registry_state, &qh),
+            can_maximize: false,
             toplevel_manager_state: ToplevelManagerState::try_new(&registry_state, &qh),
             screencopy_state: ScreencopyState::new(&globals, &qh),
             registry_state,

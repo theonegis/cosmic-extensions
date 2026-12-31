@@ -8,6 +8,7 @@ mod panel;
 mod switcher;
 mod utils;
 mod view;
+mod window_state;
 
 use backend::{Cmd, Event, Handle, ToplevelInfo};
 use clap::Parser;
@@ -107,6 +108,7 @@ enum Msg {
 }
 
 struct Window {
+    checked: bool,
     handle: Handle,
     info: ToplevelInfo,
     image: Option<backend::CaptureImage>,
@@ -411,10 +413,28 @@ impl App {
                 let was_active =
                     pos.is_some_and(|i| self.windows[i].info.state.contains(&State::Activated));
                 let idx = switcher::focus_index(pos, was_active, active, self.windows.len());
+                // Skip initial enumeration on service restart and additional
+                // windows of the same app (including parentless dialogs).
+                let known = pos.is_some_and(|i| self.windows[i].checked);
+                let checked = known
+                    || !self.ready
+                    || self
+                        .windows
+                        .iter()
+                        .any(|w| w.handle != handle && w.info.app_id == app_id);
+                let normal = window_state::normal(&info);
+                if !checked
+                    && normal
+                    && !info.state.contains(&State::Maximized)
+                    && window_state::restore(&app_id)
+                {
+                    self.send(Cmd::Maximize(handle.clone()));
+                }
                 let image = pos.and_then(|i| self.windows.remove(i).image);
                 self.windows.insert(
                     idx,
                     Window {
+                        checked: checked || normal,
                         handle,
                         info,
                         image,
@@ -426,6 +446,14 @@ impl App {
                 }
             }
             Event::CloseToplevel(handle) => {
+                if let Some(w) = self.windows.iter().find(|w| w.handle == handle)
+                    && !self
+                        .windows
+                        .iter()
+                        .any(|other| other.handle != handle && other.info.app_id == w.info.app_id)
+                {
+                    window_state::save(&w.info);
+                }
                 self.windows.retain(|w| w.handle != handle);
                 if let Some(s) = &self.session {
                     if !s.active() && s.order[s.selected] == handle {
