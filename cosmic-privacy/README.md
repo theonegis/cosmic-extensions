@@ -1,6 +1,6 @@
 # COSMIC Privacy
 
-Rust 和 libcosmic 编写的顶栏隐私指示器，位于顶栏中央的天气组件之后。空闲时隐藏图标。麦克风、摄像头、画面捕获和键鼠控制使用不同的线框图标。Portal 截图保留约 5 秒提示，连续事件会续期。
+Rust 和 libcosmic 编写的顶栏隐私指示器，位于顶栏中央的天气组件之后。空闲时隐藏图标。麦克风、摄像头、共享屏幕、截图、键鼠控制、系统声音通过当前主题加载六枚单色图标，随面板明暗变化。安装 [Colloid-Tabler](https://github.com/theonegis/linux-config-tweak/tree/main/colloid-tabler-icons) 后使用 Tabler 线框图案。Portal 截图保留约 5 秒提示，连续事件会续期。
 
 ## 查看和管理
 

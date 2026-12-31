@@ -9,6 +9,15 @@ if [[ ${1:-} != --inside ]];then
     export PIPEWIRE_RUNTIME_DIR="$d" TEST_PANEL="$HOME/.local/lib/cosmic-panel-ime/cosmic-panel"
     mkdir -p "$d/data/applications"
 
+    if [[ -f "$HOME/.local/share/icons/Colloid-Tabler/index.theme" ]]; then
+        mkdir -p "$d/data/icons"
+        ln -s "$HOME/.local/share/icons/Colloid-Tabler" "$d/data/icons/"
+        for mode in Light Dark; do
+            theme="$XDG_CONFIG_HOME/cosmic/com.system76.CosmicTheme.$mode/v2"
+            mkdir -p "$theme"
+            echo '"Colloid-Tabler"' > "$theme/icon_theme"
+        done
+    fi
     export HOME="$d" COSMIC_BACKEND=winit LIBGL_ALWAYS_SOFTWARE=1 XDG_CURRENT_DESKTOP=COSMIC LANG=zh_CN.UTF-8
     deps=$PWD/../blur-app-shell/build/deps/usr
     export PATH="$PWD/target/release:$deps/bin:/usr/bin:/bin" LD_LIBRARY_PATH="$deps/lib/x86_64-linux-gnu"
@@ -43,7 +52,12 @@ import -window root "$d/idle.png"
 # UI fixture on a stock compositor. Portal and PipeWire parsers have separate tests.
 cosmic-privacy --status
 kill "$mon"; wait "$mon" || :; unset mon
-printf '{"active":[{"kind":"Shot","app":"fixture","pid":0,"via":"Portal","since":%s,"stream":null}],"recent":[],"unavailable":[]}\n' "$(date +%s)" >"$d/cosmic-privacy/status.tmp"
+python3 - <<'PYTHON' >"$d/cosmic-privacy/status.tmp"
+import json, time
+print(json.dumps(dict(active=[dict(kind=k, app="fixture", pid=0, via="Portal", since=int(time.time()), stream=None)
+                              for k in ("Mic", "Camera", "Screen", "Shot", "Control", "Audio")],
+                      recent=[], unavailable=[])))
+PYTHON
 mv "$d/cosmic-privacy/status.tmp" "$d/cosmic-privacy/status.json"
 for _ in {1..40}; do
     sleep .2

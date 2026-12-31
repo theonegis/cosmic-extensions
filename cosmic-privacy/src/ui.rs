@@ -50,40 +50,26 @@ pub struct App {
 }
 
 fn symbol(kind: Kind, size: u16) -> w::Icon {
-    let (dark, light, path) = match kind {
-        Kind::Mic => (
-            "#ffb35c",
-            "#ae5300",
-            "M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z M5 10v1a7 7 0 0 0 14 0v-1 M12 18v4 M9 22h6",
-        ),
-        Kind::Camera => (
-            "#55da9c",
-            "#007549",
-            "M5 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2 M15 10l6-4v12l-6-4",
-        ),
-        Kind::Screen => (
-            "#c6a0ff",
-            "#7439b3",
-            "M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2 M12 17v4 M8 21h8 M9 11l3-3 3 3 M12 8v6",
-        ),
-        Kind::Shot => (
-            "#c6a0ff",
-            "#7439b3",
-            "M3 8V5a2 2 0 0 1 2-2h3 M16 3h3a2 2 0 0 1 2 2v3 M21 16v3a2 2 0 0 1-2 2h-3 M8 21H5a2 2 0 0 1-2-2v-3 M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0",
-        ),
-        Kind::Control => ("#76baff", "#125da8", "M5 3l15 10-7 1 4 6-3 2-4-7-5 5z"),
-        Kind::Audio => (
-            "#ffb35c",
-            "#ae5300",
-            "M4 10v4 M8 6v12 M12 3v18 M16 7v10 M20 10v4",
-        ),
+    let name = match kind {
+        Kind::Mic => "microphone-sensitivity-high-symbolic",
+        Kind::Camera => "camera-web-symbolic",
+        Kind::Screen => "video-display-symbolic",
+        Kind::Shot => "screenshot-symbolic",
+        Kind::Control => "input-mouse-symbolic",
+        Kind::Audio => "audio-speakers-symbolic",
     };
-    let color = if cosmic::theme::is_dark() {
-        dark
-    } else {
-        light
-    };
-    icon::icon(icon::from_svg_bytes(format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24"><path d="{path}" stroke="{color}" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>"#).into_bytes())).size(size)
+    // Panel clients can start with Cosmic as their private fallback theme.
+    let outline = freedesktop_icons::lookup(name)
+        .with_theme("Colloid-Tabler")
+        .with_size(size)
+        .force_svg()
+        .with_cache()
+        .find()
+        .filter(|path| path.iter().any(|part| part == "Colloid-Tabler"));
+    match outline {
+        Some(path) => icon::icon(icon::from_path(path).symbolic(true)).size(size),
+        None => icon::from_name(name).size(size).icon(),
+    }
 }
 fn age(seconds: u64) -> String {
     if seconds < 60 {
