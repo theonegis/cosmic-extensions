@@ -28,10 +28,21 @@ def capture(page):
     if folder:
         subprocess.run(['import','-window',wid,str(Path(folder)/(page+'.png'))],check=True)
 capture('tools')
-for i,page in enumerate(('live','auto','patches','desktop','panel','apps'),1):
+for i,page in enumerate(('live','auto','patches','desktop','panel','apps','keys'),1):
     click(77,142+i*48)
     capture(page)
     if page=='live':
         click(867,244)  # Increase frequent apps, then save to the isolated HOME.
         click(925,244)
         assert (Path.home()/'.config/cosmic-search-light/frequent-count').read_text().strip()=='8'
+
+# Exercise the new keyboard page in the isolated profile, never the real desktop.
+click(919,419)
+click(887,470)
+tree=subprocess.check_output(['xwininfo','-root','-tree']).decode()
+dialog=re.search(r'\(has no name\): \("dam-gui" "dam-gui"\)\s+(\d+)x(\d+)\+(\d+)\+(\d+)',tree)
+assert dialog,tree
+dw,dh,dx,dy=map(int,dialog.groups())
+click((dx+dw*3//4-int(ox))//scale,(dy+dh-int(oy))//scale-17)
+for file in ('desktop-appearance-manager/shortcuts.ron','cosmic/com.system76.CosmicSettings.Shortcuts/v1/custom'):
+    assert 'key: "0"): LastWorkspace' in (Path.home()/'.config'/file).read_text()

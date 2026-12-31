@@ -4,6 +4,8 @@
 
 此仓库专门维护 COSMIC 的应用、扩展和补丁。搜索「DAM」或运行 `dam gui` 打开[桌面外观管理器](cosmic-dam/)。Linux 和应用的配置策略由 [linux-config-tweak](https://github.com/theonegis/linux-config-tweak/tree/main/cosmic) 维护。
 
+在 **DAM → 快捷键** 按组自定义跨屏操作。配合方向键，Super+Ctrl 移动光标，Super+Alt 移动窗口，Ctrl+Alt 同时移动两者。Super+0 到 Super+9 切换第 1 到第 10 个已有工作区。
+
 ## 开发与安装约定
 
 优先使用配置、公开协议及用户级扩展。运行时代码优先 Rust 或 C++，独立界面沿用 GTK 4，COSMIC 面板使用 libcosmic。复用现有进程和构建流程，部署 Release。常规更新不保留旧版本，明确有风险时才临时备份。详见[开发约定](AGENTS.md)。
@@ -12,7 +14,7 @@
 
 | 项目 | 功能 |
 | --- | --- |
-| [DAM 桌面外观管理器](cosmic-dam/) | 用一个入口管理按需工具、常驻功能、自动维护、源码补丁、桌面组件、顶栏组件与应用适配。采用 Rust 和 GTK 4，按页读取，关闭后不常驻。 |
+| [DAM 桌面外观管理器](cosmic-dam/) | 用一个入口管理按需工具、常驻功能、自动维护、源码补丁、桌面组件、顶栏组件、应用适配和快捷键。采用 Rust 和 GTK 4，按页读取，关闭后不常驻。 |
 | [Blur App Shell](blur-app-shell/) | 分别调整应用网格、Search Light 和 Switcher 的磨砂开关及底板不透明度。 |
 | [COSMIC Auto Build](cosmic-auto-build/) | 升级后逐项检查补丁，按需重建合成器、文件管理器、桌面图标和已接入的面板。支持原版回退与视觉回归测试。 |
 | [COSMIC App Grid](cosmic-app-grid/) | 按 `Super + Space` 或点击顶栏「应用程序」唤醒常驻的磨砂网格。每行 10 个应用，按行调整高度，最高占屏幕 80%。顶部可直接搜索，长名称悬停时原位展开。右键可立即隐藏图标，或勾选「固定到应用托盘」将应用加入 Dock。 |

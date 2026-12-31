@@ -20,10 +20,11 @@ fi
 panel="$HOME/.config/cosmic/com.system76.CosmicPanel.Panel/v1"
 mkdir -p "$HOME/.local/bin" "$panel" "$HOME/.config/desktop-appearance-manager"
 cfg="$PWD/../../linux-config-tweak/cosmic"
-cp "$cfg/profile.toml" "$HOME/.config/desktop-appearance-manager/"
+cp "$cfg/shortcuts.ron" "$cfg/profile.toml" "$HOME/.config/desktop-appearance-manager/"
 ln -s "$cfg/desktop-appearance-manager" "$HOME/.local/bin/dam"
 echo 'Some((["local.cosmic.AppControl"],["local.Tabler.TopbarPower"]))' > "$panel/plugins_wings"
 echo 'Some(["local.Tabler.TopbarWeather","local.cosmic.Privacy"])' > "$panel/plugins_center"
+"$HOME/.local/bin/dam" maintain-shortcuts
 target/release/dam-gui & pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 sleep 1

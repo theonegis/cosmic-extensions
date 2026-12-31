@@ -12,7 +12,7 @@ use std::{
     rc::Rc,
 };
 
-const PAGES: [(&str, &str, &str, &str); 7] = [
+const PAGES: [(&str, &str, &str, &str); 8] = [
     (
         "tools",
         "按需工具",
@@ -54,6 +54,12 @@ const PAGES: [(&str, &str, &str, &str); 7] = [
         "应用适配",
         "application-x-executable-symbolic",
         "按应用管理专项修复、启动后端与自动适配。手动修改的启动项会受到保护。",
+    ),
+    (
+        "keys",
+        "快捷键",
+        "input-keyboard-symbolic",
+        "按组更改方向键和数字键。没有相邻屏幕或目标工作区时，当前画面保持不变。",
     ),
 ];
 type Args = Vec<String>;
@@ -238,7 +244,12 @@ impl Ui {
         menu: Option<&gtk::Popover>,
     ) {
         let name = action["label"].as_str().unwrap_or_default();
-        let title = format!("{} · {name}", item["title"].as_str().unwrap_or_default());
+        let title = item["title"].as_str().unwrap_or_default();
+        let title = if item["menu"].is_string() {
+            format!("更改 {title}？")
+        } else {
+            format!("{title} · {name}")
+        };
         let kind = action["kind"].as_str().unwrap_or_default().to_owned();
         let confirm = action["confirm"].as_str().unwrap_or_default().to_owned();
         let args: Args = action["args"]
@@ -349,23 +360,31 @@ impl Ui {
                 line.append(&state);
             }
             let actions = v["actions"].as_array().unwrap();
-            if let Some(a) = actions.first() {
+            let menu_label = field("menu");
+            let mut choices = actions.iter();
+            if menu_label.is_empty()
+                && let Some(a) = choices.next()
+            {
                 self.button(v, a, &line, None);
             }
-            if actions.len() > 1 {
+            if choices.len() > 0 {
                 let pop = gtk::Popover::new();
                 let list = gtk::Box::new(Vertical, 3);
-                for a in &actions[1..] {
+                for a in choices {
                     self.button(v, a, &list, Some(&pop));
                 }
                 pop.set_child(Some(&list));
                 let menu = gtk::MenuButton::builder()
-                    .icon_name("view-more-symbolic")
                     .popover(&pop)
                     .valign(gtk::Align::Center)
-                    .tooltip_text("更多操作")
                     .build();
-                menu.add_css_class("flat");
+                if menu_label.is_empty() {
+                    menu.set_icon_name("view-more-symbolic");
+                    menu.set_tooltip_text(Some("更多操作"));
+                    menu.add_css_class("flat");
+                } else {
+                    menu.set_label(menu_label);
+                }
                 line.append(&menu);
             }
             section.append(&line);
