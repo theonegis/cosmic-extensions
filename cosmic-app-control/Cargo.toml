@@ -1,0 +1,17 @@
+[package]
+name = "cosmic-app-control"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+
+[dependencies]
+libcosmic = { git = "https://github.com/pop-os/libcosmic", default-features = false, features = ["applet", "single-instance"] }
+freedesktop-desktop-entry = "0.8.1"
+freedesktop-icons = { package = "cosmic-freedesktop-icons", git = "https://github.com/pop-os/freedesktop-icons" }
+log = "0.4"
+libc = "0.2"
+shlex = "2"
+tokio = { version = "1", features = ["time"] }
+
+[profile.dev]
+debug = 0

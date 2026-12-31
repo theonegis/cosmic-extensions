@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Running Applications
+Name[zh_CN]=运行中的应用
+Comment=Inspect, force quit or restart a running application
+Comment[zh_CN]=查看、强制退出或重启正在运行的应用
+Exec=cosmic-app-control
+Icon=utilities-system-monitor-symbolic
+Categories=Utility;
+OnlyShowIn=COSMIC;
+NoDisplay=true
+X-CosmicApplet=true
+X-HostWaylandDisplay=true
+X-OverflowPriority=5
