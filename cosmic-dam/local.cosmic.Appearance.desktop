@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Desktop Appearance Manager
+Name[zh_CN]=桌面外观管理器 DAM
+GenericName=Desktop Appearance Manager
+Comment=Control desktop extensions, app settings and maintenance
+Comment[zh_CN]=管理应用适配、桌面与顶栏组件、系统补丁和自动维护
+Icon=local.cosmic.Appearance
+Exec=@HOME@/.local/bin/dam gui
+Terminal=false
+Categories=Settings;DesktopSettings;
+Keywords=DAM;COSMIC;Widgets;Appearance;Theme;Font;桌面;外观;主题;字体;磨砂;隐私;小组件;顶栏;
+OnlyShowIn=COSMIC;

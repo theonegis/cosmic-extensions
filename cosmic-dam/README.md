@@ -1,0 +1,37 @@
+# DAM · Desktop Appearance Manager
+
+![DAM](local.cosmic.Appearance.svg)
+
+在 COSMIC 的应用网格搜索「DAM」，或执行 `~/.local/bin/dam gui`。左上角与应用网格共用同一枚 SVG。窗口按页读取当前配置，搜索框仅筛选本页。点击右侧的更多按钮可查看其余操作和日志。关闭窗口不会停止已启用的服务，GUI 本身不常驻。
+
+## 安装
+
+使用普通桌面账户。依赖 Rust 2024 工具链、GTK 4.12 或更新版及开发文件、pkg-config、Python 3、desktop-file-utils 和 gtk-update-icon-cache。先安装 [DAM 配置与命令行](https://github.com/theonegis/linux-config-tweak/tree/main/cosmic)。两个仓库并排放置时，从本目录执行以下命令。
+
+```sh
+# 已安装 DAM 的用户仅更新接口。首次部署时去掉 --hub-only。
+(cd ../../linux-config-tweak/cosmic && ./install.sh --hub-only)
+./build.sh
+python3 -B install.py
+~/.local/bin/dam gui
+```
+
+安装程序核验 Release 二进制与后端接口，沿用 `local.cosmic.Appearance.desktop`。合并应用背景模糊、隐私活动和桌面小组件的旧菜单项时，会核对文件名、启动命令和目标程序。保留顶栏小程序、用户自定义命令和独立程序。未部署 DAM 时，各组件仍可独立安装。
+
+## 从哪里开始
+
+| 页面 | 可以做什么 |
+| --- | --- |
+| 按需工具 | 预检或统一图标尺寸，扫描新应用，查看性能、外观和操作记录，按需生成恢复点。 |
+| 常驻功能 | 管理登录服务，设置 Search Light 常用应用数，打开面板磨砂和隐私权限窗口。 |
+| 自动维护 | 管理配置变化和更新触发的维护工作，检查单项任务和日志。 |
+| 源码补丁 | 核对补丁，提交升级检查，按需切换受支持的加载开关。暂停维护会保留已安装补丁。 |
+| 桌面组件 | 添加或移除天气、月历、系统监控和设备状态卡片，保留卡片位置。 |
+| 顶栏组件 | 按左、中、右加载已安装的小程序。卸载仅从顶栏移除，保留程序和配置。 |
+| 应用适配 | 管理单个应用的专项修复或启动方式。WPS 的选项主题、系统光标由各组件共用，完全退出 WPS 后重新启动生效。 |
+
+任务和配置由 `dam` 处理。窗口不自行修改系统文件，不会在打开页面时编译补丁。系统级操作可能请求授权。桌面组件及专项修复需要先安装对应扩展。终端界面可用 `dam tui` 打开。
+
+## 检查
+
+构建后运行 `python3 -B -m unittest` 验证入口清理。运行 `./test.sh` 在临时用户目录、Xvfb 和独立会话总线上切换七个页面，并验证从界面修改常用应用数。需要两个并排的仓库、Xvfb、xauth、xwininfo、libXtst 和 dbus-run-session。设置 `DAM_TEST_SCALE=2` 可测试双倍缩放。可用 `DAM_TEST_IMAGES` 指向已有目录保存测试截图，需要 ImageMagick。
