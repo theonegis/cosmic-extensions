@@ -57,7 +57,6 @@ for asset in policy/*; do
    install -m644 "$asset" "$base/policy/"
  fi
 done
-chmod 755 "$base/policy/terminal-build"
 state="$HOME/.local/state/desktop-appearance-manager"
 mkdir -p "$state/alerts" "$state/resources"
 chmod 700 "$state/alerts" "$state/resources"
@@ -161,7 +160,6 @@ install -m644 units/dam-performance.* units/dam-batch@.service units/dam-events@
 for builder in cosmic-local-build@ desktop-repair@; do
   install -Dm644 units/cosmic-local-build@.service.d/dam-report.conf "$units/$builder.service.d/dam-report.conf"
 done
-install -Dm644 units/dam-policy@terminal.service.d/dam-report.conf "$units/dam-policy@terminal.service.d/dam-report.conf"
 # Keep older locally installed theme variants intact. Only splice into known scripts.
 python3 -B -m dam.icon_resources
 # Leave an explicitly paused Bennu task paused on reinstall.
@@ -257,7 +255,7 @@ if [[ -f "$HOME/.config/input-remapper-2/presets/AT Translated Set 2 keyboard/Ca
  systemctl --user enable --now dam-caps.path dam-caps.timer
  systemctl --user start dam-caps.service
 fi
-jobs=(dam-policy@{fonts,cursor,theme,flatpak,app-profiles,terminal,fcitx,session} dam-audit@{shell,boot,mirrors})
+jobs=(dam-policy@{fonts,cursor,theme,flatpak,app-profiles,fcitx,session} dam-audit@{shell,boot,mirrors})
 for job in "${jobs[@]}";do
  systemctl --user enable --now "$job.path" "$job.timer"
 done

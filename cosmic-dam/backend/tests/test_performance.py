@@ -20,7 +20,6 @@ class TestPerf(TestCase):
         self.assertIn('15min',files['dam-keyboards.timer'])
         self.assertIn('dam-batch@theme.service',files['dam-policy@theme.timer'])
         self.assertEqual(files['dam-policy@fonts.timer'],files['dam-policy@theme.timer'])
-        self.assertNotIn('dam-policy@terminal.service',[k for k in files if 'dam-batch' in files[k]])
         self.assertNotIn('dam-window.service',files)
     def test_skipped_current_greeter(self):
         from dam import system

@@ -165,19 +165,3 @@ def pending_report():
     except Exception:
         files[int(periodic)].touch()
         raise
-
-
-def finish_policy(key, result):
-    # The half-hour timer also checks unchanged binaries. Keep the final result
-    # of each rebuild, all failures, and the first successful recovery.
-    if key != 'terminal':
-        raise ValueError('未知构建任务')
-    root = health.STATE
-    lib = Path.home()/'.local/lib'
-    binary = lib/'cosmic-term-overlay/cosmic-term'
-    files = (root/'packages'/key, root/(key+'-version'),root/'native'/(key+'.json'), binary)
-    signature = json.dumps([result,*map(metadata,files)]).encode()
-    last = root/'events'/('result-'+key)
-    if result != 'success' or not last.is_file() or last.read_bytes()!=signature:
-        (root/'report.pending').touch()
-        put(last,signature)

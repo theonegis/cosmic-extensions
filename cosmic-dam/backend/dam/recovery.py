@@ -36,7 +36,7 @@ TREES = [
     'blur-app-shell','cosmic-auto-build','cosmic-colloid-icons','cosmic-icon-fix','cosmic-input-memory',
     'cosmic-local-build','cosmic-native-drag','cosmic-notification-style','cosmic-panel-ime',
     'cosmic-quicklook','cosmic-quickshot','cosmic-app-grid','cosmic-search-light','cosmic-show-desktop',
-    'cosmic-tabler-icons','cosmic-term-overlay','cosmic-wowtype-settings','desktop-appearance-manager',
+    'cosmic-tabler-icons','cosmic-wowtype-settings','desktop-appearance-manager',
     'desktop-repair','unite-app-icons','wps-fcitx5','wps-xwayland',
     'dam-greeter-us')]
 PATTERNS = [

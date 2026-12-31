@@ -6,10 +6,10 @@ from . import system, policy, widgets, shortcuts
 from .engine import Manager, FAMILIES, put
 
 PATCHES = {'comp','files','panel','workspaces','drag','tabler','bennu','fcitx-wps',
-           'fcitx-tray','greeter-us','terminal','warp','notifications'}
+           'fcitx-tray','greeter-us','warp','notifications'}
 PROFILES = {'qq':'qq','chatgpt':'chatgpt','wemeetapp':'wemeetapp',
             'aurora-pdf':'aurora-pdf','ai.storyteller.wordcraft':'wordcraft'}
-APP_TASKS = {'dev.warp.Warp':'warp','wechat':'wechat','com.system76.CosmicTerm':'terminal',
+APP_TASKS = {'dev.warp.Warp':'warp','wechat':'wechat',
              'com.system76.CosmicFiles':'files','com.system76.CosmicWorkspaces':'workspaces'}
 WPS = ('wps-office-wps','wps-office-et','wps-office-wpp','wps-office-pdf')
 FLAGS = {

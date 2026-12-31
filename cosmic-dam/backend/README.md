@@ -123,7 +123,7 @@ Fcitx 5 的[用户级托盘补丁](maintenance/scripts/cosmic-wowtype-settings/)
 
 ### 升级和归档
 
-相关包变化、包检查失败和构建结束（成功或失败）由 dam-report.path 合并触发 dam-report.service。终端的定期核对在产物和结果均未变化时跳过报告。归档请求复用这次核验。核验期间收到的构建结果会触发下一轮。报告记录下次启动的候选程序，当前运行中的程序不受影响。版本或核心状态变化会留下带时间戳的历史报告。视觉对照使用定制的合成器、桌面图标、Switcher、Search Light 的 Rust 浮层和应用背景模糊设置程序。检测到这些程序变化时提示重测，完整测试按需运行。
+相关包变化、包检查失败和构建结束（成功或失败）由 dam-report.path 合并触发 dam-report.service。归档请求复用这次核验。核验期间收到的构建结果会触发下一轮。报告记录下次启动的候选程序，当前运行中的程序不受影响。版本或核心状态变化会留下带时间戳的历史报告。视觉对照使用定制的合成器、桌面图标、Switcher、Search Light 的 Rust 浮层和应用背景模糊设置程序。检测到这些程序变化时提示重测，完整测试按需运行。
 
 首次安装新版 cosmic-auto-build 后，用 `dam visual --baseline` 显式建立基准。之后直接用 `dam visual` 做比较。确认界面变化符合预期后，才用 --baseline 切换基准。上次成功的图片仍留在原目录中。测试失败不会替换基准。
 
@@ -184,7 +184,7 @@ dam enable scan
 | Super + Q / H / M | 关闭当前窗口 / 最小化 / 最大化或恢复 |
 | Ctrl + Space | Fcitx 5 切换输入法，保留 Caps 短按映射 |
 | Super + E / A / B | Bennu 文件管理器 / 工作区概览 / Google Chrome |
-| Super + Enter / T | Warp（沿用 Wayland 与动态圆角脚本）/ COSMIC 终端 |
+| Super + Enter | Warp（沿用 Wayland 与动态圆角脚本） |
 | Super + I / Tab | 系统设置 / 打开应用切换器 |
 | Alt + Tab | 安装 Switcher 后显示窗口预览，否则按固定顺序切换 |
 | Super + S | 交互式截图 |
@@ -214,7 +214,6 @@ Super+E 使用 `bennu --show`，未运行时启动，已有窗口时将其带到
 | fonts、cursor、theme | COSMIC 和 GTK 字体、光标、Colloid 明暗主题、12 px 卡片圆角（普通窗口为 16 px）、旧版 CosmicTk 字体链接、三指拖动启动入口 |
 | flatpak | 全局 Fontconfig、已有 GTK 只读共享和 Status Hub 字体兼容 |
 | app-profiles | 保留桌面文件其他字段，修复 QQ、腾讯会议、ChatGPT、Aurora PDF 启动参数和 WordCraft 的 displayServer。腾讯会议优先使用原生 Wayland，保留会议链接参数，缺少 Wayland 环境或插件时回退到厂商脚本 |
-| terminal | Maple Mono NF CN、Wayland、菜单补丁和本机二进制缓存。包版本变化后通过 APT 取对应源码，使用 Rust stable 和源码包内的依赖编译。若上游接口改变，将保留原文件并记录失败 |
 | fcitx | 开机启动、Qt 与 XMODIFIERS、英文及 WowType 顺序、按应用共享输入状态。保留额外输入法。若 WPS 已将 D-Bus 指向可执行的 fcitx5-wps，登录也使用相同入口。其他自定义登录命令保持原样 |
 | memory | 新应用默认英文，同一应用的多个窗口共享状态。匿名 Wayland 输入框按 COSMIC 应用标识记忆，输入框稍晚获得焦点也会重试。关闭应用最后一个窗口或重启服务会清空相应记忆。可用 `dam logs memory` 查看应用标识和输入法变化 |
 | session | COSMIC 中文优先、个人账户语言、Zsh 英文消息和关机终端日志转发。不会自动修改默认 Shell 或插件 |
@@ -310,7 +309,6 @@ DAM 维护页的 `switcher` 管理已有的 `cosmic-switcher.service`，`window`
 | --- | --- |
 | COSMIC 合成器、面板、文件管理器 | 由 cosmic-auto-build 逐个检查正反向补丁，文件默认打开方式另有行为测试。不同写法的等效修复不一定能识别 |
 | Bennu | 在独立桌面验证隐藏规则、显示隐藏文件和实时重读 |
-| COSMIC Terminal | 在临时 HOME、私有 D-Bus、Xvfb 和 Wayland 下启动原版与 Fcitx。确认键盘已由输入法接管，点击文件菜单新建标签，核实第二个 shell。识别不到菜单会留待重试，保留字体和启动参数 |
 | 微信 | HarfBuzz 验证独立数字、十个键帽和 Emoji 组合。只有官方字体满足要求且 Fontconfig 匹配通过，才停止引用私有 Emoji 字体。保留中文、英文和输入法配置。此项不推测闭源编辑器内部行为 |
 | 通知和通知历史 | 对照同版本源码逐项处理正文、富文本、中文字体与圆角。所有目标已满足时独立组件直接使用发行版。Tabler 仍构建其他图标。遇到无法匹配的结构停止发布 |
 | 触控板手势 | `drag` 分别验证三指拖动和五指捏合，仅应用仍需要的补丁。四指横滑切换工作区，上滑打开总览，下滑最小化当前窗口 |

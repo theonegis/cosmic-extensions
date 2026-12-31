@@ -5,7 +5,6 @@ from pathlib import Path
 import re
 import subprocess as sp
 
-from .engine import put
 
 SEQUENCES = [str(d)+'\ufe0f\u20e3' for d in range(10)] + ['🎉','👍🏽','😀']
 
@@ -16,35 +15,6 @@ def digit_free(plain, emoji):
     return (plain.split() == ['0123456789:'] + ['0']*10 and len(rows) == len(SEQUENCES)
             and all(re.fullmatch(re.escape(s)+r': [1-9][0-9]*', row)
                     for s,row in zip(SEQUENCES,rows)))
-
-
-def menu(record, fingerprint, run):
-    key = fingerprint()
-    try:
-        previous = json.loads(record.read_bytes())
-        if (isinstance(previous,dict) and previous.get('key') == key
-                and previous.get('decision') in ('tested','apply')):
-            return previous['decision']
-    except (ValueError,OSError):
-        pass
-    result = run()
-    if fingerprint() != key:
-        raise ValueError('终端或输入法在测试期间发生变化')
-    decision = {'pass':'tested','fail':'apply'}.get(result,'unknown')
-    if decision != 'unknown':
-        put(record,json.dumps(dict(key=key,decision=decision)).encode())
-    return decision
-
-
-def terminal_key():
-    from . import bennu_probe
-    paths = [Path('/usr/bin')/n for n in ('cosmic-term','cosmic-comp','fcitx5')]
-    paths += list(Path('/usr/lib').glob('*/fcitx5/libwaylandim.so'))
-    def stamp(p):
-        s = p.stat()
-        return (str(p),s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns)
-    content = repr([stamp(p) for p in paths]).encode()
-    return hashlib.sha256(content+Path(bennu_probe.__file__).read_bytes()).hexdigest()
 
 
 def summary(home):
@@ -74,15 +44,6 @@ def summary(home):
         return '，'.join(names[k]+'·'+kinds.get(str(data[k]),pending) for k in names if k in data) or pending
 
     rows = {}
-    if Path('/usr/bin/cosmic-term').exists():
-        menu_data = read(root/'terminal.json')
-        rows['终端菜单'] = pending
-        try:
-            if menu_data.get('key')==terminal_key():
-                rows['终端菜单'] = {'tested':'官方版可新建标签','apply':'官方菜单立即关闭，需补丁'}.get(
-                    str(menu_data.get('decision')), pending)
-        except OSError:
-            pass
     for task,label,target in [('wechat','微信 Emoji 字体',home/'.config/wechat-fonts/fonts.conf'),
                               ('notifications','通知弹窗',home/'.local/bin/cosmic-notifications')]:
         data = read(root/(task+'.json'))

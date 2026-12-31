@@ -2,8 +2,6 @@
 FCITX = ('fcitx5', 'fcitx5-modules:amd64', 'libfcitx5core7:amd64',
          'libfcitx5config6:amd64', 'libfcitx5utils2:amd64')
 RECIPES = {
-    'dam-policy@terminal': (('cosmic-term', 'fcitx5', 'cosmic-comp'),
-        '%h/.local/bin/dam maintain-policy terminal'),
     'cosmic-local-build@drag': (('libinput10:amd64', 'cosmic-comp'),
         '%h/.local/lib/cosmic-local-build/build drag'),
     'cosmic-local-build@tabler': (('cosmic-applets',),

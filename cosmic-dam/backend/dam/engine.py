@@ -24,7 +24,6 @@ SPECIAL = {
     "aurora-pdf": "Aurora PDF · GPUI 缩放",
     "chatgpt": "ChatGPT · 原生 Wayland",
     "dev.warp.Warp": "Warp · 动态圆角",
-    "com.system76.CosmicTerm": "COSMIC Terminal · Wayland 与输入法",
     "com.system76.CosmicAppletNetwork": "Wi-Fi · 信号强度",
     "local.cosmic.Appearance": "外观管理器",
 }

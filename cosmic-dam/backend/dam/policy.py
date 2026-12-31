@@ -20,7 +20,6 @@ USER = {
     'theme': ('COSMIC 主题','Colloid Tabler 图标、系统圆角和父主题资源'),
     'flatpak': ('Flatpak 外观','字体、图标及 Status Hub 兼容配置'),
     'app-profiles': ('应用专项配置','QQ、腾讯会议、ChatGPT、Aurora PDF 和 WordCraft'),
-    'terminal': ('COSMIC Terminal','Wayland 菜单补丁和版本适配'),
     'fcitx': ('Fcitx 基础环境','开机启动、输入法顺序、按应用记忆和输入环境'),
     'session': ('桌面与终端语言','中文界面、终端英文和关机日志重定向'),
 }
@@ -323,68 +322,9 @@ def fcitx_order(text):
     return field(text,'Groups/0','DefaultIM','wowtype')
 
 
-def terminal(p):
-    path=p.lib/'cosmic-term-overlay'
-    binary=path/'cosmic-term'
-    stamp=p.store/'terminal-version'
-    version=out('dpkg-query','-W','-f='+'$'+'{source:Version}','cosmic-term')
-    if not version or not Path('/usr/bin/cosmic-term').exists():
-        raise ValueError('COSMIC Terminal 软件包未就绪')
-    from .shared import Digest
-    sha=Digest()
-    key=version+' '+sha(DATA/'terminal-patch.py')+' '+sha(DATA/'terminal-build')
-    from . import native, bennu_probe
-    record=p.store/'native/terminal.json'
-    stock=Path('/usr/bin/cosmic-term')
-    key_now=native.terminal_key()
-    decision=native.menu(record,native.terminal_key,lambda: bennu_probe.probe(stock,'terminal'))
-    script=template('cosmic-term',p.h)
-    if decision=='tested':
-        script='#!/bin/sh\nexec /usr/bin/cosmic-term "$@"\n'
-    else:
-        terminal_overlay(p,path,binary,stamp,version,sha,key)
-        # Never start a stale overlay in the interval between apt and maintenance.
-        stat=out('stat','-Lc','%i:%s:%Y:%Z',str(stock))
-        if not re.fullmatch(r'[0-9:]+',stat):
-            raise ValueError('无法核实终端版本')
-        script=script.replace('if [ -n ',f'if [ "$(stat -Lc %i:%s:%Y:%Z /usr/bin/cosmic-term)" = "{stat}" ] && [ -n ')
-    if native.terminal_key()!=key_now or version!=out('dpkg-query','-W','-f='+'$'+'{source:Version}','cosmic-term'):
-        raise ValueError('终端测试期间软件包已变化')
-    p.write(p.bin/'cosmic-term',script,0o755)
-    p.launcher('com.system76.CosmicTerm')
-    p.write(p.cosmic/'com.system76.CosmicTerm/v1/font_name','"'+p.a['mono']+'"\n')
-    print('终端原生菜单检查',version,decision)
-
-
-def terminal_overlay(p,path,binary,stamp,version,sha,key):
-    digest=sha(binary) if binary.is_file() else ''
-    if (not stamp.exists() and version=='1.12.0~1797952096~26.04~d40b703' and
-            digest=='fc281467a50d44586ccc3ac45db140e9ca4070c9efba5671ceadd3a708269691'):
-        put(stamp,(key+' '+digest).encode())
-    saved=p.assets/'cosmic-term'
-    if (not digest or p.text(stamp)!=key+' '+digest) and saved.is_file() and p.text(stamp)==key+' '+sha(saved):
-        p.write(binary,saved.read_bytes(),0o755)
-        digest=sha(binary)
-    if not digest or p.text(stamp)!=key+' '+digest or not os.access(binary,os.X_OK):
-        cache=p.h/'.cache/dam-terminal'
-        cache.mkdir(parents=True,exist_ok=True)
-        with tempfile.TemporaryDirectory(dir=cache) as temp:
-            run(DATA/'terminal-build',version,cwd=temp)
-            new=Path(temp)/'cosmic-term'
-            if not new.is_file() or version!=out('dpkg-query','-W','-f='+'$'+'{source:Version}','cosmic-term'):
-                raise ValueError('构建过程中软件包已变化')
-            p.write(binary,new.read_bytes(),0o755)
-            p.write(path/'menu.patch',(Path(temp)/'menu.patch').read_bytes())
-            put(stamp,(key+' '+sha(binary)).encode())
-    if not saved.is_file() or sha(saved)!=sha(binary):
-        put(saved,binary.read_bytes(),0o700)
-
-
 def maintain(key):
     p=Policy(Path.home())
-    if key=='terminal':
-        terminal(p)
-    elif key in USER:
+    if key in USER:
         getattr(p,key.replace('-','_'))()
     else:
         raise ValueError('未知任务')

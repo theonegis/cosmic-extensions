@@ -33,11 +33,11 @@ class TestDispatch(TestCase):
             installed['cosmic-comp'] = 'unpacked\t2'
             self.assertEqual(p.publish(installed, 3, root), [])
             installed['cosmic-comp'] = 'installed\t2'
-            self.assertEqual(set(p.publish(installed, 4, root)), {'comp','drag','terminal'})
+            self.assertEqual(set(p.publish(installed, 4, root)), {'comp','drag'})
             del installed['cosmic-files']
             self.assertEqual(p.publish(installed, 5, root), ['files'])
             installed['fcitx5'] = 'installed\t1'
-            self.assertEqual(set(p.publish(installed, 6, root)), {'terminal', 'fcitx-tray','fcitx-wps'})
+            self.assertEqual(set(p.publish(installed, 6, root)), {'fcitx-tray','fcitx-wps'})
 
     def test_quiet_snapshot(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(p,'STATE',Path(tmp)), \
@@ -63,7 +63,7 @@ class TestDispatch(TestCase):
             package = {'cosmic-comp':'installed\t1'}
             p.publish(package,1,Path(tmp))
             (Path(tmp)/'cosmic-comp.list').touch()
-            self.assertEqual(set(p.publish(package,1,Path(tmp))),{'comp','drag','terminal'})
+            self.assertEqual(set(p.publish(package,1,Path(tmp))),{'comp','drag'})
             self.assertEqual(stamp.call_args_list.count(mock.call('cosmic-comp','installed\t1')),2)
 
     def test_single_user_package_watcher(self):

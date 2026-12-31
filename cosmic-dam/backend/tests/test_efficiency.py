@@ -51,7 +51,7 @@ class TestEfficiency(TestCase):
         d['fcitx5']='installed\t2'
         packages.publish(d,3,self.root)
         changed={p.name for p in self.root.iterdir() if old.get(p.name)!=p.read_bytes()}
-        self.assertTrue({'fcitx','terminal','fcitx-tray','fcitx-wps'}<=changed)
+        self.assertTrue({'fcitx','fcitx-tray','fcitx-wps'}<=changed)
         self.assertFalse(changed & {'flatpak','fonts','cursor','icons','mirrors','session'})
 
     def test_reinstall(self):
@@ -61,12 +61,12 @@ class TestEfficiency(TestCase):
             d={'cosmic-comp':'installed\t1'}
             packages.publish(d, 1, self.root)
             (info/'cosmic-comp.list').write_text('x')
-            self.assertEqual(set(packages.publish(d,2,self.root)),{'comp','drag','terminal'})
+            self.assertEqual(set(packages.publish(d,2,self.root)),{'comp','drag'})
 
     def test_watcher_only(self):
         for k in ('shortcuts','dwt'):
             self.assertEqual(system.triggers(k),['dam-'+k+'.path'])
-        self.assertEqual(len(performance.BUILD),14)
+        self.assertNotIn('dam-policy@terminal',performance.BUILD)
         self.assertIn('cosmic-local-build@fcitx-tray', performance.BUILD)
         self.assertIn('cosmic-local-build@privacy', performance.BUILD)
 
@@ -270,17 +270,3 @@ class TestEfficiency(TestCase):
             with mock.patch.object(d.time,'time',return_value=d.time.time()+3600):
                 d.dispatch('catchup')
             self.assertEqual(scan.call_count,2)
-
-    def test_unchanged_periodic_check_and_failure_recovery(self):
-        from dam import dispatch as d
-        marker=self.root/'report.pending'
-        with mock.patch.object(d.health,'STATE',self.root),mock.patch.object(
-                d,'metadata',return_value=None):
-            d.finish_policy('terminal','success')
-            marker.unlink()
-            d.finish_policy('terminal','success')
-            self.assertFalse(marker.exists())
-            d.finish_policy('terminal','exit-code')
-            marker.unlink()
-            d.finish_policy('terminal','success')
-            self.assertTrue(marker.exists())

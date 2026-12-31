@@ -15,7 +15,6 @@ def main():
     for action in ('status','apps','tasks','scan','watch','maintain-dwt',*handlers,'backup','events','tui'):
         sub.add_parser(action)
     sub.add_parser('dispatch').add_argument('group')
-    sub.add_parser('finish-policy').add_argument('key')
     sub.add_parser('seed-events')
     sub.add_parser('pending-report')
     sub.add_parser('schedule-packages')
@@ -66,10 +65,9 @@ def main():
             return
         print(health.report(periodic=a=='archive'))
         return
-    if a in ('dispatch','seed-events','pending-report','finish-policy'):
+    if a in ('dispatch','seed-events','pending-report'):
         from . import dispatch
         if a=='dispatch':dispatch.dispatch(args.group)
-        elif a=='finish-policy':dispatch.finish_policy(args.key,os.environ.get('SERVICE_RESULT','unknown'))
         elif a=='seed-events':dispatch.seed()
         else:dispatch.pending_report()
         return

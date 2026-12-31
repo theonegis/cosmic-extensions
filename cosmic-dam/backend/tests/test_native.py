@@ -15,23 +15,6 @@ class NativeTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.home = Path(temp.name)
 
-    def test_terminal_upgrade_and_regression(self):
-        saved = self.home/'record'
-        run = Mock(side_effect=['fail', 'pass', 'fail'])
-        for key, expected in [('old','apply'), ('fixed','tested'), ('fixed','tested'), ('regression','apply')]:
-            self.assertEqual(native.menu(saved, lambda: key, run), expected)
-        self.assertEqual(run.call_count, 3)
-
-    def test_unknown_does_not_retire_or_poison_cache(self):
-        saved = self.home/'record'
-        saved.write_text('[]')
-        self.assertEqual(native.menu(saved, lambda:'id', lambda:'unknown'), 'unknown')
-        self.assertEqual(native.menu(saved, lambda:'id', lambda:'pass'), 'tested')
-        changed = Mock(side_effect=['next','during'])
-        with self.assertRaises(ValueError):
-            native.menu(saved, changed, lambda:'pass')
-        self.assertEqual(json.loads(saved.read_text())['key'], 'id')
-
     def test_font_no_plain_digits_and_all_sequences(self):
         samples = native.SEQUENCES
         ok = '\n'.join(s+': 15' for s in samples)
@@ -86,26 +69,3 @@ class NativeTests(unittest.TestCase):
         result = native.summary(self.home)
         self.assertEqual(result['微信 Emoji 字体'],'待核验')
         self.assertEqual(result['通知弹窗'],'待核验')
-
-    def test_terminal_switch_keeps_font_and_resumes_overlay(self):
-        from unittest.mock import patch
-        from dam import policy
-        p = Mock()
-        p.h = self.home
-        p.store = self.home
-        p.lib = self.home/'lib'
-        p.bin = self.home/'bin'
-        p.cosmic = self.home/'cosmic'
-        p.a = {'mono':'Maple Mono NF CN'}
-        with patch.object(policy, 'out', return_value='123'), \
-             patch.object(native,'terminal_key',return_value='id'), \
-             patch.object(native,'menu',side_effect=['tested','apply']), \
-             patch.object(policy,'terminal_overlay') as overlay, \
-             patch.object(Path,'exists',return_value=True):
-            policy.terminal(p)
-            overlay.assert_not_called()
-            self.assertNotIn('overlay', p.write.call_args_list[0].args[1])
-            policy.terminal(p)
-            overlay.assert_called_once()
-            self.assertIn('overlay', p.write.call_args_list[2].args[1])
-            self.assertEqual(p.write.call_args_list[1],p.write.call_args_list[3])
