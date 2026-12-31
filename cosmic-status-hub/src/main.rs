@@ -10,6 +10,7 @@ use cosmic::{
     surface::action::{app_popup, destroy_popup},
     widget::{self as w, button, icon, text},
 };
+use iced::core::text::{Ellipsize, EllipsizeHeightLimit, Wrapping};
 use model::*;
 #[derive(Debug, Clone)]
 enum Msg {
@@ -26,6 +27,8 @@ enum Msg {
     Manage,
     Act(String, Action),
     Edit(Key, Change),
+    Hover(String, bool),
+    LeaveList,
 }
 #[derive(Debug, Clone, Default)]
 enum Page {
@@ -39,6 +42,7 @@ struct App {
     core: Core,
     popup: Option<Id>,
     items: Vec<Item>,
+    hovered: Option<String>,
     settings: Settings,
     page: Page,
     menu: Option<Vec<Entry>>,
@@ -67,7 +71,17 @@ impl cosmic::Application for App {
         )
     }
     fn subscription(&self) -> Subscription<Msg> {
-        Subscription::run(bus::watch)
+        let tray = Subscription::run(bus::watch);
+        if self.hovered.is_none() {
+            return tray;
+        }
+        Subscription::batch([
+            tray,
+            iced::event::listen_with(|event, _, _| {
+                matches!(event, iced::Event::Mouse(iced::mouse::Event::CursorLeft))
+                    .then_some(Msg::LeaveList)
+            }),
+        ])
     }
     fn on_close_requested(&self, id: Id) -> Option<Msg> {
         Some(Msg::Close(id))
@@ -82,6 +96,7 @@ impl cosmic::Application for App {
             Msg::Close(id) => {
                 if self.popup == Some(id) {
                     self.popup = None;
+                    self.hovered = None;
                     self.page = Page::Tray;
                     self.menu = None;
                     self.error.clear()
@@ -110,6 +125,14 @@ impl cosmic::Application for App {
                 if matches!(&self.page,Page::Menu(addr,_) if *addr==a) {
                     self.error = "应用没有响应，请稍后重试".into();
                     self.menu = Some(vec![])
+                }
+            }
+            Msg::LeaveList => self.hovered = None,
+            Msg::Hover(address, inside) => {
+                if inside {
+                    self.hovered = Some(address);
+                } else if self.hovered.as_ref() == Some(&address) {
+                    self.hovered = None;
                 }
             }
             Msg::Edit(key, change) => {
@@ -158,6 +181,7 @@ impl cosmic::Application for App {
                 return self.update(Msg::Open(Page::Tray));
             }
             Msg::Open(page) => {
+                self.hovered = None;
                 if matches!(page, Page::Tray)
                     && matches!(self.page, Page::Tray)
                     && let Some(id) = self.popup
@@ -353,17 +377,38 @@ impl App {
                     let edit = |change| Msg::Edit(i.key.clone(), change);
                     let pin = self.settings.pinned.contains(&i.key);
                     let hide = self.settings.hidden.contains(&i.key);
+                    let name = text::body(i.title.as_str()).width(Length::Fill);
+                    let name = if self.hovered.as_ref() == Some(&i.address) {
+                        name.wrapping(Wrapping::WordOrGlyph)
+                            .line_height(iced::Pixels(18.))
+                    } else {
+                        name.wrapping(Wrapping::None)
+                            .ellipsize(Ellipsize::End(EllipsizeHeightLimit::Lines(1)))
+                    };
+                    let label = w::row([])
+                        .spacing(12)
+                        .align_y(Alignment::Center)
+                        .width(Length::Fill)
+                        .push(w::container(icon::icon(i.image.clone()).size(24)).center_y(36))
+                        .push(name);
+                    // on_enter captures motion before the list can track its own boundary.
+                    let label = if self.hovered.as_ref() == Some(&i.address) {
+                        w::mouse_area(label).on_exit(Msg::Hover(i.address.clone(), false))
+                    } else {
+                        w::mouse_area(label).on_move(move |_| Msg::Hover(i.address.clone(), true))
+                    };
                     let line = w::row([])
                         .spacing(4)
                         .align_y(Alignment::Center)
-                        .push(icon::icon(i.image.clone()).size(24))
-                        .push(text::body(i.title.as_str()).width(Length::Fill))
+                        .push(label)
                         .push(
                             button::text(if pin { "取消固定" } else { "固定" })
+                                .padding([0, 6])
                                 .on_press(edit(Change::Pin)),
                         )
                         .push(
                             button::text(if hide { "显示" } else { "隐藏" })
+                                .padding([0, 6])
                                 .on_press(edit(Change::Hide)),
                         )
                         .push(
@@ -421,7 +466,13 @@ impl App {
                 }
             }
         }
-        body = body.push(w::container(w::scrollable(list).height(Length::Shrink)).max_height(400));
+        let list = w::container(w::scrollable(list).height(Length::Shrink)).max_height(400);
+        // The scrollable masks the cursor for its children outside its bounds.
+        body = if matches!(self.page, Page::Manage) {
+            body.push(w::mouse_area(list).on_exit(Msg::LeaveList))
+        } else {
+            body.push(list)
+        };
         if !self.error.is_empty() {
             body = body.push(text::caption(&self.error))
         }
