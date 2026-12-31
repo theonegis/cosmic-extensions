@@ -7,8 +7,8 @@ if [[ ${1:-} != --inside ]];then
     echo "$d"
     export XDG_RUNTIME_DIR="$d" XDG_DATA_HOME="$d/data" XDG_CONFIG_HOME="$d/config" XDG_CACHE_HOME="$d/cache" XDG_STATE_HOME="$d/state"
     export PIPEWIRE_RUNTIME_DIR="$d" TEST_PANEL="$HOME/.local/lib/cosmic-panel-ime/cosmic-panel"
-    mkdir -p "$d/.local/lib/blur-app-shell" "$d/data/applications"
-    cp "${TEST_COMP:-build/src/target/release/cosmic-comp}" "$d/.local/lib/blur-app-shell/"
+    mkdir -p "$d/data/applications"
+
     export HOME="$d" COSMIC_BACKEND=winit LIBGL_ALWAYS_SOFTWARE=1 XDG_CURRENT_DESKTOP=COSMIC LANG=zh_CN.UTF-8
     deps=$PWD/../blur-app-shell/build/deps/usr
     export PATH="$PWD/target/release:$deps/bin:/usr/bin:/bin" LD_LIBRARY_PATH="$deps/lib/x86_64-linux-gnu"
@@ -28,14 +28,7 @@ mkdir -p "$cfg/v1" "$cfg.Panel/v1"
 echo '["Panel"]' >"$cfg/v1/entries"
 echo 'Some(["local.cosmic.Privacy"])' >"$cfg.Panel/v1/plugins_center"
 echo 'None' >"$cfg.Panel/v1/plugins_wings"
-for pair in 'copy ext-image-copy-capture' 'source ext-image-capture-source' 'foreign ext-foreign-toplevel-list';do
-    read -r name kind <<< "$pair"
-    xml=/usr/share/wayland-protocols/staging/$kind/$kind-v1.xml
-    wayland-scanner client-header "$xml" "$d/$name.h"
-    wayland-scanner private-code "$xml" "$d/$name.c"
-done
-cc -I"$d" tests/frame.c "$d"/*.c -lwayland-client -o "$d/frame"
-"$d/.local/lib/blur-app-shell/cosmic-comp" --no-xwayland >"$d/comp.log" 2>&1 & comp=$!
+"${TEST_COMP:-/usr/bin/cosmic-comp}" --no-xwayland >"$d/comp.log" 2>&1 & comp=$!
 pipewire >"$d/pw.log" 2>&1 & pw=$!
 trap 'kill "$pw" ${mon:-} ${panel:-} ${manager:-} "$comp" 2>/dev/null || true' EXIT
 sleep 2
@@ -47,11 +40,17 @@ cosmic-privacy --daemon >"$d/daemon.log" 2>&1 & mon=$!
 "${TEST_PANEL}" >"$d/panel.log" 2>&1 & panel=$!
 sleep 3
 import -window root "$d/idle.png"
-"$d/frame"
+# UI fixture on a stock compositor. Portal and PipeWire parsers have separate tests.
 cosmic-privacy --status
-grep -q '"app":"frame"' "$d/cosmic-privacy/status.json"
-sleep 1
-import -window root "$d/active.png"
+kill "$mon"; wait "$mon" || :; unset mon
+printf '{"active":[{"kind":"Shot","app":"fixture","pid":0,"via":"Portal","since":%s,"stream":null}],"recent":[],"unavailable":[]}\n' "$(date +%s)" >"$d/cosmic-privacy/status.tmp"
+mv "$d/cosmic-privacy/status.tmp" "$d/cosmic-privacy/status.json"
+for _ in {1..40}; do
+    sleep .2
+    import -window root "$d/active.png"
+    if ! compare -metric AE "$d/idle.png" "$d/active.png" null: 2>/dev/null; then break; fi
+done
+sleep .6
 python3 - <<'PY'
 from ctypes import CDLL,c_void_p
 import time

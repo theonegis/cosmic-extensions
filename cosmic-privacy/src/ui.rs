@@ -344,11 +344,7 @@ impl App {
             .map(|i| i.name.clone())
             .unwrap_or_else(|| item.app.clone());
         let time = age(now().saturating_sub(ended.unwrap_or(item.since)));
-        let stamp = if ended.is_some()
-            || matches!(item.kind, Kind::Shot)
-            || item.via.starts_with("libei")
-            || item.via.starts_with("Wayland")
-        {
+        let stamp = if ended.is_some() || matches!(item.kind, Kind::Shot) {
             format!("{time}前")
         } else {
             time
