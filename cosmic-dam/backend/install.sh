@@ -8,6 +8,27 @@ base="$HOME/.local/lib/desktop-appearance-manager"
 cfg="$HOME/.config/desktop-appearance-manager"
 units="$HOME/.config/systemd/user"
 apps="$HOME/.local/share/applications"
+install_monitor() {
+ local target="$bin/cosmic-monitor"
+ local previous=885f0cdbf363be20314768b80a51c7dc8c9322bbecbee0e72a622fc782f24a27
+ [[ -x /usr/bin/cosmic-monitor ]] || return 0
+ if [[ -L $target || -e $target ]]; then
+   if [[ -L $target || ! -f $target ]]; then
+     echo "保留已有入口 $target"
+     return 0
+   fi
+   cmp -s maintenance/scripts/cosmic-monitor "$target" && return 0
+   if [[ $(sha256sum < "$target" | cut -d' ' -f1) != "$previous" ]]; then
+     echo "保留已有入口 $target"
+     return 0
+   fi
+ fi
+ install -Dm755 maintenance/scripts/cosmic-monitor "$target"
+}
+if [[ ${1:-} == --monitor-only ]]; then
+ install_monitor
+ exit
+fi
 if [[ ${1:-} == --hub-only ]]; then
     [[ -x "$base/desktop-appearance-manager" && -f "$base/dam/engine.py" ]] || { echo "请先安装 DAM"; exit 1; }
     install -m644 dam/{__main__,policy,system,widgets,hub,shortcuts}.py "$base/dam/"
@@ -65,10 +86,7 @@ if [[ ! -e "$cfg/profile.toml" ]]; then
     fi
 fi
 if [[ ! -e "$cfg/shortcuts.ron" ]]; then install -m600 shortcuts.ron "$cfg/"; fi
-# Leave any existing monitor launcher (including a user symlink) intact.
-if [[ -x /usr/bin/cosmic-monitor && ! -e "$bin/cosmic-monitor" && ! -L "$bin/cosmic-monitor" ]]; then
- install -m755 maintenance/scripts/cosmic-monitor "$bin/cosmic-monitor"
-fi
+install_monitor
 # Upgrade only the original save-only wrapper, including its recovery copy.
 for wrapper in "$bin/cosmic-quickshot" "$base/helpers/.local/bin/cosmic-quickshot"; do
  if [[ -f "$wrapper" && ! -L "$wrapper" && $(sha256sum < "$wrapper" | cut -d' ' -f1) == 121eb8cceb51f7cf283bf42a14568081685fc032cdc69e02cad1122b06634648 ]]; then

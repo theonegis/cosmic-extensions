@@ -36,6 +36,44 @@ def replacement(fields, key, theme):
     return next((n for n in candidates if NAME.fullmatch(n) and (apps/(n+'.svg')).is_file()), None)
 
 
+def color_icon(fields, key, theme):
+    """Select the application artwork even if a 24px tray icon shadows it."""
+    icon = fields.get('Icon', '').strip()
+    applet = fields.getboolean('X-CosmicApplet', False)
+    apps = theme/'apps/scalable'
+    parent = theme.parent/'Colloid'
+    if key in ('com.follow.clash', 'flclash-url-handler'):
+        icon = 'FlClash'
+    if key in ('org.fcitx.Fcitx5', 'fcitx5-configtool') or icon == 'fcitx':
+        icon = 'input-keyboard'
+    stem = icon.removesuffix('-symbolic')
+    if stem == 'applications-system' or not stem:
+        stem = 'view-grid-large' if stem else key
+    if NAME.fullmatch(stem):
+        for ext in ('.svg', '.png'):
+            pair = apps/f'colloid-{stem}-color{ext}'
+            if pair.is_file():
+                return str(pair)
+    if icon.startswith('/') and Path(icon).is_file() and not icon.lower().endswith('.xpm'):
+        return None
+    # Existing app-specific files and Unite aliases take precedence over
+    # category fallbacks. Never use an unrelated app for a missing icon.
+    for name in (stem, key):
+        if not NAME.fullmatch(name):
+            continue
+        for folder in (apps, parent/'apps/scalable'):
+            for ext in ('.svg', '.png'):
+                path = folder/(name+ext)
+                if path.is_file():
+                    return str(path)
+    if icon and (match := replacement(fields, key, parent)):
+        return str(parent/'apps/scalable'/(match+'.svg'))
+    if not icon or applet or icon.endswith('-symbolic') or icon.startswith('/'):
+        fallback = apps/'colloid-view-grid-large-color.svg'
+        if fallback.is_file():
+            return str(fallback)
+
+
 def read_entry(path):
     if path.stat().st_size > 524288:
         raise ValueError('oversized desktop entry')
@@ -46,30 +84,47 @@ def read_entry(path):
     return text, doc['Desktop Entry']
 
 
-def override(path, theme, local):
+def override(path, theme, local, roots=()):
     text, fields = read_entry(path)
     if (fields.get('Type') != 'Application' or not fields.get('Exec')
-            or fields.getboolean('Hidden', False) or fields.getboolean('X-CosmicApplet', False)):
+            or fields.getboolean('Hidden', False)):
         return
-    name = replacement(fields, path.stem, theme)
+    if theme.name == 'Colloid-Tabler':
+        name = color_icon(fields, path.stem, theme)
+        # For the same executable, Monitor prefers a visible system entry
+        # over the user's NoDisplay copy. Mirror that entry with our artwork.
+        if path == local and fields.getboolean('NoDisplay', False):
+            for root in roots:
+                system = Path(root)/'applications'/path.name
+                if system != path and system.is_file():
+                    original, other = read_entry(system)
+                    if (other.get('Exec') == fields['Exec'] and not other.getboolean('Hidden', False)
+                            and not other.getboolean('NoDisplay', False)):
+                        text, fields = original, other
+                        break
+    else:
+        if fields.getboolean('X-CosmicApplet', False) or local.is_symlink():
+            return
+        if local.exists():
+            _, user = read_entry(local)
+            if (user.getboolean('Hidden', False) or user.get('Icon') != fields.get('Icon')
+                    or user.get('Exec') != fields.get('Exec')):
+                return
+        name = replacement(fields, path.stem, theme)
     if not name:
         return
-    if local.is_symlink():
-        return
-    if local.exists():
-        _, user = read_entry(local)
-        if (user.getboolean('Hidden', False) or user.get('Icon') != fields.get('Icon')
-                or user.get('Exec') != fields.get('Exec')):
-            return
-    # Keep the system entry's name, NoDisplay and command. Monitor sorts all
-    # entries by visibility and name before comparing process executables.
+    # Restrict edits to the main entry, never a desktop action.
     section = re.search(r'(?ms)^\[Desktop Entry\]\r?\n(.*?)(?=^\[|\Z)', text)
     if not section:
         return
     body = section[1]
+    if theme.name == 'Colloid-Tabler':
+        # freedesktop-desktop-entry 0.8 skips quoted executables followed by
+        # arguments. Only unquote a single, literal, whitespace-free path.
+        body = re.sub(r'(?m)^Exec="(/[a-zA-Z0-9_./+-]+)"(?=[ \t])', r'Exec=\1', body)
     line = 'Icon=' + name
     if 'Icon' in fields:
-        body, count = re.subn(r'(?m)^Icon[ \t]*=[^\r\n]*', line, body)
+        body, count = re.subn(r'(?m)^Icon[ \t]*=[^\r\n]*', lambda _: line, body)
         if count != 1:
             return
     else:
@@ -87,7 +142,7 @@ def data_dirs():
     mode = 'Dark' if dark.is_file() and dark.read_text().strip() == 'true' else 'Light'
     setting = config/f'com.system76.CosmicTheme.{mode}/v2/icon_theme'
     name = setting.read_text().strip().strip('"') if setting.is_file() else 'Colloid'
-    if name not in ('Colloid','Colloid-Light','Colloid-Dark'):
+    if name not in ('Colloid','Colloid-Light','Colloid-Dark','Colloid-Tabler'):
         return dirs
     home = Path(os.getenv('XDG_DATA_HOME') or Path.home()/'.local/share')
     theme = home/'icons'/name
@@ -99,15 +154,16 @@ def data_dirs():
         return dirs
     wanted = {}
     seen = set()
-    for root in dirs.split(':'):
-        if not Path(root).is_absolute() or Path(root) == extra:
-            continue
-        for path in (Path(root)/'applications').glob('*.desktop'):
+    roots = [d for d in dirs.split(':') if Path(d).is_absolute() and Path(d) != extra]
+    if name == 'Colloid-Tabler':
+        roots.insert(0, str(home))
+    for root in roots:
+        for path in sorted((Path(root)/'applications').glob('*.desktop')):
             if path.name in seen:
                 continue
             seen.add(path.name)
             try:
-                data = override(path, theme, home/'applications'/path.name)
+                data = override(path, theme, home/'applications'/path.name, roots)
             except (configparser.Error, KeyError, ValueError, OSError):
                 continue
             if data:
@@ -128,6 +184,10 @@ def data_dirs():
             new = Path(tmp)/'entry'
             new.write_bytes(data)
             new.replace(target)
+    if name == 'Colloid-Tabler' and wanted:
+        # Keep the real home ahead of system data but after our copies.
+        os.environ['XDG_DATA_HOME'] = str(extra)
+        return f'{home}:{dirs}'
     return f'{extra}:{dirs}' if wanted else dirs
 
 

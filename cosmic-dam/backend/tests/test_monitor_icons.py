@@ -103,3 +103,39 @@ class MonitorIcons(unittest.TestCase):
         self.entry.write_text(self.data.replace('.xpm','.png'))
         self.assertIsNone(self.result())
         self.assertFalse(list((self.root/'dam-monitor-icons').rglob('*.desktop')))
+
+    def test_tabler_colored_copy_does_not_change_panel(self):
+        theme = self.theme.parent/'Colloid-Tabler'
+        apps = theme/'apps/scalable'
+        apps.mkdir(parents=True)
+        for key in ('colloid-input-keyboard-color', 'colloid-security-high-color',
+                    'colloid-view-grid-large-color', 'FlClash'):
+            (apps/(key+'.svg')).write_text('<svg/>')
+        setting = self.root/'.config/cosmic/com.system76.CosmicTheme.Light/v2/icon_theme'
+        setting.parent.mkdir(parents=True)
+        setting.write_text('"Colloid-Tabler"')
+        source = self.data.replace('/usr/share/pixmaps/demo4.12.xpm',
+                                   'security-high-symbolic\nX-CosmicApplet=true')
+        (self.local/self.entry.name).write_text(source)
+        self.entry.write_text(self.data.replace('NoDisplay=true','NoDisplay=false'))
+        handler = self.local/'flclash-url-handler.desktop'
+        handler.write_text(self.data.replace('/usr/bin/demo %U', '"/opt/FlClash" %u'))
+        for key, icon in [('org.fcitx.Fcitx5', 'fcitx'), ('flclash-url-handler', 'clash'),
+                          ('missing',''), ('hidden','fcitx\nHidden=true')]:
+            (self.system/(key+'.desktop')).write_text(
+                self.data.replace('/usr/share/pixmaps/demo4.12.xpm',icon))
+        with patch.dict(os.environ, self.env, clear=True):
+            dirs = runpy.run_path(str(SCRIPT))['data_dirs']()
+            self.assertEqual(dirs, str(self.local.parent)+':'+str(self.system.parent))
+            folder = Path(os.environ['XDG_DATA_HOME'])/'applications'
+        self.assertIn('NoDisplay=false', (folder/self.entry.name).read_text())
+        self.assertIn('Exec=/opt/FlClash %u', (folder/handler.name).read_text())
+        self.assertIn('Exec="/opt/FlClash" %u', handler.read_text())
+        for key, art in [('demo','colloid-security-high-color'),
+                         ('org.fcitx.Fcitx5','colloid-input-keyboard-color'),
+                         ('flclash-url-handler','FlClash'), ('missing','colloid-view-grid-large-color')]:
+            data = (folder/(key+'.desktop')).read_text()
+            self.assertIn(f'Icon={apps}/{art}.svg\n', data)
+            self.assertIn('Icon=other\n', data)
+        self.assertFalse((folder/'hidden.desktop').exists())
+        self.assertEqual((self.local/self.entry.name).read_text(), source)

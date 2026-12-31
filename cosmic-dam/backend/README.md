@@ -40,6 +40,12 @@ Flatpak 沿用本机已有共享字体和主题配置。保留专用启动项、
 
 ## 系统监视器的应用图标
 
+先安装或更新 [Colloid-Tabler](https://github.com/theonegis/linux-config-tweak/tree/main/colloid-tabler-icons)，再在本目录运行 `./install.sh`。安装只接管原版 DAM 监视器启动脚本，保留自定义入口。已安装用户还可以单独运行 `./install.sh --monitor-only`。重开设置和系统监视器即可，不需要注销。
+
+- 设置的「面板」「程序坞」小部件列表使用主题的单色图标。真实面板和程序坞继续使用原有布局和启动命令。
+- 在 Colloid-Tabler 下，监视器优先使用成对的彩色图标。Fcitx 5 使用键盘图标，FlClash 的网址处理程序使用主应用图标。脚本只在此进程内将临时目录作为 `XDG_DATA_HOME`，原目录仍是 `XDG_DATA_DIRS` 首项。普通应用保留品牌图形，缺图的小部件回退到彩色网格。
+- 主题之外的内置图标和无法关联任何启动项的进程由监视器自行处理。
+
 在使用 Colloid 的 COSMIC 会话中，`~/.local/bin/cosmic-monitor` 每次启动时检查系统启动项。绝对路径的 XPM 优先匹配同名主题图标，再尝试去掉数字版本号。24 像素托盘图标与应用同名时，使用已验证指向同一应用图案的 `colloid-…-app` 别名。缺少图标字段时按桌面 ID、名称末段和应用类别依次查找。
 
 临时条目位于 `$XDG_RUNTIME_DIR/dam-monitor-icons/applications`，只给启动的监视器进程设置数据搜索路径。源文件、菜单、托盘和系统程序都保留原样。软件包改用正常图标后，下次启动会停止补充该条目。直接运行 `/usr/bin/cosmic-monitor` 可对照原版，移走用户级同名脚本即可回退。
