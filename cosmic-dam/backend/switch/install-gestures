@@ -8,7 +8,7 @@ dam="$lib/desktop-appearance-manager"
 base="$lib/cosmic-local-build"
 src=maintenance/scripts/cosmic-local-build
 for path in "$dam/previous-window" "$base/resolve" "$base/build" "$base/key" \
-    "$HOME/.local/bin/"{cosmic-workspaces,cosmic-app-grid,cosmic-show-desktop}; do
+    "$HOME/.local/bin/"cosmic-workspaces; do
     [[ -x "$path" ]] || { echo "Missing $path" >&2; exit 1; }
 done
 cmp "$src/build" "$base/build"
@@ -18,7 +18,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 ./switch/build "$tmp/previous-window"
 "$tmp/previous-window" --self-test
 "$tmp/previous-window" --check
-files=(drag.c drag.patch contacts.patch drag-build swipe.h test.c testdrag.c testfive.c five.patch key)
+files=(drag.c drag.patch drag-build swipe.h test.c testdrag.c key)
 cp "$src"/build "$tmp/"
 for f in "${files[@]}"; do cp "$src/$f" "$tmp/"; done
 key=$("$tmp/key" drag)

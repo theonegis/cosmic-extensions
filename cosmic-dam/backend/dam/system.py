@@ -41,7 +41,7 @@ TASKS = {
     'tabler': ('Tabler 顶栏图标', 'cosmic-local-build@tabler', '更新后检查 cosmic-applets，按需重建顶栏图标补丁'),
     'panel': ('COSMIC 面板', 'cosmic-local-build@panel', '升级后重建顶栏弹窗首帧和 Wayland 中文输入补丁，下次登录生效，失败时使用原版'),
     'files': ('COSMIC Files 窗口', 'cosmic-local-build@files', '按开关维护普通窗口的默认应用与空格预览'),
-    'drag': ('触控板手势', 'cosmic-local-build@drag', '三指拖动，四指横滑换工作区、上滑预览、下滑最小化，五指捏合打开应用网格、张开显示桌面'),
+    'drag': ('触控板手势', 'cosmic-local-build@drag', '三指拖动，四指横滑换工作区、上滑预览、下滑最小化'),
     'memory': ('输入法状态记忆', 'cosmic-input-memory', '新应用默认英文，切回时恢复上次输入法，同一应用的窗口共享状态'),
 }
 

@@ -13,13 +13,3 @@ static const char *finish(struct swipe *s,int cancelled) {
     *s=(struct swipe){0};
     return action;
 }
-
-// libinput reports the absolute ratio to the initial spread at PINCH_END.
-// Commit only a completed gesture so release, reversal and cancellation
-// cannot launch a second action.
-static inline const char *five_action(int fingers, double scale, int cancelled) {
-    if (fingers != 5 || cancelled || !isfinite(scale) || scale <= 0) return NULL;
-    if (scale <= 0.80) return "cosmic-app-grid";
-    if (scale >= 1.20) return "cosmic-show-desktop";
-    return NULL;
-}

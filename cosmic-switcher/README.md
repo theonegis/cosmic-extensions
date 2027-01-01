@@ -36,7 +36,7 @@ Alt+Tab 中每个窗口都有同样大小的 16∶9 圆角底板。预览图按�
 
 备份保存在 `~/.local/state/cosmic-switcher/backup-*`。程序在 `~/.local/bin/cosmic-switcher`，服务名为 `cosmic-switcher.service`。排查时使用 `journalctl --user -b -u cosmic-switcher.service`。
 
-保留 DAM 要求的 dam-window-picker 路径，更新已安装的模板和启动脚本。F18 / XF86Launch9 循环应用，F16 / XF86Launch7 在 Super 松开时确认，F17 / XF86Launch8 进入或轮换窗口预览，F15 / XF86Launch6 在左 Alt 实际松开时确认。两种模式的确认信号互相独立。按住左 Alt 时，即使焦点变化导致 Wayland 报告 Alt 未按下，预览也会保持打开。普通组合键也可用。[DAM](../cosmic-dam/backend/) 的 `switcher` 管理此服务，`dam tasks` 查看状态，`dam logs switcher` 查看日志。四指横滑切换工作区，上滑打开总览。三指拖动和五指捏合由 `drag` 任务维护。DAM 会同步内置键盘预设和受管理的外接键盘映射。右 Alt 保留原用途。重新部署旧版 DAM 可能覆盖接入文件，届时请核对配置。
+保留 DAM 要求的 dam-window-picker 路径，更新已安装的模板和启动脚本。F18 / XF86Launch9 循环应用，F16 / XF86Launch7 在 Super 松开时确认，F17 / XF86Launch8 进入或轮换窗口预览，F15 / XF86Launch6 在左 Alt 实际松开时确认。两种模式的确认信号互相独立。按住左 Alt 时，即使焦点变化导致 Wayland 报告 Alt 未按下，预览也会保持打开。普通组合键也可用。[DAM](../cosmic-dam/backend/) 的 `switcher` 管理此服务，`dam tasks` 查看状态，`dam logs switcher` 查看日志。四指横滑切换工作区，上滑打开总览。三指拖动和四指纵滑由 `drag` 任务维护。DAM 会同步内置键盘预设和受管理的外接键盘映射。右 Alt 保留原用途。重新部署旧版 DAM 可能覆盖接入文件，届时请核对配置。
 
 ### 回归测试
 
