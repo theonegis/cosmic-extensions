@@ -54,6 +54,12 @@ class TestDispatch(TestCase):
             installed['fcitx5'] = 'installed\t1'
             self.assertEqual(set(p.publish(installed, 6, root)), {'fcitx-wps','clients'})
 
+    def test_report_follows_the_same_packages_as_its_watcher(self):
+        from dam import health
+        with mock.patch.dict(p.POLICIES, report=('installed','missing')), \
+             mock.patch.object(p,'snapshot',return_value={'installed':'1','other':'2'}):
+            self.assertEqual(health.versions(),{'installed':'1','missing':'未安装'})
+
     def test_quiet_snapshot(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(p,'STATE',Path(tmp)), \
                 mock.patch.object(p,'generation',side_effect=[1,2,2,2,3,3,3,3,3]), \

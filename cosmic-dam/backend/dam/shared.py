@@ -1,7 +1,21 @@
-"""Only reuse digests within one check, and only for unchanged files."""
+"""Read maintenance records and verify managed files."""
 import hashlib
+import json
 import os
 from pathlib import Path
+
+
+def digest(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def read(path):
+    try:
+        data = json.loads(path.read_bytes())
+        return data if isinstance(data, dict) else {}
+    except (ValueError, OSError):
+        return {}
 
 
 def stamp(st):
@@ -9,6 +23,7 @@ def stamp(st):
 
 
 class Digest:
+    """Only reuse digests within one check, and only for unchanged files."""
     def __init__(self):
         self.cache = {}
 

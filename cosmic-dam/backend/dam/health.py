@@ -2,31 +2,17 @@
 from contextlib import contextmanager
 from datetime import datetime
 import fcntl
-import hashlib
 import json
 import os
 from pathlib import Path
 
 from . import packages, system
 from .engine import put
+from .shared import digest, read
 
 HOME = Path.home()
 STATE = HOME/'.local/state/desktop-appearance-manager'
 AUTO = HOME/'.local/lib/cosmic-auto-build'
-EXTRA = packages.EXTRA
-
-
-def digest(path):
-    with path.open('rb') as stream:
-        return hashlib.file_digest(stream, 'sha256').hexdigest()
-
-
-def read(path):
-    try:
-        data = json.loads(path.read_bytes())
-        return data if isinstance(data, dict) else {}
-    except (ValueError, OSError):
-        return {}
 
 
 def encode(data):
@@ -43,8 +29,7 @@ def locked(name):
 
 def versions():
     current = packages.snapshot()
-    keys = set(EXTRA).union(*packages.INPUTS.values())
-    return {key:current.get(key,'未安装') for key in sorted(keys)}
+    return {key:current.get(key,'未安装') for key in packages.POLICIES['report']}
 
 
 def core():
@@ -63,10 +48,9 @@ def visual_state(components):
     if not test.get('ok'):
         return '上次未通过，请查看 '+test.get('run','')
     binaries = test.get('binaries',{})
-    for key in ('comp',):
-        row = components.get(key,{})
-        if not row.get('binary') or row['binary']!=binaries.get(row['target']):
-            return '程序有变动，需重新测试'
+    row = components.get('comp',{})
+    if not row.get('binary') or row['binary']!=binaries.get(row['target']):
+        return '程序有变动，需重新测试'
     for key,path in [('desktop-icons','.local/lib/cosmic-shell-kit/cosmic-overlays'),
                      ('cosmic-overlays','.local/lib/cosmic-search-light/cosmic-overlays'),
                      ('cosmic-switcher','.local/bin/cosmic-switcher')]:

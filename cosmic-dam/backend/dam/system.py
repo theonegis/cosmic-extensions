@@ -59,26 +59,43 @@ def triggers(k):
     return [base+'.service'] if k in RESIDENT else [base+'.timer',base+'.path']
 
 
-def status(faults=None,keys=None):
-    tasks=TASKS if keys is None else {k:v for k,v in TASKS.items() if k in keys}
-    units = {unit for k,(_,base,_) in tasks.items() if k != 'memory' for unit in [*triggers(k),base+'.service']}
-    props = ['show','-p','Id,ActiveState,LoadState,Result,UnitFileState']
-    root = {u for k in ROOT_TASKS for u in triggers(k)+[TASKS[k][1]+'.service']}
-    info = output('systemctl','--user',*props,*sorted(units-root)) if units-root else ''
-    root_info = output('systemctl','--system',*props,*sorted(root&units)) if root&units else ''
+def unit_states(names, scope='--user'):
+    if not names:
+        return {}
+    props = 'Id,ActiveState,LoadState,Result,UnitFileState'
+    rows = output('systemctl',scope,'show','-p',props,*sorted(names))
     states = {}
-    for section in (info+'\n\n'+root_info).split('\n\n'):
-        values = dict(line.split('=',1) for line in section.splitlines() if '=' in line)
-        if 'Id' in values:
-            states[values['Id']] = values
+    for section in rows.split('\n\n'):
+        fields = dict(line.split('=',1) for line in section.splitlines() if '=' in line)
+        if fields.get('Id') in names:
+            states[fields['Id']] = fields
+    return states
+
+
+def status(faults=None,keys=None):
+    return query_tasks(faults,keys)[0]
+
+
+def query_tasks(faults=None,keys=None,*,extra_user=()):
+    """Return task labels and the same user-unit snapshot for inventory."""
+    tasks=TASKS if keys is None else {k:v for k,v in TASKS.items() if k in keys}
+    users, roots = set(extra_user), set()
+    for key,(_,base,_) in tasks.items():
+        if key != 'memory':
+            units = roots if key in ROOT_TASKS else users
+            units.update(triggers(key))
+            units.add(base+'.service')
+    user = unit_states(users)
+    root = unit_states(roots,'--system')
     result = {}
     for key,(_,base,_) in tasks.items():
         if key == 'memory':
             from . import input_memory
             result[key] = input_memory.status(Path.home())
             continue
+        states = root if key in ROOT_TASKS else user
         service = states.get(base+'.service',{})
-        if not (root_info if key in ROOT_TASKS else info):
+        if not states:
             value = '无法连接'
         elif service.get('LoadState')!='loaded':
             value = '未安装'
@@ -96,7 +113,7 @@ def status(faults=None,keys=None):
             if issues:
                 value='异常待确认'
         result[key] = value
-    return result
+    return result, user
 
 
 def scan(manager):

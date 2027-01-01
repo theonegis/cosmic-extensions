@@ -2,11 +2,10 @@
 import os
 import pwd
 import re
-import subprocess as sp
 import time
 from pathlib import Path
 from .engine import put
-from .policy import DATA, P2, run, template
+from .policy import DATA, P2, run
 
 EFI=Path('/sys/firmware/efi/efivars')
 SOURCE=Path('/etc/apt/sources.list.d/system.sources')

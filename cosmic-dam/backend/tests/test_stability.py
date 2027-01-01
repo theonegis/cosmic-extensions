@@ -27,6 +27,24 @@ class Stability(unittest.TestCase):
         return r.save(dict(files={p:r.describe(self.home/p) for p in names},
                            packages=h.versions()),'用户快照')
 
+    def test_inventory_shares_user_query_and_separates_persistent_switches(self):
+        rows = ('Id=dam-dwt.service\nLoadState=loaded\n\n'
+                'Id=dam-dwt.path\nActiveState=active\nUnitFileState=disabled\n\n'
+                'Id=dam-report.path\nUnitFileState=enabled\n\n'
+                'Id=dam-packages.path\nUnitFileState=static\n\n'
+                'Id=unmanaged.path\nUnitFileState=enabled')
+        with patch.object(system,'output',side_effect=lambda _,scope,*args: rows if scope=='--user' else '') as show, \
+             patch.object(h,'core',return_value={}), patch('dam.input_memory.status',return_value='待加载'):
+            data=r.inventory()
+        self.assertEqual(show.call_count,2)
+        user,root=show.call_args_list
+        self.assertIn('dam-report.path',user.args)
+        self.assertNotIn('dam-greeter.path',user.args)
+        self.assertIn('dam-greeter.path',root.args)
+        self.assertEqual(data['tasks']['dwt'],'已启用')
+        self.assertEqual(data['tasks']['greeter'],'无法连接')
+        self.assertEqual(data['triggers'],{'dam-dwt.path':False,'dam-report.path':True})
+
     def test_inventory_and_undo(self):
         files,refs = r.collect()
         self.assertIn(self.name,files)

@@ -107,12 +107,13 @@ def safe(name, allowed):
 
 
 def describe(path):
-    if not path.exists() and not path.is_symlink():
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
         return None
-    mode = path.lstat().st_mode
-    if not stat.S_ISREG(mode):
+    if not stat.S_ISREG(info.st_mode):
         raise ValueError('不是普通文件 '+str(path))
-    return dict(sha256=health.digest(path),mode=mode & 0o777,size=path.stat().st_size)
+    return dict(sha256=health.digest(path),mode=info.st_mode & 0o777,size=info.st_size)
 
 
 def collect():
@@ -156,18 +157,16 @@ def group(name):
     return '启动入口'
 
 
-def triggers():
-    names = {unit for task in system.TASKS if task not in system.ROOT_TASKS
-             for unit in system.triggers(task) if unit.endswith(('.path','.timer'))}
-    names.update(('dam-packages.path','dam-report.path'))
-    rows = system.output('systemctl','--user','show','-p','Id,UnitFileState',*sorted(names))
-    result = {}
-    for row in rows.split('\n\n'):
-        fields = dict(line.split('=',1) for line in row.splitlines() if '=' in line)
-        name = fields.get('Id')
-        if name in names and fields.get('UnitFileState') in ('enabled','disabled'):
-            result[name] = fields['UnitFileState']=='enabled'
-    return result
+EXTRA_TRIGGERS = {'dam-packages.path','dam-report.path'}
+
+
+def triggers(states=None):
+    names = EXTRA_TRIGGERS | {unit for task in system.TASKS if task not in system.ROOT_TASKS
+                              for unit in system.triggers(task) if unit.endswith(('.path','.timer'))}
+    if states is None:  # Restore must always read current settings.
+        states = system.unit_states(names)
+    return {name:states[name]['UnitFileState']=='enabled' for name in names & states.keys()
+            if states[name].get('UnitFileState') in ('enabled','disabled')}
 
 
 def set_triggers(values):
@@ -180,8 +179,8 @@ def set_triggers(values):
 
 def inventory():
     files,refs = collect()
-    tasks = system.status()
-    data = dict(files=files,reference=refs,tasks=tasks,triggers=triggers(),packages=health.versions(),
+    tasks, user = system.query_tasks(extra_user=EXTRA_TRIGGERS)
+    data = dict(files=files,reference=refs,tasks=tasks,triggers=triggers(user),packages=health.versions(),
                 at=datetime.now().astimezone().isoformat(timespec='seconds'))
     try:
         data['components'] = health.core()

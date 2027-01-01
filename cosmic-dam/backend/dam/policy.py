@@ -1,10 +1,8 @@
 """COSMIC appearance, input, and session policies, run as the desktop user."""
 from pathlib import Path
 import ast
-import hashlib
 import os
 import re
-import shutil
 import subprocess as sp
 import tempfile
 import tomllib

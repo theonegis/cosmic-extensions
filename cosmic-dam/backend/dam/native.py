@@ -1,9 +1,9 @@
 """Evidence for optional compatibility fixes. No version allowlist."""
-import hashlib
-import json
 from pathlib import Path
 import re
 import subprocess as sp
+
+from .shared import digest, read
 
 
 SEQUENCES = [str(d)+'\ufe0f\u20e3' for d in range(10)] + ['🎉','👍🏽','😀']
@@ -22,19 +22,6 @@ def summary(home):
     root = home/'.local/state/desktop-appearance-manager/native'
     lib = home/'.local/lib'
     pending = '待核验'
-    def read(path):
-        try:
-            obj = json.loads(path.read_bytes())
-            if isinstance(obj,dict):
-                return obj
-        except (OSError,ValueError):
-            pass
-        return {}
-
-    def digest(file):
-        with file.open('rb') as data:
-            return hashlib.file_digest(data,'sha256').hexdigest()
-
     rows = {}
     data = read(root/'wechat.json')
     if data:
