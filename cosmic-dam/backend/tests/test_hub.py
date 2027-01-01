@@ -27,7 +27,7 @@ class Hub(TestCase):
 
     def test_candidate_plugin_is_not_a_source_patch(self):
         self.assertEqual(hub.category('fcitx-wps'), 'auto')
-        self.assertEqual(hub.category('drag'), 'patches')
+        self.assertEqual(hub.category('drag'), 'auto')
         self.assertEqual(hub.category('panel'), 'patches')
 
     def test_panel_slots(self):

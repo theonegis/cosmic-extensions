@@ -3,7 +3,7 @@ set -eu
 [ "$1" = drag ] || exit 1
 set -- libinput10:amd64 cosmic-comp
 base=$(dirname "$(realpath "$0")")
-code=$(cd "$base" && sha256sum drag.c swipe.h drag.patch drag-build testdrag.c test.c)
+code=$(cd "$base" && sha256sum drag.c swipe.h build test.c)
 versions=$(/usr/bin/dpkg-query -W -f='${db:Status-Status} ${binary:Package}=${Version}\n' "$@")
 [ "$(printf '%s\n' "$versions" | grep -c '^installed ')" = "$#" ] || exit 1
 versions="$versions

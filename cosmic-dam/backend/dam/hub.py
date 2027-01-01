@@ -7,7 +7,6 @@ from .engine import Manager, FAMILIES, put
 
 PATCH_GROUPS = {
     '其他 COSMIC 组件': ('panel','files','notifications','tabler'),
-    '输入设备与输入法': ('drag',),
     '应用适配': ('wps-ui',),
 }
 PATCHES = {key: group for group, keys in PATCH_GROUPS.items() for key in keys}

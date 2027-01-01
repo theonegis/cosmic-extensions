@@ -103,16 +103,15 @@ DAM 跟踪面板、PipeWire、WirePlumber、Portal、systemd 和 Flatpak 的版�
 
 ## 软件包更新与补丁状态
 
-用 `dam patches` 只读查看合成器、面板和文件窗口的构建记录。它会检查安装包、配方、二进制和启动开关。此处显示下一次启动会使用的版本，已打开的窗口不会切换。用 `dam logs drag` 查看独立的触控板原版对照。
+用 `dam patches` 只读查看合成器、面板和文件窗口的构建记录。它会检查安装包、配方、二进制和启动开关。此处显示下一次启动会使用的版本，已打开的窗口不会切换。用 `dam logs drag` 查看独立手势模块的链接验证。
 
-以独立磨砂、Shell Kit、Bennu 和独立 WPS 候选窗均已启用的配置为例，按需要改动并重编的上游软件包统计，共四组。系统安装目录中的原版文件保持不变。
+以独立磨砂、Shell Kit、Bennu 和独立 WPS 候选窗均已启用的配置为例，按需要改动并重编的上游软件包统计，共三组。系统安装目录中的原版文件保持不变。
 
 | 上游软件包 | DAM 任务 | 当前仍依赖修改的功能 |
 | --- | --- | --- |
 | `cosmic-panel` | `panel` | 嵌入式小程序的文字输入转发、弹窗首帧等待。天气可在原版面板上另开管理窗口 |
 | `cosmic-applets` | `tabler` | 网络扫描事件合并和电池状态显示。仍构建整套程序，独立通知中心和已迁出的按钮不依赖这套程序 |
 | `cosmic-notifications` | `notifications` | 通知横幅的中英文字体、富文本、按钮和卡片样式。点击顶栏打开的通知历史由 Shell Kit 处理 |
-| `libinput` | `drag` | 让三指快速移动直接拖动。四指左右由系统切换工作区，上下由用户模块分发 |
 
 `files` 的任务可以保持启用，关闭普通文件窗口开关后会跳过构建。独立桌面图标继续运行。独立磨砂使用原版 `cosmic-comp`，旧合成器补丁不在这套配置的维护队列中。WPS 窗口样式和光标是运行时加载的自研模块，候选窗使用 Fcitx 插件。微信数字与表情使用字体适配。它们都不需要改动相应应用源码。
 
@@ -268,9 +267,9 @@ Super+Tab 在屏幕中央显示应用图标。以 COSMIC 提供的应用名称�
 
 单按 Super 和 Super+/ 已禁用。Super+Space 打开应用网格，Alt+Space 打开搜索。模板使用系统自带的应用库和搜索器，安装 App Grid 和 Search Light 后由各自的安装器写入个人清单和桌面映射。Ctrl+Tab 留给应用。接入 [COSMIC Switcher](https://github.com/theonegis/cosmic-extensions/tree/main/cosmic-switcher) 后，Alt+Tab 跨工作区预览窗口，画面等比居中放入统一的 16∶9 圆角底板，四边至少留 8 个逻辑像素。Super+Tab 按应用图标分组。
 
-DAM 维护页的 `switcher` 管理已有的 `cosmic-switcher.service`，`window` 管理四指下滑最小化窗口的 `dam-window.service`，`drag` 负责触控板手势补丁的构建和核验。用 `dam tasks` 查看状态，用 `dam logs switcher`、`dam logs window` 或 `dam logs drag` 分别查看日志。暂停 Switcher 的登录自启后，按快捷键仍可按需启动该服务。
+DAM 维护页的 `switcher` 管理已有的 `cosmic-switcher.service`，`window` 管理四指下滑最小化窗口的 `dam-window.service`，`drag` 负责独立手势模块的构建和核验。用 `dam tasks` 查看状态，用 `dam logs switcher`、`dam logs window` 或 `dam logs drag` 分别查看日志。暂停 Switcher 的登录自启后，按快捷键仍可按需启动该服务。
 
-本机触控板保留三指拖动。在「设置 → 桌面 → 工作区 → 工作区方向」选择「水平」，总览缩略图位于顶部。四指左右滑动由 COSMIC 切换工作区，上滑打开总览，下滑通过 `dam-window.service` 最小化焦点窗口。使用 Super+Space 打开应用网格，Super+D 显示桌面。更新手势库后注销再登录生效。已有 DAM 安装可按[手势维护说明](maintenance/scripts/cosmic-local-build/README.md)单独升级。
+本机触控板通过原版 libinput 启用三指拖动。快速起手遵循系统判定。用户入口只为合成器加载 `drag.so`，无需下载、修改或重编上游源码。在「设置 → 桌面 → 工作区 → 工作区方向」选择「水平」，总览缩略图位于顶部。四指左右滑动由 COSMIC 切换工作区，上滑打开总览，下滑通过 `dam-window.service` 最小化焦点窗口。使用 Super+Space 打开应用网格，Super+D 显示桌面。更新手势库后注销再登录生效。已有 DAM 安装可按[手势维护说明](maintenance/scripts/cosmic-local-build/README.md)单独升级。
 
 在「快捷键 → 键盘映射」查看内置键盘的配置。左右 Super+C、Super+V 分别向前台应用发送 Ctrl+Shift+C、Ctrl+Shift+V。可以按住 Super 连续使用，原有 Ctrl+C、Ctrl+V 保持不变。映射对所有应用生效，例如终端通常用于复制和粘贴，浏览器可能打开元素检查器或粘贴纯文本。启用 DAM 键盘维护后，兼容的 USB 和蓝牙键盘也会使用同一规则。已有冲突映射时保留用户预设。
 
@@ -336,7 +335,7 @@ DAM 维护页的 `switcher` 管理已有的 `cosmic-switcher.service`，`window`
 | COSMIC 合成器、面板、文件管理器 | 由 cosmic-auto-build 逐个检查正反向补丁，文件默认打开方式另有行为测试。不同写法的等效修复不一定能识别 |
 | 微信 | HarfBuzz 验证独立数字、十个键帽和 Emoji 组合。只有官方字体满足要求且 Fontconfig 匹配通过，才停止引用私有 Emoji 字体。保留中文、英文和输入法配置。此项不推测闭源编辑器内部行为 |
 | 通知和通知历史 | 对照同版本源码逐项处理正文、富文本、中文字体与圆角。所有目标已满足时独立组件直接使用发行版。Tabler 仍构建其他图标。遇到无法匹配的结构停止发布 |
-| 触控板手势 | `drag` 验证三指拖动、双指滚动及四指滑动，仅应用仍需要的补丁。四指横滑切换工作区，上滑打开总览，下滑最小化当前窗口 |
+| 触控板手势 | `drag` 验证独立模块与系统 libinput 的链接和四指方向判定。四指横滑切换工作区，上滑打开总览，下滑最小化当前窗口 |
 
 
 主题、图标、字体偏好、快捷键等继续按用户选择维护。缺少可验证的等效行为时不自动撤销。仅升级已识别的 desktop-repair 脚本，发现本地编辑会保留并提示。单独关闭的任务保持关闭。

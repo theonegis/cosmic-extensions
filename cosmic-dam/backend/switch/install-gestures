@@ -11,15 +11,20 @@ for path in "$dam/previous-window" "$base/resolve" "$base/build" "$base/key" \
     "$HOME/.local/bin/"cosmic-workspaces; do
     [[ -x "$path" ]] || { echo "Missing $path" >&2; exit 1; }
 done
-cmp "$src/build" "$base/build"
+# Preserve locally edited compositor launchers.
+for path in "$HOME/.local/bin/cosmic-comp" "$dam/policy/cosmic-comp"; do
+    if ! cmp -s policy/cosmic-comp "$path"; then
+        [[ $(sha256sum "$path" | cut -d' ' -f1) == e829f6e1b85416c26a3aa33e894daab73803e1f082769e5406712b12636a2b64 ]] ||
+            { echo "Unknown launcher: $path" >&2; exit 1; }
+    fi
+done
 cmp "$src/resolve" "$base/resolve"
 tmp=$(mktemp -d "$base/.gestures.XXXXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
 ./switch/build "$tmp/previous-window"
 "$tmp/previous-window" --self-test
 "$tmp/previous-window" --check
-files=(drag.c drag.patch drag-build swipe.h test.c testdrag.c key)
-cp "$src"/build "$tmp/"
+files=(drag.c swipe.h test.c build key README.md)
 for f in "${files[@]}"; do cp "$src/$f" "$tmp/"; done
 key=$("$tmp/key" drag)
 out="$base/releases/drag/$key"
@@ -37,7 +42,7 @@ fi
 backup="$tmp/rollback"
 targets=()
 replace() {
-    local source=$1 target=$2 mode=$3 rel="${2#"$lib"/}"
+    local source=$1 target=$2 mode=$3 rel="${2#"$HOME/.local"/}"
     if cmp -s "$source" "$target"; then return; fi
     if [[ -e "$target" ]]; then
         mkdir -p "$backup/$(dirname "$rel")"
@@ -52,9 +57,9 @@ rollback() {
     for f in "${targets[@]}"; do
         if [[ -e "$backup/$f" ]]; then
             cp -a "$backup/$f" "$tmp/old"
-            mv -T "$tmp/old" "$lib/$f"
+            mv -T "$tmp/old" "$HOME/.local/$f"
         else
-            rm -f -- "$lib/$f"
+            rm -f -- "$HOME/.local/$f"
         fi
     done
     systemctl --user try-restart dam-window.service || true
@@ -62,12 +67,16 @@ rollback() {
 trap 'trap - ERR INT TERM; rollback; exit 1' ERR INT TERM
 for f in "${files[@]}"; do
     mode=644
-    if [[ $f == key ]]; then mode=755; fi
+    if [[ $f == key || $f == build ]]; then mode=755; fi
     replace "$tmp/$f" "$base/$f" "$mode"
 done
 [[ $("$base/resolve" drag) == "$out" ]]
-for f in system.py native.py; do replace "dam/$f" "$dam/dam/$f" 644; done
-replace "$tmp/previous-window" "$dam/previous-window" 755
-systemctl --user try-restart dam-window.service
+replace policy/cosmic-comp "$dam/policy/cosmic-comp" 755
+replace policy/cosmic-comp "$HOME/.local/bin/cosmic-comp" 755
+for f in system.py native.py hub.py; do replace "dam/$f" "$dam/dam/$f" 644; done
+if ! cmp -s "$tmp/previous-window" "$dam/previous-window"; then
+    replace "$tmp/previous-window" "$dam/previous-window" 755
+    systemctl --user try-restart dam-window.service
+fi
 trap - ERR INT TERM
-echo "Installed $key. Sign out and back in to load libinput."
+echo "Installed $key. Sign out and back in to load the gesture module."

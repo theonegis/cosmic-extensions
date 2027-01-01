@@ -96,9 +96,9 @@ def summary(home):
         try:
             result = sp.check_output([resolve,'drag'],stderr=sp.DEVNULL,timeout=5,text=True).strip()
             if result:
-                stock = Path('/usr/lib/x86_64-linux-gnu/libinput.so.10')
-                use_stock = digest(Path(result)/'libinput.so.10')==digest(stock)
-                rows['触控板手势'] = ('使用原版 libinput' if use_stock else '使用本地 libinput 手势补丁')+'，保留手势配置'
+                path = Path(result)
+                if (path/'drag.so').is_file() and not (path/'libinput.so.10').exists():
+                    rows['触控板手势'] = '原版 libinput 三指拖动，独立四指手势模块已安装'
         except (OSError,sp.SubprocessError):
             pass
     return rows

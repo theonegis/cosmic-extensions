@@ -1,14 +1,10 @@
-# COSMIC 用户级自动构建
+# 用户级触控板手势
 
-顶栏网络按钮由 Tabler 维护。三指拖动、四指滑动按 libinput10、cosmic-comp 的已安装版本及本地手势补丁内容匹配。四指横滑由 COSMIC 原生处理。系统包更新后、登录后和每六小时，用户级 systemd 服务会核验构建文件。版本及校验值都匹配时不会重新编译。首次构建需要网络、APT 源码索引和数 GB 临时空间。
+`drag` 只编译自研的 `drag.so`，使用系统的 libinput 和 cosmic-comp。依赖 C 编译器、pkg-config、libinput-dev 和发行版提供的三指拖动 API。安装入口 `switch/install-gestures` 还会验证窗口服务，需要 Wayland 开发包和已登录的 COSMIC 桌面。
 
-软件源提供对应版本的源码和工具。脚本在用户缓存内编译并测试，成功后才发布。源码结构改变、缺少依赖或测试失败时，下一次启动会选择系统原版。更新后新版本在小程序或桌面下次启动时加载。不会强制注销。
+用户启动器通过 LD_PRELOAD 在合成器进程中加载模块。它为指定触控板调用三指拖动开关，原版 libinput 决定何时开始拖动。快速起手可能需要更长判定时间。模块不修改触点数据，所有原始事件继续交给合成器。创建 `~/.config/disable-cosmic-native-drag` 可停用整个模块。
 
-## 原版接口的覆盖范围
-
-本机发行版 libinput 1.31.1-1ubuntu1.2 提供插件接口声明。在未接入任何输入设备的空上下文中添加空插件目录，调用 `libinput_plugin_system_load_plugins` 实测返回 `-ENOSYS`。当前无法通过该接口安装触点处理插件。普通用户也没有直接读取触控板节点的权限。无需更改设备权限或用户组。
-
-原版在 8 毫秒内移动 11 毫米时仍在三指拖动与滑动之间等待判定。快速三指拖动保留本地 libinput 适配，系统的 libinput 和 cosmic-comp 文件保持原样。构建时 `testdrag.c` 对照模拟双指滚动、三指拖动和四指滑动，原版通过六项测试就跳过 `drag.patch`。测试程序异常时停止发布。
+DAM 在包或模块变动时验证手势方向和动态链接。仅在验证通过后发布。找不到对应版本时使用原版。注销并重新登录后生效。
 
 ## 手势对照
 
@@ -40,18 +36,4 @@ systemctl --user start cosmic-local-build@drag.service
 systemctl --user disable --now cosmic-local-build@drag.{path,timer}
 ```
 
-关闭检查不会卸载已编译的版本。原有启动脚本保存在 previous 目录。可在注销前用以下命令恢复原来按固定版本匹配的启动方式。
-
-```sh
-install -m755 ~/.local/lib/cosmic-local-build/previous/cosmic-comp ~/.local/bin/cosmic-comp
-```
-
-## Tabler 顶栏
-
-相邻 cosmic-extensions/cosmic-tabler-icons 项目的 install.py 部署 cosmic-local-build@tabler.service.d/tabler.conf，复用此处的 path 和 timer。该实例单独运行已安装的 maintenance/maintain.py，不调用通用 build 或 resolve。使用 `dam run tabler` 检查，`dam logs tabler` 查看构建和回退记录。原版回退直接调用 /usr/bin，避免套用独立的 Wi-Fi 或通知入口。
-
-## 文件管理器和面板
-
-相邻 cosmic-extensions/cosmic-auto-build 项目的 install.py 在独立磨砂环境中仅为 files 和已安装的 panel 部署独立的 service 覆盖配置，复用同一套 path 和 timer。用 `dam run files` 手动检查，或用 `dam logs files` 查看记录。系统原版合成器不参与构建。构建失败或版本不匹配时，启动器直接使用系统原版。任务不会退出正在运行的桌面、面板或文件管理器。
-
-`cosmic-local-build@panel` 通过 `cosmic-auto-build/maintain.py panel` 按源包版本重建输入法和弹窗补丁。启动器会验证包版本、补丁及程序状态。用 `dam run panel` 手动检查，`dam logs panel` 查看日志，`dam disable panel` 暂停自动维护。
+停用自动检查不会卸载已编译的模块。
