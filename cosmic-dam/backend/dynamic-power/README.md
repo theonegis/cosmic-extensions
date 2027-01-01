@@ -1,15 +1,15 @@
 # COSMIC 动态电源
 
-适用于 Pop!_OS 上的 system76-power。使用系统自带的 /usr/bin/python3 和 python3-dbus。
+适用于 Pop!_OS 上的 system76-power。使用系统自带的 /usr/bin/python3 、python3-dbus 和 python3-gi。
 只安装当前用户的图形会话服务，不需要 sudo。此目录独立于 DAM。
 
 ## 策略
 
 - 首次安装记录当前模式，将 Performance 切至 Balanced。已手动选择 Battery Life 时安装会停止。
-- 每 5 秒读取一次系统 CPU 累计时间和供电状态。接电时整机 CPU 连续 3 次达到 40% 自动进入 Performance，连续 12 次不超过 20% 回到 Balanced。仅凭负载判定，不扫描进程或记录命令行。纯 GPU 工作不会触发提速。
-- 电池供电或不能确认接入市电时不自动提速，已由服务提速的机器在下一次采样时回到 Balanced。服务停止时也会尝试撤回自己的提速。
-- 检测到外部切换时放弃自动提速的控制权。手动 Performance 或 Battery Life 一直保留，切回 Balanced 后等 5 分钟再自动提速。相邻两次采样间切出再切回同一模式无法识别。需要固定 Balanced 时直接停用服务。
-- 不写亮度或充电阈值。[system76-power 的 Balanced 实现](https://github.com/pop-os/system76-power/blob/master/src/daemon/profiles.rs) 可能[调低背光](https://github.com/pop-os/sysfs-class/blob/master/src/brightness.rs)。若屏幕亮度超过 40% 或键盘背光超过 50%，会暂缓双向切换。若在自动提速期间调高亮度，拔电后的回落也要等亮度重新符合条件。此时停止服务会保留当前模式。
+- 通过系统总线监听供电、模式、应用请求和休眠变化。只有接电并需要判断负载时才每 5 秒读取 CPU 累计时间。接电时整机 CPU 连续 3 次达到 40% 自动进入 Performance，连续 12 次不超过 20% 回到 Balanced。仅凭负载判定，不扫描进程或记录命令行。纯 GPU 工作不会触发提速。
+- 电池供电或不能确认接入市电时不自动提速，已由服务提速的机器收到供电事件后尝试回到 Balanced。服务停止时也会尝试撤回自己的提速。
+- 检测到外部切换时放弃自动提速的控制权。手动 Performance 或 Battery Life 一直保留，切回 Balanced 后等 5 分钟再自动提速。保护期只设一次到期唤醒。休眠后重新建立采样基线。需要固定 Balanced 时直接停用服务。
+- 不写亮度或充电阈值。[system76-power 的 Balanced 实现](https://github.com/pop-os/system76-power/blob/master/src/daemon/profiles.rs) 可能[调低背光](https://github.com/pop-os/sysfs-class/blob/master/src/brightness.rs)。若屏幕亮度超过 40% 或键盘背光超过 50%，会暂缓双向切换。若在自动提速期间调高亮度，拔电后的回落也要等亮度重新符合条件。若已拔电，等待回落期间只重试安全检查，不采集 CPU。此时停止服务会保留当前模式。
 - 通过系统总线读写 ActiveProfile，每次切换前复核模式与可见的应用请求。当前 [system76-power 实现](https://github.com/pop-os/system76-power/blob/master/src/daemon/mod.rs) 的 ActiveProfileHolds 返回空列表，且 HoldProfile 没有客户端退出时的自动释放逻辑。本服务不持有此类请求。其他应用申请与当前模式相同的模式时无法识别。
 
 ## 使用
