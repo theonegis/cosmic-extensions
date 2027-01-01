@@ -3,7 +3,11 @@
 set -euo pipefail
 cd "$(dirname "$(realpath "$0")")/.."
 if [[ ${1:-} != --inside ]]; then
-    MODULE=$(realpath "${1:?pass libcosmicmemory.so}")
+    if [[ ${1:-} == --swipe ]]; then
+        MODULE=--swipe
+    else
+        MODULE=$(realpath "${1:?pass libcosmicmemory.so}")
+    fi
     export MODULE
     deps="$PWD/../../blur-app-shell/build/deps/usr"
     export PATH="$deps/bin:/usr/bin:/bin" LD_LIBRARY_PATH="$deps/lib/x86_64-linux-gnu"
@@ -18,6 +22,41 @@ if [[ ${1:-} != --inside ]]; then
     exit
 fi
 [[ $HOME == /tmp/dam-ic-* && $XDG_RUNTIME_DIR == "$HOME/run" && $DISPLAY == :* ]]
+cosmic-comp --no-xwayland > "$HOME/comp.log" 2>&1 & comp=$!
+trap 'kill ${a:-} ${b:-} ${c:-} ${im:-} "$comp" 2>/dev/null || true' EXIT
+sleep 2
+socket=$(find "$XDG_RUNTIME_DIR" -type s -name 'wayland-*' -print -quit)
+[[ -n "$socket" ]]
+export WAYLAND_DISPLAY=${socket##*/} GDK_BACKEND=wayland GTK_IM_MODULE=wayland
+xdisplay=$DISPLAY
+unset DISPLAY
+export DAM_TEST_DESKTOP=1
+./switch/build "$HOME/workspace" "$PWD/tests/workspace/shot.c"
+if [[ $MODULE == --swipe ]]; then
+    ./switch/build "$HOME/window"
+    python3 -B tests/memory-window.py Video --fullscreen & a=$!
+    sleep 1
+    "$HOME/window" & c=$!
+    sleep .5
+    "$HOME/workspace" empty
+    sleep .6
+    swipe(){
+        kill -s RTMIN+2 "$c"
+        sleep .5
+        local counts
+        counts=$("$HOME/workspace" counts)
+        echo "$1 (activated, minimized here, minimized elsewhere): $counts"
+        [[ $counts == "$2" ]]
+    }
+    swipe empty "1 0 0"
+    python3 -B tests/memory-window.py Editor & b=$!
+    sleep 1
+    [[ $("$HOME/workspace" counts) == "2 0 0" ]]
+    swipe editor "1 1 0"
+    swipe repeated "1 1 0"
+    exit
+fi
+trap 'tail -38 "$HOME/im.log" || true' ERR
 mkdir -p "$XDG_DATA_HOME/fcitx5/addon" "$XDG_CONFIG_HOME/fcitx5"
 sed "s|@LIBRARY@|${MODULE%.so}|" maintenance/scripts/cosmic-input-memory/cosmicmemory.conf > "$XDG_DATA_HOME/fcitx5/addon/cosmicmemory.conf"
 cat > "$XDG_CONFIG_HOME/fcitx5/profile" <<'EOF'
@@ -33,15 +72,6 @@ Name=wowtype
 0=Default
 EOF
 printf '[Hotkey/TriggerKeys]\n0=Control+space\n\n[Behavior]\nShareInputState=Program\nActiveByDefault=False\n' > "$XDG_CONFIG_HOME/fcitx5/config"
-cosmic-comp --no-xwayland > "$HOME/comp.log" 2>&1 & comp=$!
-trap 'kill ${a:-} ${b:-} ${c:-} ${im:-} "$comp" 2>/dev/null || true' EXIT
-trap 'tail -38 "$HOME/im.log" || true' ERR
-sleep 2
-socket=$(find "$XDG_RUNTIME_DIR" -type s -name 'wayland-*' -print -quit)
-[[ -n "$socket" ]]
-export WAYLAND_DISPLAY=${socket##*/} GDK_BACKEND=wayland GTK_IM_MODULE=wayland
-xdisplay=$DISPLAY
-unset DISPLAY
 descriptor="$XDG_DATA_HOME/fcitx5/addon/cosmicmemory.conf"
 if [[ ${HOT:-0} == 1 ]]; then mv "$descriptor" "$HOME/pending"; fi
 controller(){ busctl --user --auto-start=no call org.fcitx.Fcitx5 /controller org.fcitx.Fcitx.Controller1 "$@"; }

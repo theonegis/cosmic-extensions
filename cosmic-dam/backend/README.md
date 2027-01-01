@@ -278,6 +278,8 @@ Super+Tab 在屏幕中央显示应用图标。以 COSMIC 提供的应用名称�
 
 单按 Super 和 Super+/ 已禁用。Super+Space 打开应用网格，Alt+Space 打开搜索。模板使用系统自带的应用库和搜索器，安装 App Grid 和 Search Light 后由各自的安装器写入个人清单和桌面映射。Ctrl+Tab 留给应用。接入 [COSMIC Switcher](https://github.com/theonegis/cosmic-extensions/tree/main/cosmic-switcher) 后，Alt+Tab 跨工作区预览窗口，画面等比居中放入统一的 16∶9 圆角底板，四边至少留 8 个逻辑像素。Super+Tab 按应用图标分组。
 
+四指下滑和当前窗口截图共用 `switch/focus.h`。只接受活动工作区上的唯一激活窗口，允许固定到所有工作区的窗口。后台全屏、已最小化的窗口不参与选择。工作区切换尚未完成、窗口状态不全或多个候选并存时不操作。可用 `bash tests/input-memory.sh --swipe` 在隔离桌面验证空工作区、前台和重复下滑。
+
 DAM 维护页的 `switcher` 管理已有的 `cosmic-switcher.service`，`window` 管理四指下滑最小化窗口的 `dam-window.service`，`drag` 负责独立手势模块的构建和核验。用 `dam tasks` 查看状态，用 `dam logs switcher`、`dam logs window` 或 `dam logs drag` 分别查看日志。暂停 Switcher 的登录自启后，按快捷键仍可按需启动该服务。
 
 本机触控板使用系统 libinput 识别手势，独立模块将快慢三指滑动统一转成逐帧左键拖动。起手不再额外等待 80 毫秒或补发积攒位移。抬手后 240 毫秒内再次识别到三指滑动可续拖，取消手势或改用四指会立即松键。用户入口只为合成器加载 `drag.so`，无需下载、修改或重编上游源码。在「设置 → 桌面 → 工作区 → 工作区方向」选择「水平」，总览缩略图位于顶部。四指左右滑动由 COSMIC 切换工作区，上滑打开总览，下滑通过 `dam-window.service` 最小化焦点窗口。使用 Super+Space 打开应用网格，Super+D 显示桌面。更新手势库后注销再登录生效。已有 DAM 安装可按[手势维护说明](maintenance/scripts/cosmic-local-build/README.md)单独升级。

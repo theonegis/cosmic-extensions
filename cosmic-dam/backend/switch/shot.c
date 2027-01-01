@@ -9,6 +9,7 @@
 #include <sys/mman.h>
 #include <png.h>
 #include <wayland-client.h>
+#include <focus.h>
 #include "ext-workspace-v1.h"
 #include "ext-foreign-toplevel-list-v1.h"
 #include "cosmic-toplevel-info-unstable-v1.h"
@@ -67,27 +68,19 @@ static void membership(struct window *w, void *handle, int enter) {
     }
 }
 
-static int visible(const struct window *w) {
-    if (w->closed || w->minimized || !w->received) return 0;
-    if (w->sticky) return 1;
+static int on_active_workspace(const struct window *w) {
     for (struct membership *m=w->spaces;m;m=m->next)
         if (m->space->active) return 1;
     return 0;
 }
 
-// COSMIC may keep an activated window on a background workspace. Enumeration
-// order conveys no focus information. Refuse incomplete or ambiguous snapshots.
 static struct window *focused(void) {
-    if (!workspace_ready) return NULL;
-    struct window *result=NULL;
+    struct dam_focus choice={0};
     for (struct window *w=windows;w;w=w->next) {
         if (w->closed) continue;
-        if (!w->received) return NULL;
-        if (!w->active || !visible(w)) continue;
-        if (result) return NULL;
-        result=w;
+        dam_focus_add(&choice,w,w->received,w->active,w->minimized,w->sticky,on_active_workspace(w));
     }
-    return result;
+    return dam_focus_result(choice,workspace_ready);
 }
 
 static int event(const void *,void *,uint32_t,const struct wl_message *,union wl_argument *);
@@ -211,7 +204,7 @@ int main(int argc,char **argv) {
             if (w->closed) continue;
             pending+=!w->received;
             count+=w->active;
-            candidates+=w->active && visible(w);
+            candidates+=w->received && dam_focus_eligible(w->active,w->minimized,w->sticky,on_active_workspace(w));
         }
         printf("active_workspaces=%d activated=%d eligible=%d pending=%d unique=%d\n",
                current,count,candidates,pending,!!active);

@@ -14,6 +14,7 @@ def activate(app):
     box.append(entry)
     win.set_child(box)
     win.set_default_size(420, 280)
+    if "--fullscreen" in sys.argv: win.fullscreen()
     win.present()
     button.grab_focus()
     for sig, widget in [(signal.SIGUSR1,entry), (signal.SIGUSR2,button)]:

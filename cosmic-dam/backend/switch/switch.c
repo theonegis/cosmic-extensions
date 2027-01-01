@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include <focus.h>
 #include "ext-workspace-v1.h"
 #include "ext-foreign-toplevel-list-v1.h"
 #include "cosmic-toplevel-info-unstable-v1.h"
@@ -18,6 +19,7 @@ static struct zcosmic_toplevel_manager_v1 *manager;
 static struct wl_seat *seat;
 static struct ext_workspace_manager_v1 *workspaces;
 static uint32_t workspace_id;
+static int workspace_ready;
 static struct wl_list spaces, outputs;
 struct monitor {
     struct wl_list link;
@@ -37,7 +39,7 @@ struct membership {
     struct ext_workspace_handle_v1 *handle;
 };
 struct window {
-    int known, fullscreen, pending, sticky, minimized;
+    int known, activated, fullscreen, pending, sticky, minimized;
     int maximized, was_maximized;
     struct space *origin, *destination;
     struct wl_list memberships;
@@ -186,7 +188,18 @@ static struct window *cycle_window(int reverse) {
 
 // A swipe down must never fall back to another window, even on an empty workspace.
 static struct window *minimize_target(void) {
-    return can_minimize ? focused : NULL;
+    if (!can_minimize) return NULL;
+    struct dam_focus choice={0};
+    struct window *w;
+    wl_list_for_each(w,&windows,link) {
+        int here=0;
+        struct space *s;
+        wl_list_for_each(s,&spaces,link) {
+            if (s->active && belongs(w,s->handle)) { here=1; break; }
+        }
+        dam_focus_add(&choice,w,w->known,w->activated,w->minimized,w->sticky,here);
+    }
+    return dam_focus_result(choice,workspace_ready);
 }
 
 static int check_cycle(void) {
@@ -202,12 +215,30 @@ static int check_cycle(void) {
         wl_list_insert(windows.prev,&w[i].link);
         if (i<4) enter(&w[i],i==1 ? b.handle : a.handle);
     }
-    focused=&w[0];
+    for (int i=0;i<5;i++) w[i].known=1;
+    w[0].activated=1;
     if (minimize_target()) return 1;
     can_minimize=1;
-    if (minimize_target()!=focused) return 1;
-    focused=NULL;
+    if (minimize_target()) return 1; // no workspace done yet
+    workspace_ready=1;
+    focused=&w[1]; // hidden fullscreen state arrived last
+    w[1].activated=1;
+    if (minimize_target()!=&w[0]) return 1;
+    w[0].activated=0;
     if (minimize_target()) return 1;
+    w[1].sticky=1;
+    if (minimize_target()!=&w[1]) return 1;
+    w[1].sticky=0;
+    b.active=1;
+    w[0].activated=1;
+    if (minimize_target()) return 1;
+    w[1].minimized=1;
+    if (minimize_target()!=&w[0]) return 1;
+    w[2].known=0;
+    if (minimize_target()) return 1;
+    b.active=0;
+    w[2].known=1;
+    w[0].activated=w[1].activated=w[1].minimized=0;
     focused=&w[0];
     if (cycle_window(0)!=&w[2] || cycle_window(1)!=&w[3]) return 1;
     focused=&w[3];
@@ -285,15 +316,18 @@ static int event(const void *ctx, void *target, uint32_t op,
             watch(s->handle,s);
         } else if (!strcmp(msg->name,"workspace_group")) {
             watch(args[0].o,NULL);
-        } else if (!strcmp(msg->name,"finished")) exit(1);
+        } else if (!strcmp(msg->name,"done")) workspace_ready=1;
+        else if (!strcmp(msg->name,"finished")) exit(1);
     } else if (!strcmp(wl_proxy_get_class(target),"ext_workspace_handle_v1")) {
         struct space *s=(void *)ctx;
-        if (!strcmp(msg->name,"state"))
+        if (!strcmp(msg->name,"state")) {
+            workspace_ready=0;
             s->active=!!(args[0].u & EXT_WORKSPACE_HANDLE_V1_STATE_ACTIVE);
-        else if (!strcmp(msg->name,"coordinates")) {
+        } else if (!strcmp(msg->name,"coordinates")) {
             struct wl_array *coords=args[0].a;
             if (coords->size==sizeof(uint32_t)) s->index=*(uint32_t *)coords->data;
         } else if (!strcmp(msg->name,"removed")) {
+            workspace_ready=0;
             struct window *item;
             wl_list_for_each(item,&windows,link) {
                 leave(item,s->handle);
@@ -351,14 +385,15 @@ static int event(const void *ctx, void *target, uint32_t op,
         if (focused==w) focused=NULL;
         uint32_t *value;
         int full=0, maximized=0;
-        w->sticky=w->minimized=0;
+        w->activated=w->sticky=w->minimized=0;
         wl_array_for_each(value,args[0].a) {
-            if (*value==ZCOSMIC_TOPLEVEL_HANDLE_V1_STATE_ACTIVATED) focused=w;
+            if (*value==ZCOSMIC_TOPLEVEL_HANDLE_V1_STATE_ACTIVATED) w->activated=1;
             if (*value==ZCOSMIC_TOPLEVEL_HANDLE_V1_STATE_MAXIMIZED) maximized=1;
             if (*value==ZCOSMIC_TOPLEVEL_HANDLE_V1_STATE_FULLSCREEN) full=1;
             if (*value==ZCOSMIC_TOPLEVEL_HANDLE_V1_STATE_STICKY) w->sticky=1;
             if (*value==ZCOSMIC_TOPLEVEL_HANDLE_V1_STATE_MINIMIZED) w->minimized=1;
         }
+        if (w->activated) focused=w;
         track_fullscreen(w,full,maximized);
     }
     return 0;
@@ -429,7 +464,7 @@ int main(int argc,char **argv) {
     }
     if (!can_activate) {fprintf(stderr,"COSMIC activation unavailable\n");return 2;}
     if (argc==2 && !strcmp(argv[1],"--check")) {
-        printf("Minimize supported: %s, focused: %s\n", can_minimize?"yes":"no", focused?"yes":"no");
+        printf("Minimize supported: %s, focused: %s\n", can_minimize?"yes":"no", minimize_target()?"yes":"no");
         struct space *s=current_space();
         struct window *w;
         printf("Fullscreen workspaces: protocol=%u, output=%s, tail=%u\n",
