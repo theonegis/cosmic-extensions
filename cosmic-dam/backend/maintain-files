@@ -1,7 +1,0 @@
-#!/bin/sh
-set -eu
-if [ -e "$HOME/.config/disable-cosmic-files-window" ] || [ -e "$HOME/.config/disable-cosmic-quicklook" ]; then
-    echo '已停用 COSMIC Files 窗口补丁'
-    exit 0
-fi
-exec /usr/bin/python3 -B "$HOME/.local/lib/cosmic-auto-build/maintain.py" files

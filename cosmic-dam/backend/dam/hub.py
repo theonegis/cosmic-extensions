@@ -5,22 +5,14 @@ from pathlib import Path
 from . import system, policy, widgets, shortcuts, native_blur
 from .engine import Manager, FAMILIES, put
 
-PATCH_GROUPS = {
-    '其他 COSMIC 组件': ('files',),
-    '应用适配': ('wps-ui',),
-}
-PATCHES = {key: group for group, keys in PATCH_GROUPS.items() for key in keys}
 PROFILES = {'qq':'qq','chatgpt':'chatgpt','wemeetapp':'wemeetapp',
             'aurora-pdf':'aurora-pdf','ai.storyteller.wordcraft':'wordcraft'}
-APP_TASKS = {'wechat':'wechat',
-             'com.system76.CosmicFiles':'files'}
 WPS = ('wps-office-wps','wps-office-et','wps-office-wpp','wps-office-pdf')
 FLAGS = {
     'native-blur': ('.config/blur-app-shell/disable-native','独立磨砂','停用后保留已有配置，Warp 仍使用独立扩展修复四角。'),
     'overview': ('.config/disable-cosmic-icon-fix','独立工作区预览','实时缩略图、拖动重排、12px 窗口圆角，重新登录生效'),
-    'files-window': ('.config/disable-cosmic-files-window','文件管理器补丁','停用后不再构建窗口补丁，保留桌面图标维护'),
     'files-desktop': ('.config/disable-cosmic-desktop-icons','独立桌面图标','图标排列和桌面菜单，重新登录生效'),
-    'panel-frost': ('.config/disable-cosmic-panel-frost','面板弹窗磨砂','原版面板收到弹窗内容后再显示磨砂。天气使用独立中文输入窗口，重新登录生效'),
+    'panel-frost': ('.config/disable-cosmic-panel-frost','面板弹窗磨砂','弹窗内容与磨砂同时显示，重新登录生效'),
     'wps-cursor': ('.local/lib/wps-xwayland/cursor.so.disabled','系统光标','用系统光标替换 WPS 自绘指针'),
     'wps-options': ('.local/lib/wps-xwayland/options.so.disabled','选项窗口主题','统一文字、表格、演示的旧版 Qt 控件'),
 }
@@ -61,7 +53,7 @@ def marker(home,name,on):
 def category(key):
     if key in system.RESIDENT:
         return 'live'
-    return 'patches' if key in PATCHES else 'auto'
+    return 'auto'
 
 
 def task_buttons(key,state):
@@ -71,7 +63,7 @@ def task_buttons(key,state):
     enabled=state in ('已启用','异常待确认')
     actions=[]
     if not resident:
-        actions.append(action('立即检查','run',key,confirm='将提交维护任务，必要时会下载源码并重新编译。' if key in PATCHES else ''))
+        actions.append(action('立即检查','run',key))
     if state!='运行中':
         title=('停止并停用' if resident else '暂停维护') if enabled else ('启动并启用' if resident else '启用维护')
         actions.append(action(title,'disable' if enabled else 'enable',key,
@@ -83,10 +75,6 @@ def task_buttons(key,state):
 def tasks(home,page):
     keys=[k for k in system.TASKS if category(k)==page]
     states=system.status(keys=keys)
-    if page=='patches':
-        keys.sort(key=list(PATCHES).index)
-        yield row('版本与构建','补丁核验','核对软件包、构建版本、已应用及上游已修复的补丁',
-                  action('查看清单','patches',kind='view'),icon='emblem-system-symbolic')
     if page=='live':
         for name in ('overview','files-desktop','panel-frost'):
             rel,title,desc=FLAGS[name]
@@ -112,23 +100,16 @@ def tasks(home,page):
         state=states[key]
         if page=='live':
             group='用户服务'
-        elif page=='auto':
-            group='巡检与提醒' if key in policy.P2 else '自动维护'
         else:
-            group=PATCHES[key]
+            group='巡检与提醒' if key in policy.P2 else '自动维护'
         yield row(group,title,desc,*task_buttons(key,state),key=key+' '+unit,status=state)
-    if page=='patches':
-        for name in ('files-window',):
-            rel,title,desc=FLAGS[name]
-            yield row('加载开关',title,desc,flag(home,name),
-                      status='已停用' if (home/rel).exists() else '允许加载')
 
 
 def apps(home):
     m=Manager(home)
     records=m.discover()
-    special=set(PROFILES)|set(APP_TASKS)|set(WPS)
-    states=system.status(keys=set(APP_TASKS.values())|{'fcitx-wps','app-profiles'})
+    special=set(PROFILES)|{'wechat'}|set(WPS)
+    states=system.status(keys={'wechat','fcitx-wps','app-profiles'})
     def order(key):
         return (0 if key in special else 1 if key in m.data['pending'] else 2,records[key]['name'].casefold())
     for key in sorted(records,key=order):
@@ -154,8 +135,8 @@ def apps(home):
                 desc='WordCraft · Wayland 显示后端'
             state='已暂停' if (home/FLAGS[profile][0]).exists() else states['app-profiles']
             actions=[action('应用专项配置','hub','profile',profile,confirm=desc+'。仅更新此应用的配置。'),flag(home,profile)]
-        elif key in APP_TASKS:
-            task=APP_TASKS[key]
+        elif key=="wechat":
+            task=key
             state=states[task]
             desc=system.TASKS[task][2]
             actions=task_buttons(task,state)
@@ -269,6 +250,8 @@ def tools(home):
               action('打开设置','blur-app-shell',kind='launch'),icon='preferences-desktop-theme-symbolic')
     yield row('应用与外观','扫描新应用','为新应用适配字体、光标和图标，更新已管理的启动项，保留手动修改',
               action('扫描','scan'),icon='edit-find-symbolic')
+    yield row('检查与记录','扩展状态','检查系统组件、独立扩展和应用适配的安装状态',
+              action('查看清单','patches',kind='view'),icon='emblem-system-symbolic')
     yield row('检查与记录','桌面健康检查','核对字体、图标、输入设备与当前桌面配置',
               action('运行检查','status',kind='view'),icon='emblem-ok-symbolic')
     yield row('检查与记录','性能巡检','只读检查后台负载、启动与电源状态',
@@ -285,7 +268,7 @@ def tools(home):
 def main(args):
     home=Path.home()
     match args:
-        case [page] if page in ('apps','desktop','panel','tools','live','auto','patches','keys'):
+        case [page] if page in ('apps','desktop','panel','tools','live','auto','keys'):
             makers={'apps':apps,'desktop':desktop,'panel':panel,'tools':tools,'keys':keys}
             rows=makers[page](home) if page in makers else tasks(home,page)
             print(json.dumps(list(rows),ensure_ascii=False))

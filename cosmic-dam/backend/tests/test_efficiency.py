@@ -211,21 +211,18 @@ class TestEfficiency(TestCase):
         other.replace(link)
         self.assertNotEqual(edited,d.metadata(link))
 
-    def test_report_archive_once_and_late_result(self):
+    def test_report_once_and_late_result(self):
         from dam import dispatch as d
         pending=self.root/'report.pending'
-        archive=self.root/'archive.pending'
         pending.touch()
-        archive.touch()
         with mock.patch.object(d.health,'STATE',self.root), mock.patch.object(
-                d.time,'sleep'),mock.patch.object(d.health,'report',side_effect=lambda periodic:pending.touch()) as r:
+                d.time,'sleep'),mock.patch.object(d.health,'report',side_effect=pending.touch) as r:
             d.pending_report()
-            r.assert_called_once_with(periodic=True)
+            r.assert_called_once_with()
             self.assertTrue(pending.exists())
-            self.assertFalse(archive.exists())
             r.side_effect=None
             d.pending_report()
-            r.assert_called_with(periodic=False)
+            r.assert_called_with()
             self.assertFalse(pending.exists())
 
     def test_field_merge_idempotent_respects_pause(self):

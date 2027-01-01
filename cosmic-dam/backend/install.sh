@@ -44,8 +44,6 @@ for cmd in dam desktop-appearance-manager; do
 done
 install -m755 desktop-appearance-manager "$base/"
 install -m644 dam/*.py "$base/dam/"
-install -m644 maintain-files "$base/"
-install -Dm644 units/cosmic-local-build@files.path.d/window.conf "$units/cosmic-local-build@files.path.d/window.conf"
 install -m644 profile.toml "$base/"
 install -d -m755 "$base/policy"
 for asset in policy/*; do

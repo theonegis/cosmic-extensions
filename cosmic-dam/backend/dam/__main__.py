@@ -20,7 +20,7 @@ def main():
     sub.add_parser('schedule-packages')
     sub.add_parser('hub').add_argument('params',nargs='+')
     sub.add_parser('patches')
-    for action in ('inventory','snapshot','snapshots','report','archive'):
+    for action in ('inventory','snapshot','snapshots','report'):
         sub.add_parser(action)
     sub.add_parser('visual').add_argument('--baseline',action='store_true')
     restore=sub.add_parser('restore')
@@ -51,7 +51,7 @@ def main():
         from . import recovery
         recovery.run(a,args)
         return
-    if a in ('report','archive','visual'):
+    if a in ('report','visual'):
         from . import health
         if a=='visual':
             script=health.AUTO/'visual.py'
@@ -63,7 +63,7 @@ def main():
             finally:
                 print(health.report())
             return
-        print(health.report(periodic=a=='archive'))
+        print(health.report())
         return
     if a in ('dispatch','seed-events','pending-report'):
         from . import dispatch
@@ -76,15 +76,9 @@ def main():
         packages.schedule()
         return
     if a=='patches':
-        script=Path.home()/'.local/lib/cosmic-auto-build/maintain.py'
-        if not script.is_file():
-            raise ValueError('请先安装 COSMIC 自动维护')
-        report=subprocess.check_output(['/usr/bin/python3','-B',script,'--status'],text=True)
-        if (Path.home()/'.local/bin/cosmic-native-blur').is_file():
-            import re
-            report=re.sub(r'(?m)^cosmic-comp .*\n(?:  .*\n)*','cosmic-comp · 系统原版，独立 Wayland 磨砂，无合成器补丁\n',report)
-        print(report,end='')
-        from . import native
+        from . import health, native
+        for row in health.core().values():
+            print('/usr/bin/'+row['target'], '可执行' if row['valid'] else '不可执行')
         for name,result in native.summary(Path.home()).items():
             print(name,result)
         return

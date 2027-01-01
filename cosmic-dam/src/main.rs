@@ -12,7 +12,7 @@ use std::{
     rc::Rc,
 };
 
-const PAGES: [(&str, &str, &str, &str); 8] = [
+const PAGES: [(&str, &str, &str, &str); 7] = [
     (
         "tools",
         "按需工具",
@@ -30,12 +30,6 @@ const PAGES: [(&str, &str, &str, &str); 8] = [
         "自动维护",
         "view-refresh-symbolic",
         "由配置变化、系统更新或定时检查触发。暂停维护会保留现有设置。",
-    ),
-    (
-        "patches",
-        "源码补丁",
-        "applications-engineering-symbolic",
-        "检查升级后的构建任务。暂停维护不会卸载补丁，加载开关在页面下方。",
     ),
     (
         "desktop",
@@ -336,7 +330,14 @@ impl Ui {
             line.add_css_class("line");
             let ico = field("icon");
             if !ico.is_empty() {
-                line.append(&glyph(ico, if self.page.get() == 6 { 32 } else { 22 }));
+                line.append(&glyph(
+                    ico,
+                    if PAGES[self.page.get()].0 == "apps" {
+                        32
+                    } else {
+                        22
+                    },
+                ));
             }
             let info = gtk::Box::new(Vertical, 4);
             info.set_hexpand(true);

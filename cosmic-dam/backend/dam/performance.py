@@ -88,8 +88,6 @@ def configs():
     lock=str(LOCK) if LOCK.is_file() else '%t/dam-build.lock'
     cpus=build_cpus()
     for key,cmd in BUILD.items():
-        if key.endswith(('@comp','@files')) and not (UNITS/(key+'.service.d/auto.conf')).is_file():
-            continue
         yield key+'.service',build_options(cmd,lock,cpus)
     for k,(delay,period) in TIMER.items():
         yield k+'.timer',timer(delay,period)

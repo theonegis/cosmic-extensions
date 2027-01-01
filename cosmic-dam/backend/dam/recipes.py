@@ -4,8 +4,6 @@ FCITX = ('fcitx5', 'fcitx5-modules:amd64', 'libfcitx5core7:amd64',
 RECIPES = {
     'cosmic-local-build@drag': (('libinput10:amd64', 'cosmic-comp'),
         '%h/.local/lib/cosmic-local-build/build drag'),
-    'cosmic-local-build@files': (('cosmic-files',),
-        '/bin/sh %h/.local/lib/desktop-appearance-manager/maintain-files'),
     'desktop-repair@wechat': (('wechat', 'fonts-noto-color-emoji', 'libfontconfig1:amd64'),
         '%h/.local/lib/desktop-repair/maintain wechat'),
     'cosmic-local-build@fcitx-wps': (FCITX + (

@@ -50,7 +50,7 @@ def summary(home):
             if actual.strip()==data['packages'] and digest(target)==data.get('sha256'):
                 status = data.get('features', {}).get('digits')
                 rows[label] = {'upstream':'数字·上游', 'tested':'数字·原生验证通过',
-                               'apply':'数字·补丁'}.get(str(status), pending)
+                               'apply':'数字·字体适配'}.get(str(status), pending)
         except (OSError,ValueError,IndexError,KeyError,AttributeError,sp.SubprocessError):
             pass
     wps = lib/'wps-xwayland/maintenance/maintain.py'

@@ -6,4 +6,4 @@
 
 ## 原版合成器
 
-安装新版 Switcher 即启用最大化记忆。迁移到[独立磨砂](../blur-app-shell/)后，窗口位置和分屏尺寸恢复 COSMIC 原生处理。保留两组方向键绑定，Super+Shift+方向键不再按 8 像素微移。`nudge.patch` 和 `snap-size.patch` 是旧版实现，DAM 不再构建或加载它们。
+安装新版 Switcher 即启用最大化记忆。迁移到[独立磨砂](../blur-app-shell/)后，窗口位置和分屏尺寸恢复 COSMIC 原生处理。保留两组方向键绑定，Super+Shift+方向键不再按 8 像素微移。

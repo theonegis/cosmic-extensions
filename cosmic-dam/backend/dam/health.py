@@ -1,9 +1,8 @@
-"""Local compatibility reports and conservative, non-destructive patch archival."""
+"""Local system and extension compatibility reports."""
 from contextlib import contextmanager
 from datetime import datetime
 import fcntl
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -14,10 +13,6 @@ from .engine import put
 HOME = Path.home()
 STATE = HOME/'.local/state/desktop-appearance-manager'
 AUTO = HOME/'.local/lib/cosmic-auto-build'
-FLAGS = {'comp': ['disable-blur-app-shell'],
-         'files': ['disable-cosmic-quicklook','disable-cosmic-files-window']}
-LABELS = {'apply':'应用', 'upstream':'上游源码已包含', 'tested':'原版对照通过',
-          'off':'未启用', 'unknown':'待核验'}
 EXTRA = packages.EXTRA
 
 
@@ -53,90 +48,12 @@ def versions():
 
 
 def core():
-    """Use the same package, source, and executable checks as the launcher."""
-    spec = importlib.util.spec_from_file_location('cosmic_build', AUTO/'maintain.py')
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    components = {}
-    for key in FLAGS:
-        if key=='comp' and (HOME/'.local/bin/cosmic-native-blur').is_file():
-            binary=Path('/usr/bin/cosmic-comp')
-            components[key]=dict(valid=os.access(binary,os.X_OK),native=True,flags=[],patches={},
-                                 target=binary.name,package=binary.name,binary=digest(binary),
-                                 version=versions().get(binary.name))
-            continue
-        task = module.Task(key)
-        flags = [f for f in ['cosmic-stock-core', *FLAGS[key]] if (HOME/'.config'/f).exists()]
-        record = read(task.ready)
-        native = task.native()
-        valid = native or task.valid(full=True)
-        row = dict(valid=valid, native=native, flags=flags, patches={},
-                   target=task.name, package=task.package, binary=record.get('sha256') if valid else None,
-                   version=record['inputs'][0] if valid else None)
-        for path in task.patches:
-            category, purpose = module.RULES[path.stem]
-            choice = record.get('patches',{}).get(path.name) if valid else None
-            row['patches'][path.name] = dict(category=category, purpose=purpose,
-                decision=choice if choice in LABELS else 'unknown',
-                sha256=record['inputs'][2][path.name] if valid else None)
-        components[key] = row
-    return components
-
-
-def observe(components, previous):
-    """Require evidence from all consumers across two distinct package releases."""
-    grouped = {}
-    for key, row in components.items():
-        for name, item in row['patches'].items():
-            grouped.setdefault(name, []).append((key,row,item))
-    # A package event precedes the new receipt. Preserve past evidence during
-    # this gap, but never archive a patch on an invalid or incomplete check.
-    observations = {}
-    for name, consumers in grouped.items():
-        if any(not row['valid'] for _,row,_ in consumers):
-            if name in previous:
-                observations[name] = dict(previous[name],pending=True)
-            continue
-        if not all(row['valid'] and not row['flags'] and row['version']
-                   and patch['category'] != '功能定制' and patch['decision'] in ('upstream','tested')
-                   for key,row,patch in consumers):
-            continue
-        hashes = {p['sha256'] for _,_,p in consumers}
-        if len(hashes)!=1 or not all(hashes):
-            continue
-        fingerprint = hashes.pop()
-        keys = sorted(k for k,_,_ in consumers)
-        old = previous.get(name,{})
-        same = old.get('sha256')==fingerprint and old.get('targets')==keys
-        history = list(old.get('versions',[])) if same else []
-        version = [row['version'] for _,row,_ in sorted(consumers)]
-        if version not in history:
-            history.append(version)
-        observations[name] = dict(sha256=fingerprint,targets=keys,versions=history[-2:],
-                                  evidence={k:p['decision'] for k,_,p in consumers})
-    return observations
-
-
-def archive(evidence):
-    saved = []
-    for name, item in evidence.items():
-        if item.get('pending') or len(item['versions']) < 2:
-            continue
-        source = AUTO/name
-        if Path(name).name != name or source.is_symlink() or not source.is_file():
-            continue
-        data = source.read_bytes()
-        sha = hashlib.sha256(data).hexdigest()
-        if sha != item['sha256']:
-            continue
-        folder = STATE/'archive'/Path(name).stem/sha
-        if (folder/name).exists() and digest(folder/name)!=sha:
-            raise ValueError('归档校验失败 '+name)
-        put(folder/name,data)
-        if not (folder/'evidence.json').exists():
-            put(folder/'evidence.json',encode(item))
-        saved.append(name)
-    return saved
+    programs = {}
+    for name in ('cosmic-comp', 'cosmic-panel', 'cosmic-files'):
+        binary = Path('/usr/bin')/name
+        if binary.is_file():
+            programs[name[7:]] = dict(target=name, binary=digest(binary), valid=os.access(binary,os.X_OK))
+    return programs
 
 
 def visual_state(components):
@@ -173,19 +90,12 @@ def markdown(data):
     if data.get('error'):
         lines.append(data['error'])
     for row in data['components'].values():
-        state = ('系统版，构建记录未通过校验' if not row['valid'] else
-                 '系统版，手动停用' if row['flags'] else
-                 '系统版，上游已接管' if row['native'] else '定制版已就绪')
-        lines.extend([f"### {row['target']}　{state}",''])
-        for name,p in row['patches'].items():
-            lines.append(f"- {name}　{p['category']} · {p['purpose']} · {LABELS[p['decision']]}")
-        lines.append('')
+        lines.append(f"- /usr/bin/{row['target']}　{'可执行' if row['valid'] else '不可执行'}")
     if data.get('native_checks'):
         lines += ['## 其他原生功能检查','']
         lines.extend(f'- {name}　{result}' for name,result in data['native_checks'].items())
         lines.append('')
-    lines += ['## 维护与恢复','', '本次检查符合归档条件的补丁　'+('、'.join(data['eligible']) or '无'),
-              '', '运行 `dam inventory` 查看文件清单，`dam snapshots` 查看恢复点。出现未就绪时先查看 `dam logs clients` 或 `dam logs files`。','','## 维护任务','']
+    lines += ['## 维护与恢复','', '运行 `dam inventory` 查看文件清单，`dam snapshots` 查看恢复点。出现未就绪时先查看 `dam logs clients`。','','## 维护任务','']
     for k,v in data['tasks'].items():
         lines.append(f"- {system.TASKS[k][0]}（{k}）　{v}")
     lines.extend(['','## 当前软件包',''])
@@ -194,7 +104,7 @@ def markdown(data):
     return ('\n'.join(lines)+'\n').encode()
 
 
-def report(periodic=False):
+def report():
     with locked('report.lock'):
         folder = STATE/'reports'
         previous = read(folder/'latest.json')
@@ -210,19 +120,14 @@ def report(periodic=False):
             data['components'] = core()
         except (ImportError, OSError, ValueError, KeyError, TypeError, AttributeError, SyntaxError) as exc:
             data['components'] = {}
-            data['error'] = '无法核验自动构建记录 '+str(exc)
+            data['error'] = '无法核验系统程序 '+str(exc)
         from . import native
         data['native_checks'] = native.summary(HOME)
         data['visual'] = visual_state(data['components'])
-        evidence = observe(data['components'], read(folder/'evidence.json'))
-        put(folder/'evidence.json',encode(evidence))
-        data['eligible'] = [n for n,e in evidence.items() if not e.get('pending') and len(e['versions'])>=2]
-        if periodic:
-            archive(evidence)
         text = markdown(data)
         # Keep upgrade events and subsequent recovery, without accumulating every timer tick.
         if not previous or data['changes'] or any(data.get(k)!=previous.get(k) for k in
-                                                  ('components','native_checks','error','visual','eligible')):
+                                                  ('components','native_checks','error','visual')):
             prefix = now.strftime('%Y%m%d-%H%M%S-%f')
             put(folder/(prefix+'.json'),encode(data))
             put(folder/(prefix+'.md'),text)

@@ -37,7 +37,6 @@ TASKS = {
     'wps-ui': ('WPS 选项与光标', 'cosmic-local-build@wps-ui', 'WPS 升级后验证并按需重建主题与光标，保留各自开关'),
     'clients': ('桌面组件依赖检查', 'cosmic-local-build@clients', '刷新状态中心托盘图标，检查面板弹窗磨砂、顶栏网络、电池、通知横幅与通知中心、状态中心、网格、搜索、切换器、工作区预览和桌面图标。缺库时尝试修复，下次启动生效'),
     'wechat': ('微信数字与表情', 'desktop-repair@wechat', '修复 ASCII 数字，保留 Emoji 和键帽符号'),
-    'files': ('COSMIC Files 窗口', 'cosmic-local-build@files', '按开关维护普通窗口的默认应用与空格预览'),
     'drag': ('触控板手势', 'cosmic-local-build@drag', '原版 libinput 三指拖动，四指横滑换工作区、上滑总览、下滑最小化'),
     'memory': ('输入法状态记忆', 'cosmic-input-memory', '新应用默认英文，切回时恢复上次输入法，同一应用的窗口共享状态'),
 }

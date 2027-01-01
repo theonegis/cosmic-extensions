@@ -1,40 +1,12 @@
-"""Deploy recipes for existing COSMIC customizations."""
+"""Install only the isolated visual regression tools."""
 from pathlib import Path
 import fcntl
-import runpy
-import subprocess
-from maintain import ROOT, LIB, PATCHES, atomic
+import sys
 
-HOME = Path.home()
-BASE = LIB / "cosmic-auto-build"
-UNITS = HOME / ".config/systemd/user"
-
-
-def previous_launcher(script):
-    """Only accept the exact pre-stock-mode files launcher on upgrade."""
-    return script.replace(b'if [ ! -e "$HOME/.config/cosmic-stock-core" ] &&\n   ', b'if ', 1)
-
-
-def launchers():
-    blur = runpy.run_path(str(ROOT.parent / "blur-app-shell/install.py"))
-    comp = HOME / ".local/bin/cosmic-comp"
-    files = HOME / ".local/bin/cosmic-files"
-    if comp.is_symlink() or files.is_symlink():
-        raise ValueError("请检查启动器符号链接")
-    script = comp.read_text()
-    block = (ROOT / "comp.block").read_text() + blur["SYSTEM"]
-    for old in (blur["BLOCK"], (ROOT / "comp.v1.block").read_text() + blur["SYSTEM"]):
-        if script.count(old) == 1:
-            script = script.replace(old, block)
-    stock = (HOME/'.local/bin/cosmic-native-blur').is_file()
-    if not stock and (script.count(block) != 1 or script.count("# BEGIN blur-app-shell") != 1):
-        raise ValueError("无法识别 cosmic-comp 启动器")
-    launcher = (ROOT / "files.launcher").read_bytes()
-    legacy = launcher.replace(b'   [ ! -e "$HOME/.config/disable-cosmic-files-window" ] &&\n', b'')
-    if files.read_bytes() not in (launcher, legacy, previous_launcher(legacy),
-                                  (ROOT.parent / "quicklook/cosmic-files").read_bytes()):
-        raise ValueError("无法识别 cosmic-files 启动器")
-    return {**({} if stock else {comp:script.encode()}), files: launcher}
+ROOT = Path(__file__).resolve().parent
+BASE = Path.home()/'.local/lib/cosmic-auto-build'
+sys.path.insert(0,str(ROOT.parent/'cosmic-dam/backend'))
+from dam.engine import put
 
 
 def visual_files():
@@ -46,42 +18,18 @@ def visual_files():
 
 
 def deploy():
-    scripts = launchers()
-    kinds = ["comp","files"] if HOME/".local/bin/cosmic-comp" in scripts else ["files"]
     BASE.mkdir(parents=True, exist_ok=True)
     with (BASE / "build.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        for name in ("maintain.py", "compile.sh"):
-            atomic(BASE / name, (ROOT / name).read_bytes())
-        atomic(BASE / "test-default.sh", (ROOT.parent / "quicklook/test-default.sh").read_bytes())
+        put(BASE / "test-default.sh", (ROOT.parent / "quicklook/test-default.sh").read_bytes())
         # Reuse the existing local Xvfb test tools on systems without Xvfb.
         for name in ("Xvfb", "xvfb-run"):
             tool = ROOT.parent / "blur-app-shell/build/deps/usr/bin" / name
             if not (Path("/usr/bin") / name).exists() and tool.is_file():
-                atomic(BASE / "probe-tools" / name, tool.read_bytes(), 0o755)
+                put(BASE / "probe-tools" / name, tool.read_bytes(), 0o755)
         for dest, src in visual_files():
-            atomic(BASE / dest, src.read_bytes())
-        patches = set()
-        for kind in kinds:
-            patches.update(PATCHES[kind])
-        for patch in sorted(patches):
-            atomic(BASE / Path(patch).name, (ROOT.parent / patch).read_bytes())
-        for kind in kinds:
-            unit = UNITS / f"cosmic-local-build@{kind}.service.d/auto.conf"
-            atomic(unit, (ROOT / "auto.conf").read_bytes())
-        for path, data in scripts.items():
-            atomic(path, data, 0o755)
-    return kinds
-
-
-def enable(kinds):
-    ctl = ["systemctl", "--user"]
-    subprocess.run(ctl + ["daemon-reload"], check=True)
-    names = ["cosmic-local-build@" + k for k in kinds]
-    subprocess.run(ctl + ["enable", "--now"] + [n + ext for n in names
-                   for ext in (".timer", ".path")], check=True)
-    subprocess.run(ctl + ["start", "--no-block"] + [n + ".service" for n in names], check=True)
+            put(BASE / dest, src.read_bytes())
 
 
 if __name__ == "__main__":
-    enable(deploy())
+    deploy()

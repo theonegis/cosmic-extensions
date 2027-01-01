@@ -1,5 +1,3 @@
-import os
-import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -45,10 +43,6 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 plan()
             self.assertEqual(exe.read_bytes(), b"custom build")
-            install.write(local / "bin/cosmic-native-blur", b"relay")
-            with self.assertRaises(SystemExit):
-                install.manage(self.root)
-
     @unittest.skipUnless(install.UI_BINARY.exists(), "build settings first")
     def test_ui_upgrade_guards(self):
         gui_path = self.root / ".local/bin/blur-app-shell"
@@ -71,27 +65,6 @@ class Tests(unittest.TestCase):
         self.assertEqual(gui_path.read_bytes(), b"custom")
         for path in preserved:
             self.assertEqual(path.read_bytes(), b"preserve")
-
-    @unittest.skipUnless((install.ROOT / "build/cosmic-comp").exists(), "build first")
-    def test_install_restore(self):
-        launcher = self.root / ".local/bin/cosmic-comp"
-        launcher.parent.mkdir(parents=True)
-        original = '#!/bin/sh\nexport XCURSOR_SIZE=24\n' + install.SYSTEM + '\n'
-        launcher.write_text(original)
-        install.manage(self.root)
-        install.manage(self.root)
-        self.assertEqual(launcher.read_text().count(install.BLOCK), 1)
-        subprocess.run(["sh", "-n", launcher], check=True)
-        subprocess.run(["desktop-file-validate", self.root / ".local/share/applications/io.github.BlurAppShell.desktop"], check=True)
-        install.manage(self.root, remove=True)
-        self.assertEqual(launcher.read_text(), original)
-        launcher.unlink()
-        install.write(self.root / ".local/lib/desktop-appearance-manager/dam-gui", b"installed")
-        install.manage(self.root)
-        self.assertFalse((self.root / ".local/share/applications/io.github.BlurAppShell.desktop").exists())
-        install.manage(self.root, remove=True)
-        self.assertFalse(launcher.exists())
-
 
 if __name__ == "__main__":
     unittest.main()

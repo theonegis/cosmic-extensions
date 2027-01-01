@@ -75,9 +75,7 @@ def run_case(root, name, folder, env):
 
 
 def compositor():
-    if (Path.home()/'.local/bin/cosmic-native-blur').is_file():
-        return Path('/usr/bin/cosmic-comp')
-    return LIB/'blur-app-shell/cosmic-comp'
+    return Path("/usr/bin/cosmic-comp")
 
 
 def fingerprint():
@@ -92,8 +90,6 @@ def fingerprint():
 def capture(folder):
     (folder/'images').mkdir()
     before = fingerprint()
-    if compositor().parent!=Path('/usr/bin'):
-        subprocess.run(['/usr/bin/python3','-B',AUTO/'maintain.py','comp','--valid'],check=True)
     env = dict(PATH=f'/usr/bin:/bin:{AUTO}/probe-tools', LC_ALL='C.UTF-8', PYTHONDONTWRITEBYTECODE='1',
                TEST_COMP=str(compositor()),
                TEST_LIGHT=str(LIB/'cosmic-search-light/cosmic-overlays'),

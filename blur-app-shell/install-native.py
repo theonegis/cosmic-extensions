@@ -31,8 +31,13 @@ def retire_plan():
     """Only retire the known DAM build and its own matching recipe files."""
     launcher = LOCAL/'bin/cosmic-comp'
     stock = (BACKEND/'policy/cosmic-comp').read_bytes()
-    block = (AUTO/'comp.block').read_bytes()
-    if launcher.is_symlink() or (launcher.exists() and launcher.read_bytes().replace(block,b'',1)!=stock):
+    # Accept only the exact legacy DAM fragment in an otherwise stock launcher.
+    data = launcher.read_bytes() if launcher.is_file() else stock
+    prefix, start, rest = data.partition(b'# BEGIN blur-app-shell\n')
+    body, end, suffix = rest.partition(b'# END blur-app-shell\n')
+    if digest(start+body+end) == '7efa1cc42e6b977bf3a160ee0304ff1633f944b111b93c96f33cb1ae0cf67186':
+        data = prefix+suffix
+    if launcher.is_symlink() or data != stock:
         raise ValueError('合成器启动器有其他修改，已保留')
     recorded = RECIPES/'comp.json'
     binary = LIB/'blur-app-shell/cosmic-comp'
@@ -50,9 +55,9 @@ def retire_plan():
         if installed.exists() and installed.read_text().strip()==receipt['inputs'][0]:
             old.append(installed)
     service = UNITS/(COMP+'.service.d')
-    for p, expected in [(service/'auto.conf',(AUTO/'auto.conf').read_bytes())]:
-        if p.exists() and p.read_bytes()==expected:
-            old.append(p)
+    unit = service/'auto.conf'
+    if unit.is_file() and not unit.is_symlink() and digest(unit.read_bytes()) == '2338b2cec13688cd722e6a3b2f8c81730e257a3a9a187da0ec11077a2f58a20b':
+        old.append(unit)
     for suffix in ['service','timer']:
         p=UNITS/(COMP+'.'+suffix+'.d/zz-dam-performance.conf')
         if p.is_file() and not p.is_symlink() and ('maintain.py comp' in p.read_text() or

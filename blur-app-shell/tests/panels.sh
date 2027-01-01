@@ -20,7 +20,7 @@ if [[ ${1:-} != --inside ]]; then
 fi
 [[ $HOME == "$PWD"/build/session-* && $XDG_RUNTIME_DIR == "$HOME/run" ]]
 export GDK_BACKEND=wayland
-"${TEST_COMP:-build/cosmic-comp}" --no-xwayland >"$HOME/render.log" 2>&1 & comp=$!
+"${TEST_COMP:-/usr/bin/cosmic-comp}" --no-xwayland >"$HOME/render.log" 2>&1 & comp=$!
 trap 'kill ${light:-} ${switcher:-} ${bg:-} "$comp" 2>/dev/null || true' EXIT
 sleep 2
 socket=$(find "$XDG_RUNTIME_DIR" -type s -name 'wayland-*' -print -quit)

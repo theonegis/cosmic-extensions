@@ -28,12 +28,12 @@ def capture(page):
     if folder:
         subprocess.run(['import','-window',wid,str(Path(folder)/(page+'.png'))],check=True)
 capture('tools')
-for i,page in enumerate(('live','auto','patches','desktop','panel','apps','keys'),1):
+for i,page in enumerate(('live','auto','desktop','panel','apps','keys'),1):
     click(77,142+i*48)
     capture(page)
     if page=='live':
-        click(867,244)  # Increase frequent apps, then save to the isolated HOME.
-        click(925,244)
+        click(867,498)  # Increase frequent apps, then save to the isolated HOME.
+        click(925,498)
         assert (Path.home()/'.config/cosmic-search-light/frequent-count').read_text().strip()=='8'
 
 # Exercise the new keyboard page in the isolated profile, never the real desktop.

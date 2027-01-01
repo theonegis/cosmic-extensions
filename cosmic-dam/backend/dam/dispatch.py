@@ -145,23 +145,16 @@ def _dispatch(group, catchup=False, periodic=False):
 
 
 def pending_report():
-    files = [health.STATE/'report.pending',health.STATE/'archive.pending']
+    pending = health.STATE/'report.pending'
     while True:
-        before = [metadata(p) for p in files]
+        before = metadata(pending)
         time.sleep(4)
-        if before == [metadata(p) for p in files]:
+        if before == metadata(pending):
             break
-    # Consume before checking. PathExists will re-arm if another build ends
-    # during the check, including a failure or a periodic archive request.
-    periodic = False
-    for p in files:
-        try:
-            p.unlink()
-            periodic |= p == files[1]
-        except FileNotFoundError:
-            pass
+    # Consume before checking so a later request re-arms the path unit.
+    pending.unlink(missing_ok=True)
     try:
-        print(health.report(periodic=periodic))
+        print(health.report())
     except Exception:
-        files[int(periodic)].touch()
+        pending.touch()
         raise

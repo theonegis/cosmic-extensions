@@ -1,36 +1,5 @@
-# COSMIC Files 空格预览与默认应用
+# 独立文件预览和桌面测试
 
-本地适配 Pop!_OS 26.04 的 cosmic-files 1.12.0~1797976563~26.04~667f859 和 [Magnetar Peek 2.5.4](https://github.com/Magnetar-OS/peek/releases/tag/v2.5.4)。preview.patch 来自 Peek 的 contrib 目录，按发行版 Cargo.lock 调整到 zbus 6.5.0。unified.patch 将空格键独立绑定到 Peek，图片、文本、PDF 和压缩包均通过 org.gnome.NautilusPreviewer2.ShowFile 预览。多选时按当前排序取第一个有本地路径的选中项。Ctrl+Space 仍可打开详情侧栏，菜单中仍可使用原生画廊。
+在此目录运行 `./prepare.sh` 下载并校验 Magnetar Peek 2.5.4，再运行 `./install-peek.sh` 安装到当前用户的应用目录，提供 org.gnome.NautilusPreviewer 服务。不会修改 Bennu、COSMIC Files、文件关联或快捷键。文件管理器是否调用 Peek 由应用自身决定。
 
-## 按文件类型打开
-
-`default-open.patch` 修复 COSMIC Files 普通窗口的文件关联。双击、回车或选择“打开”时，按实际识别的 MIME 类型向 GIO 查询当前默认应用，使用 GIO 启动并传入文件。没有可用处理程序或启动调用失败时，显示“打开方式”。不会依次启动候选应用。右键“打开方式”仍可手动指定其他程序。
-
-压缩包也遵循默认应用设置，解压可用右键菜单。文件夹、桌面启动项和可执行文件保留原行为。此补丁不改写文件关联。可用 `gio mime application/pdf` 检查某个类型的系统默认值。
-
-## 桌面图标
-
-桌面菜单、图标排列和重命名已迁至 [独立 GTK 4 图标层](../cosmic-overlays/#独立桌面图标)。使用 [Shell Kit](../cosmic-shell-kit/) 部署，保留原有显示开关。
-
-## 安装
-
-以下步骤仅用于普通窗口。独立安装时依次运行以下命令。已接入自动维护时，请按 [DAM 自动维护](../cosmic-auto-build/) 的说明同步补丁。
-
-```sh
-./prepare.sh
-./build.sh
-./install-peek.sh
-./install-files.sh
-```
-
-依赖 APT 源码索引、Rust stable、pkg-config、GLib 和 xkbcommon 开发包。Peek 使用已校验的官方 amd64 包，只安装预览程序及其桌面资源。通过用户 D-Bus 服务按需激活，未安装额外缩略图程序或开机自启项。其他使用同一 D-Bus 接口的应用也可调用 Peek。
-
-从应用菜单打开 COSMIC Files 新窗口。旧进程保留原有行为。接入 [DAM 自动维护](../cosmic-auto-build/) 后，系统升级会触发重建，完成前或失败时使用系统版。独立安装仍需手动移植。直接运行 /usr/bin/cosmic-files 可临时使用系统版本。
-
-## 验证
-
-`./test-default.sh` 在嵌套会话核对文件关联。`./test-default.sh --desktop` 检查已安装的独立图标层，包括双击、回车、空格重命名和 F2 取消。
-
-## 回退
-
-移走 `~/.local/bin/cosmic-files`，重新登录可恢复系统入口。若还要卸载 Peek，移走 ~/.local/share/dbus-1/services/org.gnome.NautilusPreviewer.service、~/.local/bin/magnetar-peek 以及 install-peek.sh 列出的同名桌面资源，重新登录后生效。
+`bash test-default.sh --desktop` 在临时 HOME、Xvfb 和嵌套的系统原版合成器中验证[独立桌面图标](../cosmic-overlays/)的双击、Enter 打开默认应用以及空格、F2 和 Esc 重命名操作。该脚本也供 [DAM 视觉测试](../cosmic-auto-build/) 使用。

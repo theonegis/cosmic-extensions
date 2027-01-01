@@ -28,7 +28,7 @@ class Hub(TestCase):
     def test_candidate_plugin_is_not_a_source_patch(self):
         self.assertEqual(hub.category('fcitx-wps'), 'auto')
         self.assertEqual(hub.category('drag'), 'auto')
-        self.assertNotIn('panel',hub.PATCHES)
+        self.assertNotIn('panel',system.TASKS)
         self.assertIn('panel-frost',hub.FLAGS)
 
     def test_panel_slots(self):
@@ -98,7 +98,7 @@ class Hub(TestCase):
             self.assertTrue((self.apps/'qq.desktop').exists())
 
     def test_all_tasks_and_service_selection(self):
-        self.assertTrue(all(hub.category(k) in ('auto','live','patches') for k in system.TASKS))
+        self.assertTrue(all(hub.category(k) in ('auto','live') for k in system.TASKS))
         self.assertEqual(hub.category('privacy'),'auto')
         self.assertEqual(hub.category('monitor'),'live')
         self.assertEqual(system.triggers('cards'),['cosmic-desktop-widgets.service'])

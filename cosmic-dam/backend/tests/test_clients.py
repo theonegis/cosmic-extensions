@@ -87,7 +87,6 @@ class ClientTests(TestCase):
         with self.assertRaisesRegex(ValueError,'保留'):
             clients.session_entry(self.local,project,'cosmic-notifications','banners','cosmic-notifications')
         self.assertEqual(target.read_bytes(),b'custom')
-        self.assertNotIn('notifications',hub.PATCHES)
 
     def test_stock_panel_launcher_and_client(self):
         project=self.root/'cosmic-panel-frost'
@@ -118,5 +117,4 @@ class ClientTests(TestCase):
         versions['libgtk-4-1:amd64']='installed\t2'
         self.assertEqual(packages.publish(versions,3,self.root),['clients'])
         self.assertEqual(hub.category('clients'),'auto')
-        self.assertNotIn('comp',hub.PATCHES)
-        self.assertIn('wps-ui',hub.PATCHES)
+        self.assertEqual(hub.category('wps-ui'),'auto')

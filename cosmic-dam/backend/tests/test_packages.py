@@ -7,8 +7,8 @@ from dam import packages as p, performance
 
 class TestDispatch(TestCase):
     def test_stock_bennu(self):
-        from dam import hub, system
-        for catalog in (p.INPUTS, hub.PATCHES, system.TASKS):
+        from dam import system
+        for catalog in (p.INPUTS, system.TASKS):
             self.assertNotIn('bennu', catalog)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -41,16 +41,16 @@ class TestDispatch(TestCase):
             root = Path(tmp)
             installed = {'cosmic-comp':'installed\t1', 'cosmic-files':'installed\t1'}
             p.publish(installed, 1, root)
-            inode = (root/'files').stat().st_ino
+            inode = (root/'drag').stat().st_ino
             self.assertEqual(p.publish(dict(installed, unrelated='installed\t1'), 2, root), [])
-            self.assertEqual((root/'files').stat().st_ino, inode)
+            self.assertEqual((root/'drag').stat().st_ino, inode)
             self.assertFalse((root/'general').exists())
             installed['cosmic-comp'] = 'unpacked\t2'
             self.assertEqual(p.publish(installed, 3, root), [])
             installed['cosmic-comp'] = 'installed\t2'
             self.assertEqual(set(p.publish(installed, 4, root)), {'drag'})
             del installed['cosmic-files']
-            self.assertEqual(p.publish(installed, 5, root), ['files'])
+            self.assertEqual(p.publish(installed, 5, root), [])
             installed['fcitx5'] = 'installed\t1'
             self.assertEqual(set(p.publish(installed, 6, root)), {'fcitx-wps'})
 

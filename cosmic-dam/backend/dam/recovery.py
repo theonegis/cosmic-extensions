@@ -3,7 +3,6 @@ from collections import Counter
 from contextlib import ExitStack
 from datetime import datetime
 import fcntl
-import json
 import os
 from pathlib import Path
 import re
@@ -20,8 +19,8 @@ STATE = health.STATE
 STORE = STATE/'snapshots'
 UNITS = '.config/systemd/user'
 LIB = '.local/lib'
-FLAGS = ['cosmic-stock-core','disable-cosmic-native-drag','disable-three-finger-only','disable-cosmic-icon-fix','disable-cosmic-desktop-icons']
-FLAGS += [f for flags in health.FLAGS.values() for f in flags]
+FLAGS = ['cosmic-stock-core','disable-cosmic-native-drag','disable-three-finger-only','disable-cosmic-icon-fix','disable-cosmic-desktop-icons',
+         'disable-cosmic-panel-frost','disable-cosmic-quicklook']
 OPTIONAL = {'.config/'+f for f in FLAGS}
 TREES = [
     '.config/'+s for s in ('desktop-appearance-manager','cosmic-desktop-widgets','cosmic-weather',
@@ -32,8 +31,8 @@ TREES = [
     'AppList','Notifications','ThemeBundle.cosmic-light.Theme','ThemeBundle.cosmic-light.Builder')
 ] + [LIB+'/'+s for s in (
     'blur-app-shell','cosmic-auto-build','cosmic-colloid-icons','cosmic-shell-kit','cosmic-input-memory',
-    'cosmic-local-build','cosmic-native-drag','cosmic-notification-style','cosmic-panel-frost',
-    'cosmic-quicklook','cosmic-quickshot','cosmic-app-grid','cosmic-search-light','cosmic-show-desktop',
+    'cosmic-local-build','cosmic-notification-style','cosmic-panel-frost',
+    'cosmic-quickshot','cosmic-app-grid','cosmic-search-light','cosmic-show-desktop',
     'cosmic-tabler-icons','cosmic-wowtype-settings','desktop-appearance-manager',
     'desktop-repair','unite-app-icons','wps-fcitx5','wps-xwayland')]
 PATTERNS = [
@@ -62,9 +61,21 @@ EXCLUDE = {'__pycache__','previous','backup','backup.old','.git','build.lock','.
 SYSTEM = ['/etc/greetd/cosmic-greeter.toml','/etc/cosmic/com.system76.CosmicComp/v1/xkb_config',
           '/usr/local/lib/dam-greeter/start',
           '/etc/systemd/system/dam-*','/etc/fonts/conf.d/*oppo*','/etc/modprobe.d/*goodix*']
-RECEIPTS = {f'{LIB}/cosmic-auto-build/{key}.json':f'{LIB}/{folder}/cosmic-{key}' for key,folder in
-            [('comp','blur-app-shell'),
-             ('files','cosmic-quicklook')]}
+# A snapshot taken before the extension migration must not re-enable
+# a patched desktop, or replace the new launcher with its old wrapper.
+RETIRED_BUILDS = tuple('cosmic-local-build@'+k+'.' for k in ('comp','panel','files','bennu'))
+
+
+def retired(name):
+    return (name in {'.local/bin/cosmic-files', '.config/disable-cosmic-files-window',
+                     '.config/disable-cosmic-panel-ime', '.config/disable-blur-app-shell',
+                     LIB+'/desktop-appearance-manager/maintain-files'}
+            or name.startswith(tuple(UNITS+'/'+unit for unit in RETIRED_BUILDS))
+            or name.startswith(tuple(LIB+'/'+d+'/' for d in
+                ('cosmic-panel-ime','cosmic-native-drag','cosmic-quicklook','blur-app-shell')))
+            or (name.startswith(LIB+'/cosmic-auto-build/') and
+                (name.endswith('.patch') or Path(name).name in
+                 {'comp.json','files.json','panel.json','maintain.py','compile.sh'})))
 
 
 # Earlier manual snapshots may include these two files and disabled switches.
@@ -186,10 +197,9 @@ def write_inventory(data):
     for key,status in data['tasks'].items():
         title,unit,detail = system.TASKS[key]
         lines.append(f'- {title} · {status} · `{unit}`　{detail}')
-    lines.extend(['','## 补丁',''])
-    for key,row in data.get('components',{}).items():
-        for name,p in row['patches'].items():
-            lines.append(f"- {key} / {name} · {p['category']} · {p['purpose']} · {health.LABELS[p['decision']]}")
+    lines.extend(['','## 系统程序',''])
+    for row in data.get('components',{}).values():
+        lines.append(f"- /usr/bin/{row['target']}　{row['binary']}")
     if data.get('error'):
         lines.append(data['error'])
     lines.extend(['','## 仅记录，不写入系统或符号链接',''])
@@ -270,23 +280,13 @@ def list_snapshots():
 
 
 def write_files(changes, allowed, expected=None, written=None):
-    # Update receipts after their binaries. Replacement changes inode and ctime.
-    for name in sorted(changes,key=lambda n:n in RECEIPTS):
+    for name in sorted(changes):
         path = safe(name,allowed)
         if expected is not None and describe(path)!=expected[name]:
             raise ValueError('预览期间文件已变化 '+name)
         meta = changes[name]
         if meta is None:
             path.unlink(missing_ok=True)
-        elif name in RECEIPTS:
-            record = json.loads(blob(meta).read_bytes())
-            binary = safe(RECEIPTS[name],allowed)
-            if not record.get('native') and binary.exists() and health.digest(binary)==record.get('sha256'):
-                s = binary.stat()
-                record['stamp'] = [s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns]
-                put(path,json.dumps(record).encode(),meta['mode'])
-            else:
-                copy_checked(blob(meta),path,meta,meta['mode'])
         else:
             copy_checked(blob(meta),path,meta,meta['mode'])
         if written is not None:
@@ -313,13 +313,15 @@ def restore(key, apply=False, config_only=False, with_triggers=False):
     changed = {}
     before = {}
     checked = set()
+    legacy = any(retired(name) for name in data['files'])
     for name,meta in data['files'].items():
+        if retired(name) or (legacy and name in {'.local/bin/cosmic-comp','.local/bin/cosmic-panel'}):
+            continue
         # Older snapshots must not shadow the distribution's Bennu executable again.
         if name in ('.local/bin/bennu', '.local/share/dbus-1/services/io.github.nsjsv.Bennu.service',
                     LIB+'/desktop-appearance-manager/dam/bennu.py',
                     LIB+'/desktop-appearance-manager/dam/bennu_probe.py') or name.startswith((
-                    LIB+'/bennu-hidden/', LIB+'/desktop-appearance-manager/bennu/',
-                    UNITS+'/cosmic-local-build@bennu.')):
+                    LIB+'/bennu-hidden/', LIB+'/desktop-appearance-manager/bennu/')):
             continue
         if config_only and group(name)!='用户配置':
             continue
@@ -338,10 +340,6 @@ def restore(key, apply=False, config_only=False, with_triggers=False):
         if current!=meta:
             changed[name] = meta
             before[name] = current
-    for receipt,binary in RECEIPTS.items():
-        if binary in changed and receipt in data['files'] and receipt not in changed:
-            before[receipt] = describe(HOME/receipt)
-            changed[receipt] = data['files'][receipt]
     for name,meta in sorted(changed.items()):
         print('还原' if meta else '恢复为未创建', name)
     print('校验通过，差异',len(changed),'项')
@@ -349,8 +347,7 @@ def restore(key, apply=False, config_only=False, with_triggers=False):
     if with_triggers:
         current = triggers()
         requested = data.get('triggers',{})
-        requested = {k:v for k,v in requested.items() if k not in (
-            'cosmic-local-build@bennu.path','cosmic-local-build@bennu.timer')}
+        requested = {k:v for k,v in requested.items() if not k.startswith(RETIRED_BUILDS)}
         if not data.get('triggers') or any(type(v) is not bool or (k not in current and (v or k not in RETIRED))
                                 for k,v in requested.items()):
             raise ValueError('维护开关无法完整核对，未进行恢复')
@@ -379,11 +376,6 @@ def restore(key, apply=False, config_only=False, with_triggers=False):
             subprocess.run(['systemctl','--user','daemon-reload'],check=True)
     except Exception:
         # Only undo writes we completed. Keep concurrent edits to other files.
-        # A binary rollback also needs a fresh stamp in its original receipt.
-        for receipt,binary in RECEIPTS.items():
-            if binary in written and receipt in before and receipt not in written:
-                if describe(HOME/receipt)==before[receipt]:
-                    written.append(receipt)
         write_files({name:before[name] for name in written},allowed)
         if switching:
             set_triggers(prior)

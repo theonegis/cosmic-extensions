@@ -152,50 +152,21 @@ class Stability(unittest.TestCase):
         self.assertEqual(self.file.read_text(),'after')
         self.assertEqual(other.read_text(),'external')
 
-    def test_recover_binary_refreshes_receipt(self):
-        receipt,binary = next(iter(r.RECEIPTS.items()))
-        for name in (receipt,binary):
-            (self.home/name).parent.mkdir(parents=True,exist_ok=True)
-        exe = self.home/binary
-        exe.write_bytes(b'correct')
-        ready = self.home/receipt
-        ready.write_text(json.dumps(dict(sha256=h.digest(exe),stamp=[])))
-        key = self.snap(receipt,binary)
-        exe.write_bytes(b'damaged')
-        r.restore(key,True)
-        self.assertEqual(exe.read_bytes(),b'correct')
-        self.assertEqual(h.read(ready)['stamp'][1],exe.stat().st_ino)
-
-    def test_archive_requires_distinct_releases_and_all_consumers(self):
-        name = 'default-open.patch'
-        h.AUTO.mkdir(parents=True)
-        p = h.AUTO/name
-        p.write_text('original')
-        def row(ver,decision='tested'):
-            return dict(version=ver,valid=True,flags=[],patches={name:
-                   dict(category='Bug 修复',decision=decision,sha256=h.digest(p))})
-        def release(ver):
-            return {'files':row(ver),'desktop':row(ver)}
-        first = h.observe(release('1'),{})
-        self.assertEqual(h.archive(h.observe(release('1'),first)),[])
-        gap = release('2')
-        gap['files']['valid'] = False
-        pending = h.observe(gap,first)
-        self.assertEqual(h.archive(pending),[])
-        second = h.observe(release('2'),pending)
-        self.assertEqual(h.archive(second),[name])
-        self.assertEqual(h.archive(second),[name])
-        self.assertEqual(p.read_text(),'original')
-        self.assertEqual(len(list((h.STATE/'archive').rglob('*.patch'))),1)
-        for override in [dict(flags=['manual']),dict(patches=row('2','apply')['patches'])]:
-            custom = release('2')
-            custom['desktop'].update(override)
-            self.assertFalse(h.observe(custom,first))
-
-    def test_feature_never_archived(self):
-        row = dict(version='2',valid=True,flags=[],patches={'x.patch':
-            dict(category='功能定制',decision='upstream',sha256='abc')})
-        self.assertFalse(h.observe({'files':row},{}))
+    def test_legacy_snapshot_preserves_stock_launchers(self):
+        files = ['.local/bin/cosmic-panel','.local/bin/cosmic-comp','.local/bin/cosmic-files',
+                 '.local/lib/cosmic-auto-build/files.json',
+                 '.config/systemd/user/cosmic-local-build@panel.service.d/auto.conf']
+        for name in files:
+            path=self.home/name
+            path.parent.mkdir(parents=True,exist_ok=True)
+            path.write_bytes(b'legacy')
+        key=self.snap(self.name,*files)
+        for name in files:
+            (self.home/name).unlink()
+        self.file.write_text('changed')
+        r.restore(key,apply=True)
+        self.assertEqual(self.file.read_text(),'original')
+        self.assertFalse(any((self.home/name).exists() for name in files))
 
     def test_upgrade_report_retained(self):
         with patch.object(h.system,'status',return_value={}),patch.object(h,'core',return_value={}):
@@ -204,7 +175,7 @@ class Stability(unittest.TestCase):
             h.report()
             p = h.STATE/'reports'
             self.assertEqual(h.read(p/'latest.json')['changes']['cosmic-comp'],['1','2'])
-            h.report(periodic=True)
+            h.report()
             self.assertEqual(len(list(p.glob('2*.json'))),2)
 
     def test_trigger_recovery_is_opt_in(self):

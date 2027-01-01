@@ -22,7 +22,7 @@ python3 -B install.py --enable-panel
 
 ## 接管工作区预览与桌面图标
 
-在已有 DAM、常驻 Switcher 和上述 Shell Kit 的机器上，运行以下命令。升级时先同步 [DAM 后端](../cosmic-dam/backend) 和 [自动维护配方](../cosmic-auto-build/)，避免旧任务恢复已退役的补丁。
+在已有 DAM、常驻 Switcher 和上述 Shell Kit 的机器上，运行以下命令。升级时先同步 [DAM 后端](../cosmic-dam/backend)，并按需更新[视觉测试工具](../cosmic-auto-build/)。
 
 ```sh
 make -C ../cosmic-switcher release

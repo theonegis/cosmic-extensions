@@ -12,7 +12,7 @@ from .recipes import INPUTS
 STATUS = Path('/var/lib/dpkg/status')
 STATE = Path.home()/'.local/state/desktop-appearance-manager/packages'
 INFO = Path('/var/lib/dpkg/info')
-EXTRA = ('cosmic-greeter','cosmic-workspaces','fcitx5','wps-office','cosmic-session')
+EXTRA = ('cosmic-comp','cosmic-files','cosmic-greeter','cosmic-workspaces','fcitx5','wps-office','cosmic-session')
 POLICIES = {
     'report': tuple(sorted(set(EXTRA).union(*INPUTS.values()))),
     'session': ('cosmic-session','cosmic-settings-daemon','locales'),

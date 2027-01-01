@@ -7,7 +7,7 @@ import tempfile
 
 from .engine import BASE, digest, put
 
-# Paths relative to ~/.local. Separate builders already own privacy and system patches.
+# Paths relative to ~/.local. Separate builders already own privacy and application adapters.
 CLIENTS = {
     'bin/cosmic-panel-frost': 'cosmic-panel-frost',
     'bin/cosmic-desktop-widgets': 'cosmic-desktop-widgets',
