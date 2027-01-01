@@ -10,95 +10,121 @@ use std::{
 const COUNT: u32 = 3;
 const SCALE: u32 = 2;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Profile {
-    ChatGpt,
-    WeChat,
-    RsCode,
-    WeMeet,
-    FlClash,
-}
+type Size = (u32, u32);
 
-struct Metrics {
+#[derive(Debug, PartialEq)]
+pub struct Profile {
+    id: &'static str,
     slot: u32,
     height: u32,
-    // Offset from the center of each native button, in logical coordinates.
+    // Offsets from native button centers, in logical coordinates.
     offset: [f32; 3],
     radius: f32,
     minus_y: f32,
     minus_half: f32,
+    require_csd: bool,
+    min_hints: &'static [Size],
+    max_hints: &'static [Size],
+    min_hint_width: u32,
+    min_geometry: Size,
+    exclude: Option<Size>,
 }
+
+// Defaults are never selectable. Only exact launcher IDs in PROFILES can
+// obtain a profile, and each still needs its own explicit enable marker.
+const BASE: Profile = Profile {
+    id: "",
+    slot: 32,
+    height: 32,
+    offset: [0.; 3],
+    radius: 5.,
+    minus_y: -0.5,
+    minus_half: 5.,
+    require_csd: false,
+    min_hints: &[],
+    max_hints: &[],
+    min_hint_width: 0,
+    min_geometry: (0, 0),
+    exclude: None,
+};
+
+static PROFILES: &[Profile] = &[
+    Profile {
+        id: "chatgpt",
+        height: 36,
+        radius: 4.5,
+        minus_y: 3.25,
+        minus_half: 4.5,
+        require_csd: true,
+        min_hints: &[(480, 600)],
+        max_hints: &[(0, 0)],
+        exclude: Some((852, 600)),
+        ..BASE
+    },
+    Profile {
+        id: "wechat",
+        slot: 44,
+        min_hint_width: 500,
+        min_geometry: (600, 400),
+        ..BASE
+    },
+    Profile {
+        id: "com.rokartur.rscode",
+        slot: 46,
+        height: 35,
+        radius: 6.,
+        require_csd: true,
+        min_hints: &[(400, 270)],
+        max_hints: &[(0, 0), (16384, 16384)],
+        ..BASE
+    },
+    Profile {
+        id: "wemeetapp",
+        height: 25,
+        offset: [1.5, 1., 1.],
+        radius: 4.75,
+        minus_y: 0.,
+        minus_half: 5.5,
+        min_hint_width: 300,
+        min_geometry: (320, 400),
+        ..BASE
+    },
+    Profile {
+        id: "com.follow.clash",
+        slot: 46,
+        minus_y: 0.5,
+        // Flutter changes its minimum size along with the GTK shadow.
+        min_hints: &[(380, 400), (368, 388)],
+        max_hints: &[(0, 0)],
+        ..BASE
+    },
+];
 
 impl Profile {
-    pub fn lookup(id: &str) -> Option<Self> {
-        [
-            Self::ChatGpt,
-            Self::WeChat,
-            Self::RsCode,
-            Self::WeMeet,
-            Self::FlClash,
-        ]
-        .into_iter()
-        .find(|p| p.id() == id)
+    pub fn lookup(id: &str) -> Option<&'static Self> {
+        PROFILES.iter().find(|p| p.id == id)
     }
-    fn id(self) -> &'static str {
-        match self {
-            Self::ChatGpt => "chatgpt",
-            Self::WeChat => "wechat",
-            Self::RsCode => "com.rokartur.rscode",
-            Self::WeMeet => "wemeetapp",
-            Self::FlClash => "com.follow.clash",
-        }
-    }
-    fn metrics(self) -> Metrics {
-        let (slot, height, offset, radius, minus_y, minus_half) = match self {
-            Self::ChatGpt => (32, 36, [0.; 3], 4.5, 3.25, 4.5),
-            Self::WeChat => (44, 32, [0.; 3], 5., -0.5, 5.),
-            Self::RsCode => (46, 35, [0.; 3], 6., -0.5, 5.),
-            Self::FlClash => (46, 32, [0.; 3], 5., 0.5, 5.),
-            Self::WeMeet => (32, 25, [1.5, 1., 1.], 4.75, 0., 5.5),
-        };
-        Metrics {
-            slot,
-            height,
-            offset,
-            radius,
-            minus_y,
-            minus_half,
-        }
-    }
-    fn matches(self, w: &Effect, width: u32, height: u32) -> bool {
+
+    fn matches(&self, w: &Effect, width: u32, height: u32) -> bool {
         let min = w.startup.min;
         let max = w.startup.max;
-        if w.app != self.id() || (min == max && min != (0, 0)) {
-            return false;
-        }
-        // Electron negotiates CSD. Frameless Qt windows may omit the
-        // decoration object entirely. Never cover a negotiated server frame.
-        let csd = w.controls.client_side;
-        let frameless = w.decoration.is_none() || csd;
-        match self {
-            Self::ChatGpt => {
-                csd && min == (480, 600) && max == (0, 0) && (width, height) != (852, 600)
-            }
-            Self::RsCode => csd && min == (400, 270) && matches!(max, (0, 0) | (16384, 16384)),
-            Self::WeChat => frameless && width >= 600 && height >= 400 && min.0 >= 500,
-            // Flutter reports two minimum sizes as the GTK shadow changes.
-            Self::FlClash => {
-                frameless
-                    && matches!(min, (380, 400) | (368, 388))
-                    && max == (0, 0)
-                    && width >= min.0
-                    && height >= min.1
-            }
-            Self::WeMeet => frameless && width >= 320 && height >= 400 && min.0 >= 300,
-        }
+        // A frameless client may omit decoration negotiation. A negotiated
+        // server frame must always keep the compositor's own controls.
+        w.app == self.id
+            && (w.controls.client_side || (!self.require_csd && w.decoration.is_none()))
+            && (min != max || min == (0, 0))
+            && (self.min_hints.is_empty() || self.min_hints.contains(&min))
+            && (self.max_hints.is_empty() || self.max_hints.contains(&max))
+            && min.0 >= self.min_hint_width
+            && width >= self.min_geometry.0.max(min.0)
+            && height >= self.min_geometry.1.max(min.1)
+            && self.exclude != Some((width, height))
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Style {
-    profile: Profile,
+    profile: &'static Profile,
     ink: u32,
 }
 
@@ -108,8 +134,8 @@ pub fn themes(path: &Path) -> [PathBuf; 3] {
         .map(|part| root.join(format!("com.system76.CosmicTheme.{part}")))
 }
 
-pub fn style(path: &Path, profile: Profile) -> Option<Style> {
-    let marker = path.with_file_name(format!("controls-{}", profile.id()));
+pub fn style(path: &Path, profile: &'static Profile) -> Option<Style> {
+    let marker = path.with_file_name(format!("controls-{}", profile.id));
     let meta = marker.symlink_metadata().ok()?;
     if !meta.is_file() || meta.len() != 2 {
         return None;
@@ -145,7 +171,7 @@ pub fn style(path: &Path, profile: Profile) -> Option<Style> {
     })
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 struct Face {
     style: Style,
     maximized: bool,
@@ -156,7 +182,7 @@ impl Face {
     // Draw only the strokes. Applying the parent's opacity to a second
     // background would composite the tint twice and leave a visible seam.
     fn pixel(self, x: f32, y: f32) -> u32 {
-        let m = self.style.profile.metrics();
+        let m = self.style.profile;
         let slot = COUNT - 1 - x as u32 / m.slot;
         if self.hover == Some(slot) {
             return 0;
@@ -183,7 +209,7 @@ impl Face {
         if ink { self.style.ink } else { 0 }
     }
     fn pixels(self) -> Vec<u8> {
-        let m = self.style.profile.metrics();
+        let m = self.style.profile;
         let width = COUNT * m.slot * SCALE;
         let mut bytes = Vec::with_capacity((width * m.height * SCALE * 4) as usize);
         for y in 0..m.height * SCALE {
@@ -233,7 +259,7 @@ impl Effect {
         let style = style?;
         let state = self.config.acknowledged?;
         let [x, y, width, height] = self.controls.geometry;
-        let m = style.profile.metrics();
+        let m = style.profile;
         if !style.profile.matches(self, width, height)
             || !self.startup.attached
             || self.startup.parent
@@ -279,7 +305,7 @@ impl Relay {
                     let offset = if op == 0 { 16 } else { 12 };
                     let x = (get(b, offset)? as i32 >> 8).wrapping_sub(left as i32) as u32;
                     let y = (get(b, offset + 4)? as i32 >> 8).wrapping_sub(top as i32) as u32;
-                    let m = face.style.profile.metrics();
+                    let m = face.style.profile;
                     if x / m.slot < COUNT && y < m.height {
                         c.hover = Some(COUNT - 1 - x / m.slot);
                     }
@@ -306,7 +332,7 @@ impl Relay {
         if self.trace {
             eprintln!("native-blur: controls {pos:?} {face:?}");
         }
-        let m = face.style.profile.metrics();
+        let m = face.style.profile;
         let width = COUNT * m.slot;
         let mut next = None;
         if c.face != Some(face) {
@@ -365,7 +391,7 @@ mod tests {
         let marker = path.with_file_name("controls-chatgpt");
         for invalid in ["", "3", "2\n", "4\n", "off"] {
             fs::write(&marker, invalid).unwrap();
-            assert!(style(&path, Profile::ChatGpt).is_none());
+            assert!(style(&path, Profile::lookup("chatgpt").unwrap()).is_none());
         }
         fs::write(&marker, "3\n").unwrap();
         let [mode, _, dark] = themes(&path);
@@ -373,7 +399,7 @@ mod tests {
         fs::create_dir_all(&dark).unwrap();
         fs::write(mode.join("is_dark"), "true").unwrap();
         fs::write(dark.join("text_button"), "    on: \"#AABBCCFF\",").unwrap();
-        let style = style(&path, Profile::ChatGpt).unwrap();
+        let style = style(&path, Profile::lookup("chatgpt").unwrap()).unwrap();
         assert_eq!(style.ink, 0xa06b7580);
         let face = Face {
             style,
@@ -388,31 +414,59 @@ mod tests {
     }
 
     #[test]
+    fn only_explicitly_enabled_profiles_can_draw() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("blur-app-shell/rules.json");
+        fs::create_dir(path.parent().unwrap()).unwrap();
+        for id in ["", "*", "other", "wechat-helper", "flclash-url-handler"] {
+            fs::write(path.with_file_name(format!("controls-{id}")), "3\n").unwrap();
+            assert!(Profile::lookup(id).is_none());
+        }
+        for selected in PROFILES {
+            let marker = path.with_file_name(format!("controls-{}", selected.id));
+            fs::write(&marker, "3\n").unwrap();
+            for candidate in PROFILES {
+                assert_eq!(
+                    style(&path, candidate).is_some(),
+                    selected.id == candidate.id
+                );
+            }
+            fs::remove_file(marker).unwrap();
+        }
+    }
+
+    #[test]
     fn match_the_launched_app_and_leave_auxiliary_windows_alone() {
-        for (profile, min, max, login) in [
-            (Profile::ChatGpt, (480, 600), (0, 0), (852, 600)),
-            (Profile::RsCode, (400, 270), (16384, 16384), (300, 220)),
-            (Profile::WeChat, (800, 500), (0, 0), (280, 380)),
-            (Profile::FlClash, (380, 400), (0, 0), (300, 220)),
-            (Profile::WeMeet, (377, 550), (0, 0), (377, 669)),
+        for (id, min, max, login) in [
+            ("chatgpt", (480, 600), (0, 0), (852, 600)),
+            (
+                "com.rokartur.rscode",
+                (400, 270),
+                (16384, 16384),
+                (300, 220),
+            ),
+            ("wechat", (800, 500), (0, 0), (280, 380)),
+            ("com.follow.clash", (380, 400), (0, 0), (300, 220)),
+            ("wemeetapp", (377, 550), (0, 0), (377, 669)),
         ] {
+            let profile = Profile::lookup(id).unwrap();
             let mut w = Effect {
-                app: profile.id().into(),
+                app: profile.id.into(),
                 ..Default::default()
             };
-            w.controls.client_side = matches!(profile, Profile::RsCode | Profile::ChatGpt);
+            w.controls.client_side = matches!(id, "com.rokartur.rscode" | "chatgpt");
             w.startup.min = min;
             w.startup.max = max;
             assert!(profile.matches(&w, 1024, 768));
             w.app = "different".into();
             assert!(!profile.matches(&w, 1024, 768));
-            w.app = profile.id().into();
+            w.app = profile.id.into();
             w.decoration = Some(Decoration::default());
             w.controls.client_side = false;
             assert!(!profile.matches(&w, 1024, 768));
             w.decoration = None;
             w.controls.client_side = true;
-            if profile != Profile::ChatGpt {
+            if id != "chatgpt" {
                 w.startup.min = login;
                 w.startup.max = login;
             }
@@ -426,9 +480,9 @@ mod tests {
         r.compositor = 40;
         r.subcompositor = 41;
         r.shm = 42;
-        r.profile = Some(Profile::ChatGpt);
+        r.profile = Some(Profile::lookup("chatgpt").unwrap());
         r.style = Some(Style {
-            profile: Profile::ChatGpt,
+            profile: Profile::lookup("chatgpt").unwrap(),
             ink: 0xff123456,
         });
         let mut w = Effect {

@@ -47,7 +47,7 @@ fn relay(
     trace: bool,
     warp: bool,
     blur: bool,
-    profile: Option<Profile>,
+    profile: Option<&'static Profile>,
 ) -> Result<()> {
     ensure!(
         getsockopt(&client, PeerCredentials)?.uid() == Uid::effective().as_raw(),

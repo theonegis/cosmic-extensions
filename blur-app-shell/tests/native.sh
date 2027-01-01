@@ -72,18 +72,23 @@ assert abs(s.mean[0]-{"splash":255,"75":223,"82":232,"off":255}[v])<2 and s.stdd
 PY
 done
 
-# Check the four main-window layouts, including translucent ChatGPT.
+# Check the supported main-window layouts, including translucent ChatGPT.
 # The private sub-surface must work with blur disabled and hide in fullscreen.
 kill "$child" "$bg"
 wait "$fg" || true
 unset fg bg
 echo '{"chatgpt":{"enabled":true,"opacity":82}}' > "$dir/rules.json"
-for spec in chatgpt:glass chatgpt:maximized chatgpt:fullscreen wechat:floating com.rokartur.rscode:floating wemeetapp:floating com.follow.clash:floating com.follow.clash:maximized com.follow.clash:fullscreen; do
+for spec in chatgpt:glass chatgpt:maximized chatgpt:fullscreen \
+    wechat:disabled wechat:floating com.rokartur.rscode:floating wemeetapp:floating \
+    com.follow.clash:mismatch com.follow.clash:floating com.follow.clash:maximized \
+    com.follow.clash:fullscreen; do
     app=${spec%:*}
     mode=${spec#*:}
     if [[ $mode != glass ]]; then touch "$dir/disable-native"; fi
-    echo 3 > "$dir/controls-$app"
-    TEST_CONTROLS_APP="$app" "$native" --app "$app" -- "$HOME/frame-client" "controls-$mode" & fg=$!
+    launcher=$app
+    if [[ $mode == mismatch ]]; then launcher=wechat; fi
+    if [[ $mode != disabled ]]; then echo 3 > "$dir/controls-$app"; fi
+    TEST_CONTROLS_APP="$app" "$native" --app "$launcher" -- "$HOME/frame-client" "controls-$mode" & fg=$!
     sleep 1.2
     kill -0 "$fg"
     python3 - "$app" "$mode" <<'PY'
@@ -98,6 +103,7 @@ assert box,sys.argv
 _,body,right,_=box
 top=body-36
 pitch,height={'chatgpt':(32,36),'wechat':(44,32),'com.rokartur.rscode':(46,35),'wemeetapp':(32,25),'com.follow.clash':(46,32)}[app]
+draw=mode not in ("disabled","mismatch","fullscreen")
 for n in range(3):
     center=right-pitch*(n+.5)
     changed=0
@@ -108,12 +114,17 @@ for n in range(3):
                 continue
             delta=max(abs(a-b) for a,b in zip(im.getpixel((x,top+y)),background))
             if delta>3:
-                assert mode!='fullscreen' and abs(x-center)<=8 and abs(y-height/2)<=8,(app,box,n,x,y,delta)
+                assert draw and abs(x-center)<=8 and abs(y-height/2)<=8,(app,box,n,x,y,delta)
                 changed+=delta>24
-    assert mode=='fullscreen' or changed>=6,(app,box,n,changed)
+    assert not draw or changed>=6,(app,box,n,changed)
 print('controls',app,mode,box,'continuous background')
 PY
-    kill "$(pgrep -P "$fg" -x frame-client)"
+    # Without a matching rule the launcher execs the application directly.
+    if [[ $mode == disabled ]]; then
+        kill "$fg"
+    else
+        kill "$(pgrep -P "$fg" -x frame-client)"
+    fi
     wait "$fg" || true
     unset fg
 done

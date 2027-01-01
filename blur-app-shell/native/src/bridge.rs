@@ -208,7 +208,7 @@ pub struct Relay {
     shm: u32,
     pixel: u32,
     pub warp: bool,
-    pub profile: Option<controls::Profile>,
+    pub profile: Option<&'static controls::Profile>,
     pub style: Option<controls::Style>,
     pointer: Option<(u32, u32)>,
     alpha: u32,
