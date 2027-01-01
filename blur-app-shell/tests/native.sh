@@ -78,7 +78,7 @@ kill "$child" "$bg"
 wait "$fg" || true
 unset fg bg
 echo '{"chatgpt":{"enabled":true,"opacity":82}}' > "$dir/rules.json"
-for spec in chatgpt:glass chatgpt:maximized chatgpt:fullscreen wechat:floating com.rokartur.rscode:floating wemeetapp:floating; do
+for spec in chatgpt:glass chatgpt:maximized chatgpt:fullscreen wechat:floating com.rokartur.rscode:floating wemeetapp:floating com.follow.clash:floating com.follow.clash:maximized com.follow.clash:fullscreen; do
     app=${spec%:*}
     mode=${spec#*:}
     if [[ $mode != glass ]]; then touch "$dir/disable-native"; fi
@@ -97,7 +97,7 @@ box=im.convert("L").point(lambda v:255 if v>=threshold else 0).getbbox()
 assert box,sys.argv
 _,body,right,_=box
 top=body-36
-pitch,height={'chatgpt':(32,36),'wechat':(44,32),'com.rokartur.rscode':(46,35),'wemeetapp':(32,25)}[app]
+pitch,height={'chatgpt':(32,36),'wechat':(44,32),'com.rokartur.rscode':(46,35),'wemeetapp':(32,25),'com.follow.clash':(46,32)}[app]
 for n in range(3):
     center=right-pitch*(n+.5)
     changed=0

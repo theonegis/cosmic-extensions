@@ -20,6 +20,9 @@
 | 微信 | `wechat` | 44 |
 | RSCode | `com.rokartur.rscode` | 46 |
 | 腾讯会议 | `wemeetapp` | 32 |
+| FlClash | `com.follow.clash` | 46 |
+
+FlClash 保留置顶键。启用时也会接入已有的标准登录自启动命令 `/opt/FlClash/FlClash`，关闭时还原该命令。不会新建自启动项、改变启用状态或修改网址处理程序。若 FlClash 重建了自启动文件，可重新执行 `dam hub controls com.follow.clash 3`。
 
 执行 `dam hub controls wechat 3` 启用，或执行 `dam hub controls wechat off` 恢复原样。将 `wechat` 换成表中的 ID 即可管理其他应用。配置位于 `~/.config/blur-app-shell/controls-<应用 ID>`。旧版 ChatGPT 登录页两键配置暂停生效，保留原文件，用户可切换到三键或恢复原样。
 

@@ -62,7 +62,8 @@ int main(int argc,char **argv) {
     int controls=!strncmp(argv[1],"controls-",9);
     const char *profile=controls ? getenv("TEST_CONTROLS_APP") : NULL;
     if (!profile) profile="chatgpt";
-    int frameless=controls && (!strcmp(profile,"wechat") || !strcmp(profile,"wemeetapp"));
+    int flclash=controls && !strcmp(profile,"com.follow.clash");
+    int frameless=controls && (flclash || !strcmp(profile,"wechat") || !strcmp(profile,"wemeetapp"));
     const char *state=controls ? argv[1]+9 : argv[1];
     int cover=!strcmp(state,"maximized") || !strcmp(state,"fullscreen");
     xdg_surface_add_listener(xdg,&xl,cover ? surface : NULL);
@@ -100,6 +101,8 @@ int main(int argc,char **argv) {
         if (!strcmp(profile,"com.rokartur.rscode")) {
             xdg_toplevel_set_min_size(top,400,270);
             xdg_toplevel_set_max_size(top,16384,16384);
+        } else if (flclash) {
+            xdg_toplevel_set_min_size(top,380,400);
         } else if (frameless) {
             xdg_toplevel_set_min_size(top,!strcmp(profile,"wechat")?800:377,500);
         } else xdg_toplevel_set_min_size(top,480,600);

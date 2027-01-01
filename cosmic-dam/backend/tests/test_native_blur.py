@@ -95,6 +95,7 @@ class NativeBlur(TestCase):
             relay.parent.mkdir()
             relay.touch(mode=0o755)
             commands = {
+                'com.follow.clash': 'FlClash %U',
                 'wechat': '/usr/bin/env -u GTK_IM_MODULE QT_QPA_PLATFORM=wayland /usr/bin/wechat %U',
                 'com.rokartur.rscode': '/usr/share/rscode/rscode %F',
                 'wemeetapp': f'/usr/bin/env QT_IM_MODULE=fcitx {home}/.local/bin/wemeet-wayland %u',
@@ -121,3 +122,35 @@ class NativeBlur(TestCase):
                 target.write_text(original.replace(cmd,'/usr/bin/env QT_QPA_PLATFORM=xcb '+cmd))
                 with self.assertRaises(ValueError):
                     blur.set_controls(home,key,'3')
+
+    def test_flclash_autostart_only_wraps_the_existing_stock_command(self):
+        with TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            key = 'com.follow.clash'
+            relay = home/blur.BINARY
+            relay.parent.mkdir(parents=True)
+            relay.touch(mode=0o755)
+            app = home/'.local/share/applications/com.follow.clash.desktop'
+            app.parent.mkdir(parents=True)
+            app.write_text('[Desktop Entry]\nExec=FlClash %U\n')
+            auto = home/'.config/autostart/FlClash.desktop'
+            blur.set_controls(home,key,'3')
+            self.assertFalse(auto.exists())
+            auto.parent.mkdir()
+            original = '[Desktop Entry]\nHidden=true\nExec=/opt/FlClash/FlClash\n'
+            auto.write_text(original)
+            for _ in range(2):
+                blur.set_controls(home,key,'3')
+            self.assertEqual(auto.read_text(),original.replace('Exec=', 'Exec='+blur.prefix(home,key)))
+            blur.set_controls(home,key,'off')
+            self.assertEqual(auto.read_text(),original)
+            custom = original.replace('FlClash\n','FlClash --custom\n')
+            auto.write_text(custom)
+            blur.set_controls(home,key,'3')
+            self.assertEqual(auto.read_text(),custom)
+            auto.unlink()
+            auto.symlink_to(app)
+            before = app.read_bytes()
+            blur.set_controls(home,key,'off')
+            self.assertTrue(auto.is_symlink())
+            self.assertEqual(app.read_bytes(),before)

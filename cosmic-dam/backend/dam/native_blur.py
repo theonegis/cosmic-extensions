@@ -34,6 +34,7 @@ CONTROL_APPS = {
     'chatgpt': ('chatgpt','/usr/bin/chatgpt','@HOME@/.local/bin/chatgpt'),
     'wechat': ('/usr/bin/wechat',),
     'com.rokartur.rscode': ('/usr/share/rscode/rscode',),
+    'com.follow.clash': ('FlClash','/usr/bin/FlClash','/opt/FlClash/FlClash'),
     'wemeetapp': ('@HOME@/.local/bin/wemeet-wayland',),
 }
 
@@ -58,16 +59,38 @@ def controls(home,key):
     return 'unknown'
 
 
+def _flclash_startup(home,key,enabled):
+    # FlClash writes a separate login launcher. Never create it or change
+    # its enabled state, custom commands, or the URL handler.
+    if key!='com.follow.clash':
+        return
+    auto=home/'.config/autostart/FlClash.desktop'
+    if auto.is_symlink() or not auto.is_file() or not auto.resolve().is_relative_to(home.resolve()):
+        return
+    original=auto.read_bytes()
+    marker=prefix(home,key).encode()
+    stock=b'/opt/FlClash/FlClash'
+    before,after=(stock,marker+stock) if enabled else (marker+stock,stock)
+    if re.findall(rb'(?m)^Exec=([^\r\n]*)',original)!=[before]:
+        return
+    if auto.read_bytes()!=original:
+        raise ValueError('FlClash 自启动入口已变化，请刷新')
+    updated=re.sub(rb'(?m)^Exec=[^\r\n]*',lambda _: b'Exec='+after,original)
+    put(auto,updated,stat.S_IMODE(auto.stat().st_mode)&0o777)
+
+
 def set_controls(home,key,layout):
     path=control_path(home,key)
     if layout not in ('off','3') or controls(home,key)=='unknown':
         raise ValueError('窗口装饰配置无效，已保留原文件')
     if layout=='off':
+        _flclash_startup(home,key,False)
         path.unlink(missing_ok=True)
         return
     if not (home/BINARY).is_file() or not os.access(home/BINARY,os.X_OK):
         raise ValueError('请先安装新版 Wayland 窗口扩展 cosmic-native-blur')
     connect(home,key,for_controls=True)
+    _flclash_startup(home,key,True)
     put(path,(layout+'\n').encode())
 
 

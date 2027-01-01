@@ -16,6 +16,7 @@ pub enum Profile {
     WeChat,
     RsCode,
     WeMeet,
+    FlClash,
 }
 
 struct Metrics {
@@ -30,9 +31,15 @@ struct Metrics {
 
 impl Profile {
     pub fn lookup(id: &str) -> Option<Self> {
-        [Self::ChatGpt, Self::WeChat, Self::RsCode, Self::WeMeet]
-            .into_iter()
-            .find(|p| p.id() == id)
+        [
+            Self::ChatGpt,
+            Self::WeChat,
+            Self::RsCode,
+            Self::WeMeet,
+            Self::FlClash,
+        ]
+        .into_iter()
+        .find(|p| p.id() == id)
     }
     fn id(self) -> &'static str {
         match self {
@@ -40,6 +47,7 @@ impl Profile {
             Self::WeChat => "wechat",
             Self::RsCode => "com.rokartur.rscode",
             Self::WeMeet => "wemeetapp",
+            Self::FlClash => "com.follow.clash",
         }
     }
     fn metrics(self) -> Metrics {
@@ -47,6 +55,7 @@ impl Profile {
             Self::ChatGpt => (32, 36, [0.; 3], 4.5, 3.25, 4.5),
             Self::WeChat => (44, 32, [0.; 3], 5., -0.5, 5.),
             Self::RsCode => (46, 35, [0.; 3], 6., -0.5, 5.),
+            Self::FlClash => (46, 32, [0.; 3], 5., 0.5, 5.),
             Self::WeMeet => (32, 25, [1.5, 1., 1.], 4.75, 0., 5.5),
         };
         Metrics {
@@ -74,6 +83,14 @@ impl Profile {
             }
             Self::RsCode => csd && min == (400, 270) && matches!(max, (0, 0) | (16384, 16384)),
             Self::WeChat => frameless && width >= 600 && height >= 400 && min.0 >= 500,
+            // Flutter reports two minimum sizes as the GTK shadow changes.
+            Self::FlClash => {
+                frameless
+                    && matches!(min, (380, 400) | (368, 388))
+                    && max == (0, 0)
+                    && width >= min.0
+                    && height >= min.1
+            }
             Self::WeMeet => frameless && width >= 320 && height >= 400 && min.0 >= 300,
         }
     }
@@ -376,6 +393,7 @@ mod tests {
             (Profile::ChatGpt, (480, 600), (0, 0), (852, 600)),
             (Profile::RsCode, (400, 270), (16384, 16384), (300, 220)),
             (Profile::WeChat, (800, 500), (0, 0), (280, 380)),
+            (Profile::FlClash, (380, 400), (0, 0), (300, 220)),
             (Profile::WeMeet, (377, 550), (0, 0), (377, 669)),
         ] {
             let mut w = Effect {
