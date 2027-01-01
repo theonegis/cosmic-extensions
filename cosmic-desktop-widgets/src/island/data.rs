@@ -1,6 +1,6 @@
 // Device and process samplers are active only on their respective tabs.
 use super::{Action, Tab};
-mod resolver {
+pub(super) mod resolver {
     mod cosmic {
         pub mod desktop {
             pub use freedesktop_desktop_entry as fde;
@@ -8,11 +8,11 @@ mod resolver {
     }
     include!("../../../cosmic-icon-fix/resolver.rs");
 }
+use super::icons;
 use cosmic::iced::{
     futures::{SinkExt, Stream},
     stream,
 };
-use resolver::DesktopInfo;
 use std::{collections::HashMap, fs, path::Path, time::Duration};
 use tokio::time::timeout;
 use zbus::{Connection, Proxy, zvariant::OwnedValue};
@@ -324,13 +324,13 @@ pub async fn control(command: Command) -> Action {
 
 #[derive(Default, Clone, Debug)]
 pub struct Top {
-    pub icons: HashMap<String, DesktopInfo>,
+    pub icons: HashMap<String, icons::Badge>,
     pub cpu: Vec<(String, f32)>,
     pub ram: Vec<(String, u64)>,
 }
 #[derive(Default)]
 struct Ranking {
-    icons: HashMap<String, DesktopInfo>,
+    icons: HashMap<String, icons::Badge>,
     theme: String,
     total: u64,
     ticks: HashMap<(u32, u64), u64>,
@@ -445,7 +445,7 @@ impl Ranking {
         top.ram.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
         top.cpu.truncate(3);
         top.ram.truncate(3);
-        let theme = cosmic::icon_theme::default();
+        let theme = icons::theme();
         if theme != self.theme {
             self.icons.clear();
             self.theme = theme;
@@ -462,7 +462,7 @@ impl Ranking {
             .map(|id| (*id).clone())
             .collect();
         if !missing.is_empty() {
-            self.icons.extend(resolver::lookup(missing, &self.theme));
+            self.icons.extend(icons::lookup(missing, &self.theme));
         }
         for id in ids {
             if let Some(info) = self.icons.get(id) {

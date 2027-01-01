@@ -947,6 +947,7 @@ dependencies = [
  "libcosmic",
  "log",
  "percent-encoding",
+ "resvg",
  "rusqlite",
  "serde",
  "serde_json",

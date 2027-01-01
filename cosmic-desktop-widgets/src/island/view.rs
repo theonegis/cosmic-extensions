@@ -610,14 +610,12 @@ fn apps(i: &Island) -> El {
         for (n, (app, value)) in items.iter().enumerate() {
             let info = i.top.icons.get(*app);
             let label = info.map_or(*app, |info| info.name.as_str());
-            let path = info.and_then(|info| info.icon.as_ref()).filter(|p| {
-                !matches!(
-                    p.file_stem().and_then(|s| s.to_str()),
-                    Some("application-default" | "application-x-executable")
-                )
-            });
-            let mark: El = if let Some(path) = path {
-                icon::icon(icon::from_path(path.clone())).size(20).into()
+            let mark: El = if let Some(handle) = info.and_then(|info| info.image.clone()) {
+                iced::widget::image(handle)
+                    .width(20)
+                    .height(20)
+                    .content_fit(iced::ContentFit::Contain)
+                    .into()
             } else {
                 let letter = label
                     .chars()
@@ -654,7 +652,7 @@ fn apps(i: &Island) -> El {
             .spacing(4)
             .push(text(name).size(14).font(cosmic::font::bold()))
             .push(rows);
-        padded_tile(w::container(col).height(96), 8)
+        padded_tile(w::container(col).height(98), 7)
     };
     w::column([])
         .spacing(8)

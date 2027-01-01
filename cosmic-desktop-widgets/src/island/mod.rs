@@ -1,6 +1,7 @@
 mod art;
 mod clips;
 mod data;
+mod icons;
 mod view;
 use crate::{App, Msg, Pos};
 use chrono::{Local, Timelike};
