@@ -162,15 +162,6 @@ def apps(home,only=None):
                 actions.append(action('恢复扫描','resume',key))
             else:
                 actions.append(action('忽略应用','ignore',key))
-        if key in native_blur.CONTROL_APPS:
-            layout=native_blur.controls(home,key)
-            label={'3':'主窗口三键','off':'应用原样','legacy':'旧版配置已暂停','unknown':'自定义配置'}[layout]
-            desc+='  ·  窗口装饰 · '+label
-            if layout in ('off','legacy'):
-                actions.append(action('窗口装饰 · 主窗口三键','hub','controls',key,'3',
-                    confirm='用三个独立圆形按钮覆盖原图标，保留原点击区域。首次启用或更新扩展后，请完全退出应用，再从应用列表启动。',kind='toggle'))
-            if layout in ('3','legacy'):
-                actions.append(action('窗口装饰 · 恢复原样','hub','controls',key,'off',kind='toggle'))
         actions.append(action('查看详情','hub','describe',key,kind='view'))
         title='WPS Office' if key in WPS else a['name']
         icon=a['fields'].get('Icon','')
@@ -308,11 +299,6 @@ def main(args):
         case ['profile',name] if name in PROFILES.values():
             with Manager(home).locked():
                 policy.Policy(home).app_profiles(name)
-        case ['controls',key,layout]:
-            with Manager(home).locked():
-                native_blur.set_controls(home,key,layout)
-            print('窗口装饰已更新。已接入的窗口下次重绘时生效，首次接入请重新启动应用。')
-            return
         case ['blur','sync']:
             with Manager(home).locked():
                 print('仅同步启动入口。实际效果取决于应用的 Wayland 支持。')

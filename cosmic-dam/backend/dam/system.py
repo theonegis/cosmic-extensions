@@ -203,8 +203,6 @@ def backup(m):
     dest=folder/time.strftime('appearance-%Y%m%d-%H%M%S.tar.gz')
     files=[m.cfg, m.db, m.home/'.config/cosmic'/touchpad.ENTRY,
            m.home/'.config/blur-app-shell/rules.json', m.home/'.config/cosmic-search-light/frequent-count']
-    from .native_blur import CONTROL_APPS, control_path
-    files += [control_path(m.home,key) for key in CONTROL_APPS]
     # Only original launchers referenced by DAM are needed for uninstall.
     files += sorted({m.state/item['backup'] for item in m.data['owned'].values()
                      if re.fullmatch(r'backup/[a-f0-9]{64}\.desktop',item.get('backup') or '')})

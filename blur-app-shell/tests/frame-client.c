@@ -2,7 +2,6 @@
 #define _GNU_SOURCE
 #include <assert.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -59,13 +58,7 @@ int main(int argc,char **argv) {
     struct wl_surface *surface=wl_compositor_create_surface(comp);
     struct xdg_surface *xdg=xdg_wm_base_get_xdg_surface(shell,surface);
     const struct xdg_surface_listener xl={.configure=configure};
-    int controls=!strncmp(argv[1],"controls-",9);
-    const char *profile=controls ? getenv("TEST_CONTROLS_APP") : NULL;
-    if (!profile) profile="chatgpt";
-    int flclash=controls && !strcmp(profile,"com.follow.clash");
-    int frameless=controls && (flclash || !strcmp(profile,"wechat") || !strcmp(profile,"wemeetapp"));
-    const char *state=controls ? argv[1]+9 : argv[1];
-    int cover=!strcmp(state,"maximized") || !strcmp(state,"fullscreen");
+    int cover=!strcmp(argv[1],"maximized") || !strcmp(argv[1],"fullscreen");
     xdg_surface_add_listener(xdg,&xl,cover ? surface : NULL);
     struct xdg_toplevel *top=xdg_surface_get_toplevel(xdg);
     const struct xdg_toplevel_listener tl={.configure=toplevel_size};
@@ -76,7 +69,7 @@ int main(int argc,char **argv) {
     int use_default=!strcmp(argv[1],"check-default");
     int splash=!strcmp(argv[1],"check-splash") || use_default;
     int dialog=!strcmp(argv[1],"check-dialog");
-    if ((controls && !frameless) || probe || !strcmp(argv[1],"wl-csd") || !strcmp(argv[1],"wl-ssd")) {
+    if (probe || !strcmp(argv[1],"wl-csd") || !strcmp(argv[1],"wl-ssd")) {
         assert(decorations);
         struct zxdg_toplevel_decoration_v1 *dec=
             zxdg_decoration_manager_v1_get_toplevel_decoration(decorations,top);
@@ -96,23 +89,12 @@ int main(int argc,char **argv) {
     if (splash || dialog) xdg_toplevel_set_title(top, "Example - Splash Screen");
     if (!strcmp(argv[1], "wl-document") || !strcmp(argv[1],"check-main"))
         xdg_toplevel_set_title(top, "Splash Screen.md - Editor");
-    if (controls) {
-        snprintf(app_id,sizeof app_id,"%s",profile);
-        if (!strcmp(profile,"com.rokartur.rscode")) {
-            xdg_toplevel_set_min_size(top,400,270);
-            xdg_toplevel_set_max_size(top,16384,16384);
-        } else if (flclash) {
-            xdg_toplevel_set_min_size(top,380,400);
-        } else if (frameless) {
-            xdg_toplevel_set_min_size(top,!strcmp(profile,"wechat")?800:377,500);
-        } else xdg_toplevel_set_min_size(top,480,600);
-    }
     xdg_toplevel_set_app_id(top, app_id);
     int fixed = !strcmp(argv[1], "fixed") || !strcmp(argv[1], "fixed-geometry");
     int gtk = !strcmp(argv[1], "gtk-main");
     int modal = dialog || !strncmp(argv[1], "modal", 5);
-    if (!strcmp(state,"maximized")) xdg_toplevel_set_maximized(top);
-    if (!strcmp(state,"fullscreen")) xdg_toplevel_set_fullscreen(top,NULL);
+    if (!strcmp(argv[1],"maximized")) xdg_toplevel_set_maximized(top);
+    if (!strcmp(argv[1],"fullscreen")) xdg_toplevel_set_fullscreen(top,NULL);
     if (fixed) {
         xdg_toplevel_set_min_size(top,620,390);
         xdg_toplevel_set_max_size(top,620,390);
@@ -128,7 +110,6 @@ int main(int argc,char **argv) {
     const char *mode=argv[1];
     // Commit the initial size and acknowledge subsequent state changes.
     int W=cover?configured_w:660,H=cover?configured_h:430;
-    if (controls && !cover) { W=900; H=680; }
     assert(W>0 && H>0);
     int scale=strstr(mode,"hidpi")?2:1;
     int N=W*H*4*scale*scale;
@@ -179,28 +160,11 @@ int main(int argc,char **argv) {
             if(dx>0 && dy>0 && dx*dx+dy*dy>64) inside=0;
         }
         pixels[y*W*scale+x]=inside?0xffffffff:(halo?0x30000000:0);
-        if (controls && inside && y>=top_margin && y<top_margin+36)
-            pixels[y*W*scale+x]=0xffd0e0f0 - 0x010201*(y-top_margin);
-    }
-    // Distinctive native strokes must disappear under the overlay. A blank
-    // title bar cannot distinguish a replacement from a transparent tint.
-    if (controls) {
-        int pitch=flclash || !strcmp(profile,"com.rokartur.rscode") ? 46 :
-                  !strcmp(profile,"wechat") ? 44 : 32;
-        int center=top_margin+(!strcmp(profile,"wemeetapp") ? 12 :
-                   pitch==44 || flclash ? 16 : 18);
-        for (int n=0;n<3;n++) {
-            int cx=W-right-pitch/2-n*pitch;
-            for (int y=-5;y<=5;y++) for (int x=-5;x<=5;x++) {
-                int mark=n==0 ? abs(x)==abs(y) : n==1 ? abs(x)==5 || abs(y)==5 : y==4;
-                if (mark) pixels[(center+y)*W+cx+x]=0xffff00ff;
-            }
-        }
     }
     struct wl_shm_pool *pool=wl_shm_create_pool(shm,fd,N);
     struct wl_buffer *buf=wl_shm_pool_create_buffer(pool,0,W*scale,H*scale,4*W*scale,
         solid?WL_SHM_FORMAT_XRGB8888:WL_SHM_FORMAT_ARGB8888);
-    if(controls || gtk || strstr(argv[1], "geometry"))
+    if(gtk || strstr(argv[1], "geometry"))
         xdg_surface_set_window_geometry(xdg,left,top_margin,w,h);
     // Partial frame extents still include ten pixels of transparent margin.
     if (!strcmp(mode,"geometry-partial"))

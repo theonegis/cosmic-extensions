@@ -5,7 +5,6 @@ mod startup;
 mod wire;
 
 use anyhow::{Context, Result, ensure};
-use bridge::controls::{self, Profile};
 use nix::{
     errno::Errno,
     poll::{PollFd, PollFlags as F, PollTimeout, poll},
@@ -47,7 +46,6 @@ fn relay(
     trace: bool,
     warp: bool,
     blur: bool,
-    profile: Option<&'static Profile>,
 ) -> Result<()> {
     ensure!(
         getsockopt(&client, PeerCredentials)?.uid() == Uid::effective().as_raw(),
@@ -58,9 +56,10 @@ fn relay(
     host.set_nonblocking(true)?;
     let watch = Inotify::init(InitFlags::IN_NONBLOCK | InitFlags::IN_CLOEXEC)?;
     if let Some(parent) = path.parent().filter(|p| p.is_dir()) {
-        let flags =
-            Watch::IN_CLOSE_WRITE | Watch::IN_MOVED_TO | Watch::IN_DELETE | Watch::IN_MOVED_FROM;
-        watch.add_watch(parent, flags)?;
+        watch.add_watch(
+            parent,
+            Watch::IN_CLOSE_WRITE | Watch::IN_MOVED_TO | Watch::IN_DELETE | Watch::IN_MOVED_FROM,
+        )?;
     }
     let mut link = bridge::Relay::new(
         if blur {
@@ -71,10 +70,6 @@ fn relay(
         trace,
     )?;
     link.warp = warp;
-    link.profile = profile;
-    if let Some(profile) = profile {
-        link.style = controls::style(path, profile);
-    }
     let (mut requests, mut events) = (wire::Buffer::default(), wire::Buffer::default());
     loop {
         link.up.flush(&host)?;
@@ -90,9 +85,6 @@ fn relay(
         wait(&mut fds)?;
         if ready(&fds[2], F::POLLIN) {
             watch.read_events()?;
-            if let Some(profile) = link.profile {
-                link.style = controls::style(path, profile);
-            }
             if blur && let Ok(rules) = rules::load(path) {
                 link.update(rules)
             }
@@ -141,8 +133,6 @@ fn run() -> Result<u8> {
     // A managed desktop entry must remain launchable in other sessions and
     // when its rule is disabled, invalid, or a relay is already in use.
     let warp = app.as_deref() == Some(bridge::warp::ID);
-    let profile = app.as_deref().and_then(Profile::lookup);
-    let controls = profile.and_then(|p| controls::style(&path, p)).is_some();
     let mut blur = true;
     let setup = (|| -> Result<_> {
         let runtime =
@@ -162,7 +152,7 @@ fn run() -> Result<u8> {
             );
             blur = !config.join("blur-app-shell/disable-native").exists();
             ensure!(
-                warp || controls || (blur && rules::load(&path)?.contains_key(id)),
+                warp || (blur && rules::load(&path)?.contains_key(id)),
                 "disabled"
             );
             // During migration the previous, still-running compositor already
@@ -172,7 +162,7 @@ fn run() -> Result<u8> {
             if let Ok(exe) = std::fs::read_link(format!("/proc/{pid}/exe"))
                 && exe.starts_with(home.join(".local/lib/blur-app-shell"))
             {
-                ensure!(warp || controls, "previous compositor");
+                ensure!(warp, "previous compositor");
                 blur = false;
             }
         }
@@ -230,7 +220,7 @@ fn run() -> Result<u8> {
                 let (p, u, mut done) = (path.clone(), upstream.clone(), tx.try_clone()?);
                 active += 1;
                 thread::spawn(move || {
-                    if let Err(e) = relay(client, &u, &p, trace, warp, blur, profile)
+                    if let Err(e) = relay(client, &u, &p, trace, warp, blur)
                         && trace
                     {
                         eprintln!("native-blur: {e:#}")
