@@ -79,7 +79,11 @@ def main():
         script=Path.home()/'.local/lib/cosmic-auto-build/maintain.py'
         if not script.is_file():
             raise ValueError('请先安装 COSMIC 自动维护')
-        subprocess.run(['/usr/bin/python3','-B',script,'--status'],check=True)
+        report=subprocess.check_output(['/usr/bin/python3','-B',script,'--status'],text=True)
+        if (Path.home()/'.local/bin/cosmic-native-blur').is_file():
+            import re
+            report=re.sub(r'(?m)^cosmic-comp .*\n(?:  .*\n)*','cosmic-comp · 系统原版，独立 Wayland 磨砂，无合成器补丁\n',report)
+        print(report,end='')
         from . import native
         for name,result in native.summary(Path.home()).items():
             print(name,result)

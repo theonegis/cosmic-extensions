@@ -134,6 +134,7 @@ pub struct Settings {
     detail: gtk::Box,
     notice: gtk::Label,
     loaded: bool,
+    native: bool,
     title: gtk::Label,
     identity: gtk::Label,
     cards: Vec<(Mode, gtk::ToggleButton)>,
@@ -236,6 +237,9 @@ impl Settings {
             detail,
             notice,
             loaded: backend_loaded(),
+            native: glib::home_dir()
+                .join(".local/bin/cosmic-native-blur")
+                .is_file(),
             title,
             identity,
             cards,
@@ -304,6 +308,9 @@ impl Settings {
         ));
         for row in &self.rows {
             let index = row.widget.index() as usize;
+            if self.native && row.item.id.starts_with("wps-office") {
+                row.toggle.set_sensitive(false);
+            }
             row.toggle.connect_active_notify(glib::clone!(
                 #[weak(rename_to=ui)]
                 self,
@@ -312,6 +319,17 @@ impl Settings {
                     ui.list.select_row(Some(&row.widget));
                     ui.edit(row, |rule| rule.enabled = switch.is_active());
                     ui.update_count();
+                    if ui.native && switch.is_active() && row.item.shortcut.is_none() {
+                        let result =
+                            std::process::Command::new(glib::home_dir().join(".local/bin/dam"))
+                                .args(["hub", "blur", "sync"])
+                                .output();
+                        if !result.is_ok_and(|r| r.status.success()) {
+                            ui.status.set_text(
+                                "规则已保存，启动入口同步失败。请在 DAM 中检查独立磨砂。",
+                            );
+                        }
+                    }
                 }
             ));
         }
@@ -430,11 +448,22 @@ impl Settings {
         let item = &row.item;
         let rule = self.rule(row);
         self.title.set_text(&item.title);
+        self.detail
+            .set_sensitive(!(self.native && item.id.starts_with("wps-office")));
         let ordinary = item.shortcut.is_none();
         self.aliases.set_visible(ordinary);
-        self.strength.scale.parent().unwrap().set_visible(ordinary);
-        self.cards[0].1.parent().unwrap().set_visible(ordinary);
-        self.notice.set_visible(ordinary && !self.loaded);
+        self.strength
+            .scale
+            .parent()
+            .unwrap()
+            .set_visible(ordinary && !self.native);
+        self.cards[0]
+            .1
+            .parent()
+            .unwrap()
+            .set_visible(ordinary && !self.native);
+        self.notice
+            .set_visible(ordinary && !self.loaded && !self.native);
         if let Some(shortcut) = item.shortcut {
             self.identity.set_text(&format!(
                 "{}  ·  {shortcut}",
@@ -443,7 +472,15 @@ impl Settings {
             self.tip.set_text("只调整浮层底板，文字、图标与窗口预览保持清晰。关闭开关后使用不透明底板。下次打开浮层时应用设置。");
         } else {
             self.identity.set_text(&item.id);
-            self.tip.set_text("预览为示意图。降低不透明度会让整个窗口变淡，包括文字和图标。应用已有透明背景时可设为 100%。");
+            if self.native {
+                self.tip.set_text(if item.id.starts_with("wps-office") {
+                    "WPS 使用 XWayland，无法应用独立磨砂。已有参数保留。"
+                } else {
+                    "磨砂强度跟随系统主题。不透明度影响整个窗口。首次开启后请完全退出应用，再从应用列表启动。仅支持原生 Wayland，部分应用不兼容。"
+                });
+            } else {
+                self.tip.set_text("预览为示意图。降低不透明度会让整个窗口变淡，包括文字和图标。应用已有透明背景时可设为 100%。");
+            }
             self.notice
                 .set_text("当前未检测到模糊版合成器。可以先保存设置，安装并重新登录后生效。");
         }
@@ -451,11 +488,14 @@ impl Settings {
         self.alias.set_text(&rule.aliases.join(", "));
         self.loading.set(false);
         self.refresh(&rule);
-        self.status.set_text(if rule.enabled {
-            "已开启"
-        } else {
-            "未开启，可先调整参数再打开左侧开关。"
-        });
+        self.status
+            .set_text(if self.native && item.id.starts_with("wps-office") {
+                "仅保留设置"
+            } else if rule.enabled {
+                "已开启"
+            } else {
+                "未开启，可先调整参数再打开左侧开关。"
+            });
     }
 
     fn refresh(&self, rule: &Rule) {
@@ -549,6 +589,29 @@ mod tests {
         );
         first.toggle.set_active(false);
         assert!(!rules::read(&path).unwrap()[&first.item.id].enabled);
+        // The isolated test session has no installed DAM. Mark a native
+        // installation without launching any real command.
+        let marker = glib::home_dir().join(".local/bin/cosmic-native-blur");
+        assert!(
+            glib::home_dir()
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .starts_with("ui-session-")
+        );
+        std::fs::create_dir_all(marker.parent().unwrap()).unwrap();
+        std::fs::write(&marker, []).unwrap();
+        let ui = Settings::attach(&win, path.clone(), rules::read(&path).unwrap());
+        ui.list.select_row(Some(&ui.rows[3].widget));
+        assert!(ui.native);
+        assert!(!ui.strength.scale.parent().unwrap().is_visible());
+        assert!(ui.opacity.scale.is_visible());
+        for row in &ui.rows {
+            if row.item.id.starts_with("wps-office") {
+                assert!(!row.toggle.is_sensitive());
+            }
+        }
+        std::fs::remove_file(marker).unwrap();
         win.destroy();
     }
 }

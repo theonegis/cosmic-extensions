@@ -61,7 +61,7 @@ class TestEfficiency(TestCase):
             d={'cosmic-comp':'installed\t1'}
             packages.publish(d, 1, self.root)
             (info/'cosmic-comp.list').write_text('x')
-            self.assertEqual(set(packages.publish(d,2,self.root)),{'comp','drag'})
+            self.assertEqual(set(packages.publish(d,2,self.root)),{'drag'})
 
     def test_watcher_only(self):
         for k in ('shortcuts','dwt'):

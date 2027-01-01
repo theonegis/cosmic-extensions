@@ -6,8 +6,6 @@ RECIPES = {
         '%h/.local/lib/cosmic-local-build/build drag'),
     'cosmic-local-build@tabler': (('cosmic-applets',),
         '/usr/bin/python3 -B %h/.local/lib/cosmic-tabler-icons/maintenance/maintain.py'),
-    'cosmic-local-build@comp': (('cosmic-comp',),
-        '/usr/bin/python3 -B %h/.local/lib/cosmic-auto-build/maintain.py comp'),
     'cosmic-local-build@files': (('cosmic-files',),
         '/bin/sh %h/.local/lib/desktop-appearance-manager/maintain-files'),
     'desktop-repair@warp': (('warp-terminal', 'libwayland-client0:amd64'),

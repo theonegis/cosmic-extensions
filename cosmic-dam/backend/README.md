@@ -62,7 +62,7 @@ Super+E 和文件夹打开操作使用发行版提供的 Bennu，DAM 不再为�
 
 - **应用发现与适配** 在启动项或 Flatpak 变化后运行，并每 30 分钟补查。按需工具的「扫描新应用」立即按当前规则检查启动项，显示新增、已适配和待确认数量。自动任务还会在 Unite 之后检查 Colloid-Tabler 受管图标，补全缺图，遇到手动改动保留文件并报告。
 - **WPS 选项与光标** 在 WPS 或相关库更新后校验版本、链接及加载，按需重建两个模块。保留各自的停用标记，完全退出并重开 WPS 后生效。候选窗由 Fcitx 任务独立维护。可运行 `dam run wps-ui` 和 `dam logs wps-ui`。
-- **桌面组件依赖检查** 在相关系统库升级后用动态链接器验证已安装的组件，包括网格、搜索、切换器、桌面和顶栏小组件、截图及窗口助手、DAM 和磨砂设置。运行 `dam run clients` 检查，使用 `dam logs clients` 查看结果。与 WPS 任务一样，每 6 小时补查，复用低优先级构建队列。
+- **桌面组件依赖检查** 在相关系统库升级后用动态链接器验证已安装的组件，包括网格、搜索、切换器、桌面和顶栏小组件、截图及窗口助手、DAM、独立磨砂与磨砂设置。运行 `dam run clients` 检查，使用 `dam logs clients` 查看结果。与 WPS 任务一样，每 6 小时补查，复用低优先级构建队列。
 - 网格和搜索缺少私有库时只从校验值匹配的副本还原。其他链接故障尝试用本机项目编译 Release 版，C 助手采用 O2。需要可用的构建依赖和干净的对应源码目录。构建或验证失败保留原程序并记入日志。不会自动安装系统库、开启停用的功能或重启工作中的应用。
 
 ## 安装与维护
@@ -177,7 +177,7 @@ dam enable scan
 
 跨屏和工作区操作直接使用 COSMIC 的原生动作。屏幕按显示设置中的相对位置选择，指定方向没有相邻屏幕则不移动。工作区从数字 0 开始索引，按 9 切到第 10 个工作区。目标不存在时保持原位，不会自动新建或固定工作区。Super+Ctrl+方向键原有的工作区切换仍可通过四指横滑及 Super+Ctrl+H/L 实现。Super+Shift+数字键保持原样。
 
-「窗口位置」独立于 22 键组合方案。用 `dam hub keys arrange Move` 启用 Super+方向键排列，用 `dam hub keys nudge Move` 启用 Super+Shift+方向键微移。后者需要加载新版合成器，原版的同名动作会排列窗口。在 DAM 里可以独立停用其中任意一组。
+「窗口位置」独立于 22 键组合方案。用 `dam hub keys arrange Move` 启用 Super+方向键排列，用 `dam hub keys nudge Move` 启用 Super+Shift+方向键排列。保留命令名称以兼容已有配置。在 DAM 里可以独立停用其中任意一组。
 
 设置会同时更新个人清单与 COSMIC 的用户快捷键。仅编辑选定的组合，遇到不属于可选动作的自定义命令时停止。更新不会改变自动维护开关。
 
@@ -313,7 +313,7 @@ DAM 维护页的 `switcher` 管理已有的 `cosmic-switcher.service`，`window`
 
 ### 合成器与用户扩展
 
-`dam patches` 中的 `cosmic-comp` 维护 `snap-size.patch`、`workspace-cube.patch`、`app-blur.patch` 和 `nudge.patch`，分别处理最大化转分屏尺寸重试、横向工作区立体切换、逐个应用磨砂和键盘微移。更新 [cosmic-auto-build](https://github.com/theonegis/cosmic-extensions/tree/main/cosmic-auto-build) 后执行 `dam run comp`，核验成功再重新登录。日常更新不额外复制旧程序。构建失败时系统原版仍然可用。
+迁移[独立磨砂](../../blur-app-shell/)后，`dam patches` 显示系统原版合成器。`dam hub blur sync` 为已开启的应用同步用户级启动入口。DAM 的依赖检查覆盖这两个磨砂客户端，合成器不再参与自动构建。
 
 应用网格、搜索和切换器通过客户端接口请求磨砂，强度跟随系统主题。切换器复用窗口事件恢复最大化。Wayland 客户端不能任意改变其他窗口的透明度、坐标和尺寸。自绘阴影、窗口描边和标题栏沿用系统与应用协商的效果，取消微信和 WPS 的合成器特例。
 

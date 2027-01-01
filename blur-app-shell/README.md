@@ -1,6 +1,8 @@
 # Blur App Shell
 
-在 DAM 打开「按需工具 → 应用与面板磨砂」或运行 `~/.local/bin/blur-app-shell`。设置工具使用 Rust 和 GTK 4。搜索应用，选择磨砂、玻璃或自定义，打开该应用开关。强度范围 1–14，窗口不透明度 20%–100%。设置自动保存，可添加 Wayland app_id 或 X11 WM_CLASS 别名。普通应用降低不透明度会连文字一起变淡，已有透明背景的应用建议先试 100%。三个浮层独立调节底板不透明度，下次打开生效。
+在 **DAM → 常驻功能 → 应用与面板磨砂 → 打开设置** 搜索应用，开启磨砂并调整不透明度（20%–100%）。首次接入时，完全退出应用和后台进程，再从应用列表启动。通过扩展启动的窗口在下次重绘时读取新参数。未接入的进程无法事后接管。窗口没有匹配时可以添加 Wayland app_id 别名。
+
+独立扩展读取原有的 `~/.config/blur-app-shell/rules.json`。系统主题决定模糊强度，原来的逐窗强度值保留。普通应用的不透明度影响整个窗口，文字和图标也会变淡。窗口原本有透明区域时可先试 100%。浮层单独调整底板，下次打开生效。
 
 | 面板 | 默认不透明度 | 配置键 |
 | --- | --- | --- |
@@ -8,7 +10,32 @@
 | Search Light | 64% | `layer:cosmic-search-light` |
 | Switcher 两种模式 | 88% | `layer:cosmic-switcher` |
 
-浮层通过 Wayland 请求背景效果，强度由主题决定。普通窗口由合成器读取 `~/.config/blur-app-shell/rules.json`，忽略所有 `layer:` 规则。安装新版合成器后需重新登录一次，后续修改自动生效。窗口的圆角、阴影、描边和标题栏由系统与应用处理。
+## 安装和迁移
+
+需要已经安装的 [DAM](../cosmic-dam/)、Rust 2024 工具链、GTK 4.12 及以上开发库、Wayland 和 wayland-protocols 的 XML（含 alpha-modifier 和 ext-background-effect）。先核实当前 COSMIC 支持这两个协议。嵌套显示测试还需 Xvfb、D-Bus、PyGObject、GTK 4、Cairo、Pillow 和支持 winit 的系统合成器。
+
+```sh
+./build-native.sh
+./build-settings.sh
+cargo test --manifest-path native/Cargo.toml --target-dir build/native --release --locked
+bash tests/settings.sh
+bash tests/native.sh
+# 确认目标应用在原版合成器上正常后再迁移
+python3 -B install-native.py
+dam patches
+dam hub blur sync
+```
+
+迁移器面向使用本仓库 DAM 的桌面。它校验旧程序及补丁摘要，停用合成器的定时和路径维护，移除对应用户版程序、四个已安装补丁与构建记录。它保留原版系统程序、光标及手势启动逻辑，不改动正在运行的会话。**保存工作并注销重新登录** 后使用系统合成器。旧会话中已由旧合成器处理的窗口不会重复叠加效果。
+
+原先的 Cube、分屏尺寸补发和 8 像素微移停用，保留工作区手势和按键组合。原来的 `install.py` 和合成器补丁仅供旧环境参考。升级扩展时重新构建 Release 并运行 `install-native.py`。DAM 的 `clients` 任务在已安装组件缺少动态库时尝试重建，需要保留项目源码及构建依赖。
+
+## 启动入口与兼容性
+
+- 「独立磨砂 → 同步并检查」或 `dam hub blur sync` 只同步已开启规则的用户级 desktop 启动命令，保留参数、图标及操作。系统入口会在用户目录生成同名副本。浏览器和 Warp 的受管快捷键也可启动扩展。关闭单个规则或停用独立磨砂后，新启动的应用直接使用系统显示连接。遇到兼容问题可以运行 `touch ~/.config/blur-app-shell/disable-native` 后重新打开应用。
+- 扩展为选中的应用提供私有 Wayland 连接，只对匹配规则的 xdg_toplevel 主表面请求 `wp_alpha_modifier_v1` 和 `ext_background_effect_manager_v1`，不读取屏幕像素。没有全桌面轮询。扩展随应用连接运行，子进程可能继承该连接。只转发编译时可识别的协议，依赖专用协议的功能需要单独验证。
+- 原版嵌套桌面验证覆盖 Chrome、ChatGPT、Warp 和微信，使用隔离用户目录和条纹背景检测实际画面。未验证登录后的全部功能。Chrome 启用时优先用 Wayland。XWayland、Flatpak、D-Bus 激活和终端型 desktop 入口不在自动适配范围内。WPS 的 X11 设置保持原样。
+- 启动器之外也可使用 `cosmic-native-blur --app google-chrome -- google-chrome-stable`。调试时可临时设置 `DAM_BLUR_TRACE=1` 查看窗口 ID 和请求状态。`--check` 仅检查配置，不检测实际画面。
 
 ## 只升级设置窗口
 
@@ -21,28 +48,3 @@ python3 -B install.py --ui-only
 ```
 
 应用网格与搜索需同步更新 [cosmic-overlays](../cosmic-overlays/)。`--list` 列出应用和可管理的面板。测试使用私有显示器和临时配置目录。
-
-## 合成器构建与安装
-
-首次独立安装时，在本目录执行 `./build-settings.sh`、`./build.sh` 和 `python3 -B install.py`。构建脚本校验发行版源码并应用 [普通应用磨砂](app-blur.patch)、[分屏修复](../cosmic-window-state/snap-size.patch)、[工作区 Cube](workspace-cube.patch) 与[浮动窗口微移](../cosmic-window-state/nudge.patch)。保留原安装路径便于 DAM 和手势启动器复用。需要匹配脚本版本的 cosmic-comp 源码包和 Rust 构建环境。
-
-已接入 [DAM 自动维护](../cosmic-auto-build/) 的安装只通过其安装器同步合成器配方，运行 `dam run comp` 和 `dam patches`，校验通过后重新登录。无需为磨砂设置重编合成器。通过 `bash tests/panels.sh` 检测搜索和切换面板的磨砂。
-
-## 横向工作区立方体
-
-[workspace-cube.patch](workspace-cube.patch) 为横向工作区增加双面立方体切换。仅四指左右滑动触发立体效果，沿用 COSMIC 的手势进度、松手回弹和取消逻辑。DAM 进入或退出独占全屏工作区、快捷键和其他非手势切换直接到达目标工作区，不播放旋转或平移。相邻两面的接缝随角度移动，外侧略微变暗、向后收缩。顶栏、Dock 所在的顶层、置顶到所有工作区的窗口和光标保持平面。手势方向和快捷键仍由现有配置决定。
-
-每个参与切换的显示器只在过渡期间使用两张显卡纹理，分别合成起点和目标工作区的窗口、弹窗及底层背景。长时间拖动时最多每 450 毫秒刷新一次画面，窗口内的视频可能短暂停帧。切换结束后恢复正常实时绘制，释放缓存。两张 3120×2080 的 RGBA 纹理约占 49.5 MiB，另有驱动及磨砂处理开销。无独立常驻服务。
-
-垂直布局、锁屏、工作区总览、桌面放大和移动窗口时保留系统绘制方式。着色器或离屏缓冲不可用时沿用平移。使用 DAM 的合成器组合构建会自动包含这项补丁，独立构建也通过 `./build.sh` 应用。更新后保存工作并重新登录，不要在当前会话中强行结束合成器。
-
-只关闭立方体时，在当前用户的配置目录创建停用标记，再重新登录。
-
-```sh
-mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}"
-touch "${XDG_CONFIG_HOME:-$HOME/.config}/disable-workspace-cube"
-```
-
-移除该标记并重新登录即可恢复。停用立方体不影响现有磨砂、窗口记忆和触控板手势。
-
-运行 `tests/cube.sh` 在隔离的嵌套 COSMIC 中检查键盘左右切换时没有透视形变或平移。设置 `TEST_WINDOW_SERVICE="$HOME/.local/lib/desktop-appearance-manager/previous-window"` 可同时检查 Super+F 进入独占工作区并返回。运行 `FLAT=1 tests/cube.sh` 验证关闭效果后恢复系统平移。可通过 `TEST_COMP` 指向组合构建的候选程序。在打好补丁的源码目录运行 `cargo test --release --frozen --lib backend::render::cube::tests` 检查手势、松手和透视几何。依赖 Xvfb、XTest、xwininfo、GTK 4、Python GI 和带 XCB 支持的 Pillow。

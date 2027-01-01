@@ -133,6 +133,20 @@ class ShortcutTests(unittest.TestCase):
                 self.assertEqual(others(p),original)
         self.assertTrue(any(r['title']=='Super + F' for r in hub.keys(self.home)))
 
+    def test_blur_launchers_accept_both_forms(self):
+        maintain(self.home)
+        marker = self.home/'.local/bin/cosmic-native-blur'
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.touch()
+        for group, mode in [('terminal','warp'), ('browser','chrome')]:
+            self.assertEqual(group_mode(parse(self.dest.read_text()), group, self.home), mode)
+            configure(self.home, group, mode)
+            self.assertEqual(group_mode(parse(self.dest.read_text()), group, self.home), mode)
+            self.assertEqual(group_mode(parse((self.home/PROFILE).read_text()), group), mode)
+        self.assertEqual(self.dest.read_text().count('cosmic-native-blur --app'), 2)
+        configure(self.home, 'browser', 'bennu')
+        self.assertEqual(self.dest.read_text().count('cosmic-native-blur --app'), 1)
+
     def test_output_and_number_actions(self):
         data = parse(POLICY)
         self.assertEqual(len(parse(group_policy('all','recommended'))), 22)

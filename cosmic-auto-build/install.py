@@ -38,7 +38,8 @@ def launchers():
     for old in (blur["BLOCK"], (ROOT / "comp.v1.block").read_text() + blur["SYSTEM"]):
         if script.count(old) == 1:
             script = script.replace(old, block)
-    if script.count(block) != 1 or script.count("# BEGIN blur-app-shell") != 1:
+    stock = (HOME/'.local/bin/cosmic-native-blur').is_file()
+    if not stock and (script.count(block) != 1 or script.count("# BEGIN blur-app-shell") != 1):
         raise ValueError("无法识别 cosmic-comp 启动器")
     launcher = (ROOT / "files.launcher").read_bytes()
     legacy = launcher.replace(b'   [ ! -e "$HOME/.config/disable-cosmic-files-window" ] &&\n', b'')
@@ -52,7 +53,7 @@ def launchers():
             (desktop, old_desktop, previous_launcher(old_desktop),
              (ROOT.parent / "quicklook/cosmic-files-applet").read_bytes())):
         raise ValueError("无法识别 cosmic-files-applet 启动器")
-    return {comp: script.encode(), files: launcher, applet: desktop, **panel_launcher()}
+    return {**({} if stock else {comp:script.encode()}), files: launcher, applet: desktop, **panel_launcher()}
 
 
 def visual_files():
@@ -65,7 +66,7 @@ def visual_files():
 
 def deploy():
     scripts = launchers()
-    kinds = ["comp", "files"]
+    kinds = ["comp","files"] if HOME/".local/bin/cosmic-comp" in scripts else ["files"]
     if HOME / ".local/bin/cosmic-panel" in scripts:
         kinds.append("panel")
     BASE.mkdir(parents=True, exist_ok=True)

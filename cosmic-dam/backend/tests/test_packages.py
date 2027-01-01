@@ -42,7 +42,7 @@ class TestDispatch(TestCase):
             installed['cosmic-comp'] = 'unpacked\t2'
             self.assertEqual(p.publish(installed, 3, root), [])
             installed['cosmic-comp'] = 'installed\t2'
-            self.assertEqual(set(p.publish(installed, 4, root)), {'comp','drag'})
+            self.assertEqual(set(p.publish(installed, 4, root)), {'drag'})
             del installed['cosmic-files']
             self.assertEqual(p.publish(installed, 5, root), ['files'])
             installed['fcitx5'] = 'installed\t1'
@@ -72,7 +72,7 @@ class TestDispatch(TestCase):
             package = {'cosmic-comp':'installed\t1'}
             p.publish(package,1,Path(tmp))
             (Path(tmp)/'cosmic-comp.list').touch()
-            self.assertEqual(set(p.publish(package,1,Path(tmp))),{'comp','drag'})
+            self.assertEqual(set(p.publish(package,1,Path(tmp))),{'drag'})
             self.assertEqual(stamp.call_args_list.count(mock.call('cosmic-comp','installed\t1')),2)
 
     def test_single_user_package_watcher(self):

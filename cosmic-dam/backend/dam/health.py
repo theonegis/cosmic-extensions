@@ -60,6 +60,12 @@ def core():
     spec.loader.exec_module(module)
     components = {}
     for key in FLAGS:
+        if key=='comp' and (HOME/'.local/bin/cosmic-native-blur').is_file():
+            binary=Path('/usr/bin/cosmic-comp')
+            components[key]=dict(valid=os.access(binary,os.X_OK),native=True,flags=[],patches={},
+                                 target=binary.name,package=binary.name,binary=digest(binary),
+                                 version=versions().get(binary.name))
+            continue
         task = module.Task(key)
         flags = [f for f in ['cosmic-stock-core', *FLAGS[key]] if (HOME/'.config'/f).exists()]
         record = read(task.ready)
@@ -184,7 +190,7 @@ def markdown(data):
         lines.extend(f'- {name}　{result}' for name,result in data['native_checks'].items())
         lines.append('')
     lines += ['## 维护与恢复','', '本次检查符合归档条件的补丁　'+('、'.join(data['eligible']) or '无'),
-              '', '运行 `dam inventory` 查看文件清单，`dam snapshots` 查看恢复点。出现未就绪时先查看 `dam logs comp`、`dam logs panel` 或 `dam logs files`。','','## 维护任务','']
+              '', '运行 `dam inventory` 查看文件清单，`dam snapshots` 查看恢复点。出现未就绪时先查看 `dam logs clients`、`dam logs panel` 或 `dam logs files`。','','## 维护任务','']
     for k,v in data['tasks'].items():
         lines.append(f"- {system.TASKS[k][0]}（{k}）　{v}")
     lines.extend(['','## 当前软件包',''])

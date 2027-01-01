@@ -78,4 +78,5 @@ class ClientTests(TestCase):
         versions['libgtk-4-1:amd64']='installed\t2'
         self.assertEqual(packages.publish(versions,3,self.root),['clients'])
         self.assertEqual(hub.category('clients'),'auto')
-        self.assertNotEqual(hub.PATCHES['wps-ui'],hub.PATCHES['comp'])
+        self.assertNotIn('comp',hub.PATCHES)
+        self.assertIn('wps-ui',hub.PATCHES)

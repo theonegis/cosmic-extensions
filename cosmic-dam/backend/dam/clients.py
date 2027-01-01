@@ -15,6 +15,7 @@ CLIENTS = {
     'bin/cosmic-app-control': 'cosmic-app-control',
     'bin/cosmic-weather': 'cosmic-weather',
     'bin/cosmic-switcher': 'cosmic-switcher',
+    'bin/cosmic-native-blur': 'blur-app-shell',
     'bin/blur-app-shell': 'blur-app-shell',
     'lib/cosmic-tabler-icons/cosmic-weather': 'cosmic-tabler-icons',
     'lib/cosmic-app-grid/cosmic-overlays': 'cosmic-overlays',
@@ -51,6 +52,9 @@ def build(project, name, local, stage):
         run('./backend/switch/build', stage/name, sources[name])
         return stage/name
     if folder == 'blur-app-shell':
+        if name=='cosmic-native-blur':
+            run('bash','build-native.sh')
+            return project/'build/native/release'/name
         run('bash','build-settings.sh')
         return project/'build/ui-target/release'/name
     if folder == 'cosmic-tabler-icons':
@@ -93,8 +97,8 @@ def repair(dest, project, local):
                 raise ValueError('未找到与安装清单一致的浮层库')
             if linked(dest):
                 return
-    elif name == 'blur-app-shell':
-        stamp = local/'state/blur-app-shell/settings.sha256'
+    elif name in ('blur-app-shell','cosmic-native-blur'):
+        stamp = local/'state/blur-app-shell'/('native.sha256' if name=='cosmic-native-blur' else 'settings.sha256')
         if stamp.read_text().strip() != digest(before):
             raise ValueError('磨砂设置已手动修改')
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
@@ -109,7 +113,7 @@ def repair(dest, project, local):
         if overlay:
             entries[name] = digest(data)
             updates[stamp] = ''.join(f'{k} {v}\n' for k,v in entries.items()).encode()
-        elif name == 'blur-app-shell':
+        elif name in ('blur-app-shell','cosmic-native-blur'):
             updates[stamp] = digest(data).encode()
         elif name == 'cosmic-switcher':
             active = json.loads((local/'state/cosmic-switcher/active.json').read_text())
@@ -151,6 +155,9 @@ def maintain(local, root):
                 repair(dest, root/project, local)
                 repaired += 1
                 print('已修复，下次启动生效',rel)
+            if dest.name=='cosmic-native-blur':
+                from .native_blur import sync
+                sync(local.parent)
             if project == 'cosmic-status-hub':
                 from .tray_icons import refresh
                 refresh(local)

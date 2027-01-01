@@ -211,7 +211,11 @@ class Policy:
         current=self.text(path,self.text(stock,base))
         if '[Desktop Entry]' not in current:
             current=base
-        self.write(path,field(current,'Desktop Entry','Exec',command))
+        updated=field(current,'Desktop Entry','Exec',command)
+        if name=='chatgpt' and 'cosmic-native-blur --app chatgpt -- ' in current:
+            from .native_blur import wrap
+            updated=wrap(self.h,name,updated)
+        self.write(path,updated)
 
     def app_profiles(self, only=None):
         def selected(name):

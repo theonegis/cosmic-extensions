@@ -33,6 +33,9 @@ def run(app):
             return GLib.SOURCE_CONTINUE
 
         GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, toggle)
+    elif sys.argv[1]=="Foreground":
+        GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1,
+                            lambda: drawing.queue_draw() or GLib.SOURCE_CONTINUE)
     window.set_child(drawing)
     window.present()
 

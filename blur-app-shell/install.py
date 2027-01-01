@@ -78,6 +78,8 @@ def update_ui(home):
 
 
 def manage(home, remove=False):
+    if (home/".local/bin/cosmic-native-blur").is_file():
+        raise SystemExit("独立磨砂已安装，请使用 install-native.py 更新，保留原版合成器。")
     local = home / ".local"
     launcher = local / "bin/cosmic-comp"
     lib = local / "lib/blur-app-shell"

@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if [[ ${1:-} != --inside ]]; then
+    export PATH="$PWD/build/deps/usr/bin:$PATH" LD_LIBRARY_PATH="$PWD/build/deps/usr/lib/x86_64-linux-gnu"
+    unset DISPLAY XAUTHORITY LD_PRELOAD WAYLAND_SOCKET WAYLAND_DISPLAY COSMIC_SESSION_SOCK DBUS_SESSION_BUS_ADDRESS
+    export GDK_DEBUG=no-portals GTK_A11Y=none XDG_CURRENT_DESKTOP=Test
+    session=$(mktemp -d /tmp/dam-native-test-XXXXXX)
+    trap 'rm -rf -- "$session"' EXIT
+    export HOME="$session"
+    echo "Isolated display in $HOME"
+    export XDG_RUNTIME_DIR="$HOME/run" GDK_BACKEND=x11 GSK_RENDERER=cairo COSMIC_BACKEND=winit LIBGL_ALWAYS_SOFTWARE=1
+    export XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
+    mkdir -m700 "$XDG_RUNTIME_DIR"
+    xvfb-run -a -s '-screen 0 1280x900x24' dbus-run-session -- bash tests/native.sh --inside
+    exit 0
+fi
+[[ "$HOME" == /tmp/dam-native-test-* && "$XDG_CONFIG_HOME" == "$HOME/.config" ]]
+
+export GDK_BACKEND=wayland
+dir="$XDG_CONFIG_HOME/blur-app-shell"
+mkdir -p "$dir"
+export GIO_USE_VFS=local
+/usr/bin/cosmic-comp --no-xwayland >"$HOME/render.log" 2>&1 & comp=$!
+trap 'kill ${fg:-} ${bg:-} "$comp" 2>/dev/null || true' EXIT
+sleep 2
+socket=$(find "$XDG_RUNTIME_DIR" -type s -name 'wayland-*' -print -quit)
+[[ -n "$socket" ]]
+export WAYLAND_DISPLAY="${socket##*/}"
+python3 tests/window.py Backdrop & bg=$!
+sleep 1
+export DAM_BLUR_TRACE=1
+native="$PWD/build/native/release/cosmic-native-blur"
+echo '{"org.example.Foreground":{"enabled":true,"opacity":75,"strength":10}}' > "$dir/rules.json"
+"$native" --app org.example.Foreground -- python3 tests/window.py Foreground & fg=$!
+sleep 1
+for opacity in 75 82 off; do
+    if [[ $opacity == off ]];then echo '{}' > "$dir/new"
+    else printf '{"org.example.Foreground":{"enabled":true,"opacity":%s,"strength":10}}' "$opacity" > "$dir/new"
+    fi
+    mv "$dir/new" "$dir/rules.json"
+    sleep .1
+    child=$(pgrep -P "$fg" -x python3)
+    kill -USR1 "$child"
+    sleep .4
+    kill -0 "$fg"
+    python3 - "$opacity" <<'PY'
+from PIL import ImageGrab,ImageStat
+import os,sys
+im=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("L")
+s=ImageStat.Stat(im.crop((600,330,760,430)))
+v=sys.argv[1]
+print(v,s.mean[0],s.stddev[0])
+assert abs(s.mean[0]-{"75":223,"82":232,"off":255}[v])<2 and s.stddev[0]<3
+PY
+done

@@ -12,7 +12,7 @@ DAM 通过 input-remapper 将 `Super+C`、`Super+V` 分别映射为 `Ctrl+Shift+
 
 Super+E 调用官方 Bennu 文件管理器。DAM 不再构建 Bennu，COSMIC Files 的桌面图标维护可单独保留。
 
-在 **DAM → 快捷键** 按组自定义窗口位置、跨屏操作和截图。Super+方向键贴边或调整平铺排列。Super+Shift+方向键每次微移浮动窗口 8 个逻辑像素，按住连续移动，保持窗口尺寸。Super+S 打开交互截图，Super+Ctrl+S 截取当前屏幕，Super+Alt+S 截取当前窗口。配合方向键，Super+Ctrl 移动光标，Super+Alt 移动窗口，Ctrl+Alt 同时移动两者。Super+0 到 Super+9 切换第 1 到第 10 个已有工作区。
+在 **DAM → 快捷键** 按组自定义窗口位置、跨屏操作和截图。Super+方向键贴边或调整平铺排列。Super+Shift+方向键沿用原版 Move 动作。Super+S 打开交互截图，Super+Ctrl+S 截取当前屏幕，Super+Alt+S 截取当前窗口。配合方向键，Super+Ctrl 移动光标，Super+Alt 移动窗口，Ctrl+Alt 同时移动两者。Super+0 到 Super+9 切换第 1 到第 10 个已有工作区。
 
 ## 开发与安装约定
 
@@ -30,7 +30,7 @@ Super+E 调用官方 Bennu 文件管理器。DAM 不再构建 Bennu，COSMIC Fil
 | [监视器和系统设置图标](cosmic-dam/backend/#系统监视器的应用图标) | 配合 Colloid-Tabler，监视器应用列表用彩色图标，面板和程序坞的小部件设置用单色线框。只在监视器启动时读取应用元数据。 |
 | [COSMIC Icon Fix](cosmic-icon-fix/) | 修复工作区预览、应用切换与窗口切换中的通用齿轮图标。工作区总览保留 12 像素圆角，修复大窗口预览只显示磨砂背景的问题。兼容 Unite App Icons，由 DAM 维护。 |
 | [COSMIC Switcher](cosmic-switcher/) | 用 `Super + Tab` 按应用切换，或用 `Alt + Tab` 跨显示器和工作区查看窗口。实时预览在固定底板内等比居中，支持 DAM 服务管理。 |
-| [COSMIC Window State](cosmic-window-state/) | 复用切换器记忆最大化状态。独立修复部分窗口从最大化切到分屏时尺寸不变的问题。 |
+| [COSMIC Window State](cosmic-window-state/) | 复用切换器记忆最大化状态。贴边尺寸由系统与应用协商。 |
 | [COSMIC Tabler Icons](cosmic-tabler-icons/) | 仅在顶栏使用 Tabler 线性图标，动态显示信号、电量、充电、天气和通知状态。 |
 | [COSMIC Status Hub](cosmic-status-hub/) | 自研 Rust 顶栏托盘，每行最多 5 个图标。右键入口即可固定、隐藏或排列应用。使用统一尺寸的应用图标，输入法保留实时状态。DAM 自动刷新图标、检查依赖并按需重建。 |
 | [COSMIC Weather](cosmic-weather/) | 在顶栏显示天气，支持多城市收藏、中文和拼音搜索、未来 5 小时及最多 5 天的预报。 |
@@ -43,9 +43,9 @@ Super+E 调用官方 Bennu 文件管理器。DAM 不再构建 Bennu，COSMIC Fil
 
 ## 近期更新
 
-### 工作区立体切换
+### 独立 Wayland 磨砂
 
-DAM 的 `comp` 任务维护[逐个应用磨砂](blur-app-shell/app-blur.patch)、[横向工作区 Cube](blur-app-shell/workspace-cube.patch)、[浮动窗口微移](cosmic-window-state/nudge.patch) 和[最大化转分屏的尺寸修复](cosmic-window-state/snap-size.patch)。横向布局下仅四指左右滑动触发 Cube，独占全屏进出和快捷键切换工作区均直接切换。更新合成器后重新登录。
+[独立磨砂](blur-app-shell/) 通过客户端协议请求背景模糊和不透明度，保留原有规则。DAM 不再构建合成器，迁移后重新登录使用系统原版 `/usr/bin/cosmic-comp`。四指切换工作区沿用系统动画，8 像素微移和分屏尺寸重试停用。
 
 ### 顶栏隐私指示器
 
@@ -74,7 +74,7 @@ DAM 的 `comp` 任务维护[逐个应用磨砂](blur-app-shell/app-blur.patch)�
 
 - **普通窗口外观** 默认由应用和系统处理。在 DAM 的「应用与面板磨砂」中可为选中的应用单独开启磨砂和调整不透明度，未选中的应用保持原样。
 - **最大化记忆** 由常驻切换器复用 Wayland 窗口事件。普通窗口的位置与尺寸交给系统和应用。
-- **从最大化切到分屏** 时，部分 Wayland 应用会忽略目标尺寸。若应用已确认请求、尺寸仍不符且分屏目标仍有效，合成器会[补发一次尺寸请求](cosmic-window-state/snap-size.patch)。手动缩放或改变布局后不再重试。
+- **首次开启磨砂** 后完全退出应用，再从应用列表启动。不透明度作用于整个窗口，强度跟随系统主题。XWayland 应用（包括当前的 WPS）保留原设置。
 
 ### 顶栏状态、天气和中文输入
 
@@ -116,14 +116,14 @@ DAM 的 `comp` 任务维护[逐个应用磨砂](blur-app-shell/app-blur.patch)�
 
 ### 搜索与切换浮层的磨砂效果
 
-在 DAM 打开「按需工具 → 应用与面板磨砂」按应用设置开关、强度、不透明度和窗口别名，也可单独调整三个面板。应用网格和 Search Light 默认不透明度为 64%，Switcher 为 88%。强度由系统主题决定。重新打开面板即可生效。
+在 DAM 打开「按需工具 → 应用与面板磨砂」按应用设置开关、不透明度和窗口别名，也可单独调整三个面板。应用网格和 Search Light 默认不透明度为 64%，Switcher 为 88%。强度由系统主题决定。重新打开面板即可生效。
 
 
 ## 安装与升级
 
-- **窗口最大化记忆** 随 [Switcher](cosmic-switcher/) 安装。合成器的四项补丁由 [Blur App Shell](blur-app-shell/) 提供构建入口。
+- **窗口最大化记忆** 随 [Switcher](cosmic-switcher/) 安装。[Blur App Shell](blur-app-shell/) 使用原版合成器提供的 Wayland 协议。
 - **天气小程序需要手动添加到顶栏。** 安装后打开「COSMIC 设置 → 桌面 → 面板 → 配置面板小程序」，添加「天气」。原生中文候选窗还需要面板提供文字输入协议。
-- **升级系统前请核对版本。** 合成器、面板、文件管理器和工作区补丁分别针对特定版本的 `cosmic-comp`、`cosmic-panel`、`cosmic-files` 和 `cosmic-workspaces`。版本不匹配时，用户级启动器会回退到系统程序。各项目的适配版本和回退步骤见对应目录。
+- **升级系统前请核对版本。** 面板、文件管理器和工作区补丁分别针对特定版本的 `cosmic-panel`、`cosmic-files` 和 `cosmic-workspaces`。版本不匹配时，用户级启动器会回退到系统程序。各项目的适配版本和回退步骤见对应目录。
 
 ### 自动维护与回退
 
@@ -138,7 +138,7 @@ DAM 复用软件包变动通知和定时检查，覆盖 WPS 选项主题与光�
 | 需要做什么 | DAM 命令 |
 | --- | --- |
 | 查看下次启动使用的版本及各补丁的处理结果 | `dam patches` |
-| 手动检查合成器、文件管理器与桌面图标、面板 | 分别运行 `dam run comp`、`dam run files`、`dam run panel` |
+| 手动检查独立磨砂、文件管理器与桌面图标、面板 | 分别运行 `dam hub blur sync`、`dam run files`、`dam run panel` |
 | [检查界面变化](cosmic-auto-build/README.md#视觉回归) | 首次用 `dam visual --baseline` 建立基准，之后运行 `dam visual`。测试在隔离桌面上对比搜索和切换浮层、重命名框等画面，差异图保存在本机。 |
 
-构建期间或校验失败时，受影响的程序下次启动会回退到系统原版。维护器不会关闭当前会话。构建成功后，重启文件管理器进程即可加载更新，重新登录可让合成器、桌面图标和面板一并更新。需要排查问题时，可按[原版核心程序诊断说明](cosmic-auto-build/README.md#原版核心程序诊断)临时切回系统版本，保留桌面配置。
+构建期间或校验失败时，受影响的程序下次启动会回退到系统原版。维护器不会关闭当前会话。构建成功后，重启文件管理器进程即可加载更新，重新登录可让桌面图标和面板一并更新。需要排查问题时，可按[原版核心程序诊断说明](cosmic-auto-build/README.md#原版核心程序诊断)临时切回系统版本，保留桌面配置。

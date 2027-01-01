@@ -177,7 +177,7 @@ SHOT_KEYS = {
 }
 WINDOW_KEYS = {
     'arrange': (('Super',), 'Move', {'Move':'向对应方向贴边或调整平铺排列', 'Focus':'切换焦点', 'Disable':'停用这组快捷键'}),
-    'nudge': (('Super','Shift'), 'Move', {'Move':'微移浮动窗口 8 个逻辑像素，按住连续移动（需新版合成器）', 'Disable':'停用这组快捷键'}),
+    'nudge': (('Super','Shift'), 'Move', {'Move':'使用 COSMIC 原生窗口排列', 'Disable':'停用这组快捷键'}),
 }
 GROUPS = {**SCREEN_GROUPS, **WINDOW_KEYS, **SHOT_KEYS,
     'fullscreen': (('Super',), 'Fullscreen', {'Fullscreen':'切换全屏，进入独立工作区', 'Disable':'禁用此快捷键'}),
@@ -216,11 +216,20 @@ def bindings(group, mode):
         yield (frozenset(mods), key), action
 
 
+def with_blur(text, home=Path('@HOME@')):
+    """Match exact managed commands, keeping other custom actions untouched."""
+    from .native_blur import prefix
+    for tag, key in [('warp', 'dev.warp.Warp'), ('chrome', 'google-chrome')]:
+        cmd = LAUNCHERS[tag][1].replace('@HOME@', str(home))
+        text = text.replace(f'Spawn("{cmd}")', f'Spawn("{prefix(home, key)}{cmd}")')
+    return text
+
+
 def group_mode(actual, group, home=None):
     def matches(ident, action):
         if home is not None:
             action = action.replace('@HOME@', str(home))
-        return ident in actual and ''.join(actual[ident][0]) == action
+        return ident in actual and ''.join(actual[ident][0]) in (action, with_blur(action, home or Path('@HOME@')))
 
     for mode in GROUPS[group][2]:
         if all(matches(ident, action)
@@ -244,6 +253,8 @@ def group_policy(group, mode):
 def configure(home, group, mode):
     """Preflight both files. Only touch the requested combinations, even when upkeep is off."""
     wanted = group_policy(group, mode)
+    if (home/'.local/bin/cosmic-native-blur').is_file():
+        wanted = with_blur(wanted)
     allowed = {
         (frozenset(['Super']), 'space'): {'System(AppLibrary)'},
         (frozenset(['Alt']), 'space'): {'System(Launcher)'},
@@ -251,7 +262,8 @@ def configure(home, group, mode):
     for name, (_, _, options) in GROUPS.items():
         for choice in options:
             for ident, action in bindings(name, choice):
-                allowed.setdefault(ident, set()).update((action, action.replace('@HOME@', str(home))))
+                for command in (action, with_blur(action)):
+                    allowed.setdefault(ident, set()).update((command, command.replace('@HOME@', str(home))))
     writes = []
     for path in (home / PROFILE, home / '.config/cosmic' / ENTRY):
         if path.is_symlink() or (path.exists() and not path.is_file()):

@@ -165,6 +165,9 @@ def desktop(name):
  old=dst.read_text() if dst.exists() else ref
  line=next(l for l in ref.splitlines() if l.startswith('Exec='))
  new=re.sub('(?m)^Exec=.*$',lambda m:line,old,count=1) if '[Desktop Entry]' in old and '\nExec=' in old else ref
+ if 'cosmic-native-blur --app ' in old and (home/'.local/bin/cosmic-native-blur').is_file():
+  from dam.native_blur import wrap
+  new=wrap(home,Path(name).stem,new)
  atomic(dst,new.encode())
 if kind=='wechat':
  folder=home/'.config/wechat-fonts'

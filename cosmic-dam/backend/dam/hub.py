@@ -2,11 +2,10 @@
 import json
 import subprocess
 from pathlib import Path
-from . import system, policy, widgets, shortcuts
+from . import system, policy, widgets, shortcuts, native_blur
 from .engine import Manager, FAMILIES, put
 
 PATCH_GROUPS = {
-    '合成器 · 4 项': ('comp',),
     '其他 COSMIC 组件': ('panel','files','workspaces','notifications','greeter-us','tabler'),
     '输入设备与输入法': ('drag','fcitx-tray','fcitx-wps'),
     '应用适配': ('warp','wps-ui'),
@@ -18,7 +17,7 @@ APP_TASKS = {'dev.warp.Warp':'warp','wechat':'wechat',
              'com.system76.CosmicFiles':'files','com.system76.CosmicWorkspaces':'workspaces'}
 WPS = ('wps-office-wps','wps-office-et','wps-office-wpp','wps-office-pdf')
 FLAGS = {
-    'cube': ('.config/disable-workspace-cube','工作区 Cube','重新登录后切换横向工作区的立体效果'),
+    'native-blur': ('.config/blur-app-shell/disable-native','独立磨砂','停用后新启动的应用直接连接系统，已有配置保留。'),
     'overview': ('.config/disable-cosmic-icon-fix','工作区预览修复','图标与圆角，重新打开总览生效'),
     'files-window': ('.config/disable-cosmic-files-window','文件管理器补丁','停用后不再构建窗口补丁，保留桌面图标维护'),
     'files-desktop': ('.config/disable-cosmic-desktop-icons','桌面图标补丁','图标排列和桌面菜单，重新登录生效'),
@@ -90,8 +89,12 @@ def tasks(home,page):
         yield row('版本与构建','补丁核验','核对软件包、构建版本、已应用及上游已修复的补丁',
                   action('查看清单','patches',kind='view'),icon='emblem-system-symbolic')
     if page=='live':
-        yield row('交互设置','应用与面板磨砂','逐个应用设置磨砂、玻璃效果和不透明度，另可调整三个浮层',
+        yield row('交互设置','应用与面板磨砂','调节 Wayland 应用和三个浮层的不透明度，磨砂强度跟随主题',
                   action('打开设置','blur-app-shell',kind='launch'),icon='preferences-desktop-theme-symbolic')
+        if (home/native_blur.BINARY).is_file():
+            yield row('交互设置','独立磨砂','强度跟随系统主题，可单独调整 Wayland 应用的不透明度。首次接入后重新打开应用。',
+                      action('同步并检查','hub','blur','sync',kind='view'),
+                      flag(home,'native-blur'),icon='preferences-desktop-theme-symbolic')
         file=home/'.config/cosmic-search-light/frequent-count'
         value=file.read_text().strip() if file.is_file() else ''
         n=int(value) if value.isascii() and value.isdigit() and len(value)<4 and int(value)<=50 else 7
@@ -112,7 +115,7 @@ def tasks(home,page):
             group=PATCHES[key]
         yield row(group,title,desc,*task_buttons(key,state),key=key+' '+unit,status=state)
     if page=='patches':
-        for name in ('cube','panel-ime','overview','files-window','files-desktop'):
+        for name in ('panel-ime','overview','files-window','files-desktop'):
             rel,title,desc=FLAGS[name]
             yield row('加载开关',title,desc,flag(home,name),
                       status='已停用' if (home/rel).exists() else '允许加载')
@@ -259,7 +262,7 @@ def tools(home):
     yield row('应用与外观','统一应用图标尺寸','按 Colloid 标准检查并补齐应用图标',
               action('立即统一','hub','icons','sync'),action('预检','hub','icons','check',kind='view'),
               action('托管清单','hub','icons','status',kind='view'),icon='view-app-grid-symbolic')
-    yield row('应用与外观','应用与面板磨砂','搜索应用并单独设置磨砂、玻璃效果和不透明度',
+    yield row('应用与外观','应用与面板磨砂','搜索应用并设置磨砂开关和不透明度',
               action('打开设置','blur-app-shell',kind='launch'),icon='preferences-desktop-theme-symbolic')
     yield row('应用与外观','扫描新应用','为新应用适配字体、光标和图标，更新已管理的启动项，保留手动修改',
               action('扫描','scan'),icon='edit-find-symbolic')
@@ -301,6 +304,11 @@ def main(args):
         case ['profile',name] if name in PROFILES.values():
             with Manager(home).locked():
                 policy.Policy(home).app_profiles(name)
+        case ['blur','sync']:
+            with Manager(home).locked():
+                print('仅同步启动入口。实际效果取决于应用的 Wayland 支持。')
+                print('\n'.join(native_blur.sync(home)))
+            return
         case ['describe',key]:
             m=Manager(home)
             if key not in m.discover():

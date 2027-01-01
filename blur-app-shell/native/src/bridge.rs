@@ -1,0 +1,453 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//! One private relay per Wayland connection. The app and the extension allocate
+//! IDs independently; only protocol-declared object references are translated.
+use crate::{
+    rules::{Rules, key},
+    wire::*,
+};
+use anyhow::{Context, Result, ensure};
+use std::collections::HashMap;
+
+#[derive(Clone, Copy)]
+enum Arg {
+    Word,
+    Bytes,
+    Fd,
+    Obj,
+    New(&'static str),
+}
+#[derive(Clone, Copy)]
+struct Interface {
+    name: &'static str,
+    version: u32,
+    requests: &'static [&'static [Arg]],
+    events: &'static [&'static [Arg]],
+}
+include!(concat!(env!("OUT_DIR"), "/interfaces.rs"));
+const ALPHA: &str = "wp_alpha_modifier_v1";
+const BLUR: &str = "ext_background_effect_manager_v1";
+const SERVER: u32 = 0xff000000;
+const REG: u32 = 2;
+#[derive(Default)]
+struct Effect {
+    app: String,
+    alpha: Option<u32>,
+    blur: Option<u32>,
+    applied: Option<u32>,
+    owns_alpha: bool,
+    owns_blur: bool,
+}
+impl Effect {
+    fn reset(&mut self, up: &mut Buffer) {
+        for id in [self.alpha.take(), self.blur.take()].into_iter().flatten() {
+            up.send(id, 0, &[])
+        }
+        self.applied = None;
+    }
+}
+#[derive(Default)]
+struct Objects {
+    next: u32,
+    free: Vec<u32>,
+    ids: HashMap<u32, u32>,
+    objects: HashMap<u32, (Option<u32>, Interface)>,
+}
+impl Objects {
+    fn new_id(&mut self, client: Option<u32>, name: &str) -> Result<u32> {
+        let iface = interface(name).context("unadvertised interface")?;
+        let id = if let Some(id) = self.free.pop() {
+            id
+        } else {
+            self.next += 1;
+            self.next
+        };
+        ensure!(id < SERVER, "object id space exhausted");
+        if let Some(c) = client {
+            ensure!(
+                c != 0 && c < SERVER && self.ids.insert(c, id).is_none(),
+                "duplicate client object"
+            )
+        }
+        self.objects.insert(id, (client, iface));
+        Ok(id)
+    }
+    fn id(&self, id: u32, event: bool) -> Result<u32> {
+        if id == 0 || id >= SERVER {
+            return Ok(id);
+        }
+        if event {
+            self.objects.get(&id).and_then(|o| o.0)
+        } else {
+            self.ids.get(&id).copied()
+        }
+        .with_context(|| format!("unknown object {id} (event={event})"))
+    }
+}
+pub struct Relay {
+    objects: Objects,
+    roles: HashMap<u32, u32>,
+    windows: HashMap<u32, Effect>,
+    compositor: u32,
+    alpha: u32,
+    blur: u32,
+    capable: bool,
+    rules: Rules,
+    trace: bool,
+    pub up: Buffer,
+    pub down: Buffer,
+}
+
+impl Relay {
+    pub fn new(rules: Rules, trace: bool) -> Result<Self> {
+        let mut objects = Objects::default();
+        objects.new_id(Some(1), "wl_display")?;
+        objects.new_id(None, "wl_registry")?;
+        let mut up = Buffer::default();
+        up.send(1, 1, &[REG]);
+        Ok(Self {
+            objects,
+            rules,
+            trace,
+            roles: HashMap::new(),
+            windows: HashMap::new(),
+            compositor: 0,
+            alpha: 0,
+            blur: 0,
+            capable: false,
+            up,
+            down: Buffer::default(),
+        })
+    }
+    fn global(&mut self, b: &[u8]) -> Result<()> {
+        let name = string(b, 12)?;
+        let target = match name {
+            ALPHA => &mut self.alpha,
+            BLUR => &mut self.blur,
+            "wl_compositor" => &mut self.compositor,
+            _ => return Ok(()),
+        };
+        if *target == 0 {
+            *target = self.objects.new_id(None, name)?;
+            let mut bind = b.to_vec();
+            set(&mut bind, 0, REG);
+            let last = bind.len() - 4;
+            set(&mut bind, last, 1);
+            bind.extend(target.to_ne_bytes());
+            let n = bind.len();
+            set(&mut bind, 4, (n as u32) << 16);
+            self.up.bytes.extend(bind);
+        }
+        Ok(())
+    }
+    fn apply(&mut self, surface: u32) -> Result<()> {
+        let Some(w) = self.windows.get_mut(&surface) else {
+            return Ok(());
+        };
+        let opacity = self.rules.get(&w.app).copied();
+        if opacity == w.applied {
+            return Ok(());
+        }
+        if opacity.is_some() && (self.compositor == 0 || self.alpha == 0 || !self.capable) {
+            return Ok(());
+        }
+        // Include the whole window when an app normally damages only a small region.
+        self.up.send(surface, 2, &[0, 0, 1 << 20, 1 << 20]);
+        let Some(percent) = opacity else {
+            w.reset(&mut self.up);
+            if self.trace {
+                eprintln!("native-blur: reset {}", w.app)
+            }
+            return Ok(());
+        };
+
+        if !w.owns_alpha {
+            let id = if let Some(id) = w.alpha {
+                id
+            } else {
+                let id = self.objects.new_id(None, "wp_alpha_modifier_surface_v1")?;
+                self.up.send(self.alpha, 1, &[id, surface]);
+                w.alpha = Some(id);
+                id
+            };
+            self.up
+                .send(id, 1, &[((u32::MAX as u64 * percent as u64) / 100) as u32]);
+        }
+        if !w.owns_blur && w.blur.is_none() {
+            let id = self
+                .objects
+                .new_id(None, "ext_background_effect_surface_v1")?;
+            let region = self.objects.new_id(None, "wl_region")?;
+            self.up.send(self.blur, 1, &[id, surface]);
+            self.up.send(self.compositor, 1, &[region]);
+            self.up.send(region, 1, &[0, 0, 1 << 20, 1 << 20]);
+            self.up.send(id, 1, &[region]);
+            self.up.send(region, 0, &[]);
+            w.blur = Some(id);
+        }
+        w.applied = opacity;
+        if self.trace {
+            eprintln!(
+                "native-blur: {} {}% alpha={} blur={}",
+                w.app,
+                percent,
+                w.alpha.is_some(),
+                w.blur.is_some()
+            )
+        }
+        Ok(())
+    }
+    pub fn update(&mut self, rules: Rules) {
+        self.rules = rules
+    }
+    fn request(&mut self, id: u32, iface: &str, op: u16, b: &[u8]) -> Result<()> {
+        match (iface, op) {
+            ("xdg_wm_base", 2) => {
+                self.roles.insert(get(b, 8)?, get(b, 12)?);
+            }
+            ("xdg_surface", 1) => {
+                if let Some(&s) = self.roles.get(&id) {
+                    self.roles.insert(get(b, 8)?, s);
+                    self.windows.entry(s).or_default();
+                }
+            }
+            ("xdg_toplevel", 3) => {
+                if let Some(w) = self.roles.get(&id).and_then(|s| self.windows.get_mut(s)) {
+                    w.app = key(string(b, 8)?);
+                    if self.trace {
+                        eprintln!(
+                            "native-blur: toplevel {:?} matched={}",
+                            w.app,
+                            self.rules.contains_key(&w.app)
+                        )
+                    }
+                }
+            }
+            ("xdg_toplevel", 0) | ("xdg_surface", 0) => {
+                if let Some(s) = self.roles.remove(&id)
+                    && let Some(mut w) = self.windows.remove(&s)
+                {
+                    w.reset(&mut self.up)
+                }
+            }
+            ("wl_surface", 0) => {
+                if let Some(mut w) = self.windows.remove(&id) {
+                    w.reset(&mut self.up)
+                }
+            }
+            ("wl_surface", 6) => self.apply(id)?,
+            // Never create two effect objects on an app-managed surface.
+            (ALPHA | BLUR, 1) => {
+                let w = self.windows.entry(get(b, 12)?).or_default();
+                if iface == ALPHA {
+                    w.owns_alpha = true
+                } else {
+                    w.owns_blur = true
+                }
+                w.reset(&mut self.up);
+            }
+            _ => (),
+        }
+        Ok(())
+    }
+    fn frame(&mut self, b: &mut [u8], event: bool) -> Result<(bool, usize)> {
+        let sender = get(b, 0)?;
+        let op = get(b, 4)? as u16;
+        if self.trace && event && sender == 1 && op == 0 {
+            eprintln!("protocol error id={} code={}", get(b, 8)?, get(b, 12)?);
+        }
+        let id = if event {
+            sender
+        } else {
+            self.objects.id(sender, false)?
+        };
+        let (client, iface) = *self.objects.objects.get(&id).context("unknown sender")?;
+        if event && id == REG {
+            if op == 0 {
+                self.global(b)?
+            }
+            return Ok((false, 0));
+        }
+        if event && id == self.blur && op == 0 {
+            self.capable = get(b, 8)? & 1 != 0;
+            return Ok((false, 0));
+        }
+        if event && id == 1 && op == 1 {
+            // wl_display.delete_id carries an integer, not an object argument.
+            let dead = get(b, 8)?;
+            let (old, _) = self
+                .objects
+                .objects
+                .remove(&dead)
+                .context("invalid delete_id")?;
+            self.objects.free.push(dead);
+            if let Some(c) = old {
+                self.objects.ids.remove(&c);
+                set(b, 8, c);
+                return Ok((true, 0));
+            }
+            return Ok((false, 0));
+        }
+        set(
+            b,
+            0,
+            if event {
+                client.context("private sender")?
+            } else {
+                id
+            },
+        );
+        if iface.name == "wl_registry" && op == 0 {
+            let name = string(b, 12)?;
+            let Some(advertised) = interface(name) else {
+                ensure!(event, "invalid interface binding");
+                return Ok((false, 0));
+            };
+            if event {
+                let end = b.len() - 4;
+                let version = get(b, end)?.min(advertised.version);
+                set(b, end, version);
+            } else {
+                let end = b.len() - 4;
+                let new = self.objects.new_id(Some(get(b, end)?), name)?;
+                set(b, end, new)
+            }
+            return Ok((true, 0));
+        }
+        let args = if event { iface.events } else { iface.requests };
+        let mut pos = 8;
+        let mut fds = 0;
+        for arg in *args
+            .get(op as usize)
+            .with_context(|| format!("unknown {} opcode {op}", iface.name))?
+        {
+            if matches!(arg, Arg::Fd) {
+                fds += 1;
+                continue;
+            }
+            let n = get(b, pos)?;
+            match arg {
+                Arg::Obj => set(
+                    b,
+                    pos,
+                    self.objects
+                        .id(n, event)
+                        .with_context(|| format!("{} op {op}", iface.name))?,
+                ),
+                Arg::New(name) if event => {
+                    ensure!(n >= SERVER, "invalid server object");
+                    self.objects
+                        .objects
+                        .insert(n, (Some(n), interface(name).context("unknown event type")?));
+                }
+                Arg::New(name) => set(b, pos, self.objects.new_id(Some(n), name)?),
+                Arg::Bytes => pos += (n as usize).next_multiple_of(4),
+                _ => (),
+            }
+            pos += 4;
+        }
+        ensure!(pos == b.len(), "bad {} frame size", iface.name);
+        if !event {
+            self.request(id, iface.name, op, b)?;
+            if id >= SERVER
+                && matches!(
+                    (iface.name, op),
+                    ("wl_data_offer", 2)
+                        | ("zwp_primary_selection_offer_v1", 1)
+                        | ("ext_data_control_offer_v1", 1)
+                )
+            {
+                self.objects.objects.remove(&id);
+            }
+        }
+        Ok((true, fds))
+    }
+    pub fn process(&mut self, input: &mut Buffer, event: bool) -> Result<()> {
+        let mut offset = 0;
+        while input.bytes.len() - offset >= 8 {
+            let size = (get(&input.bytes, offset + 4)? >> 16) as usize;
+            ensure!(size >= 8 && size.is_multiple_of(4), "bad frame");
+            if offset + size > input.bytes.len() {
+                break;
+            }
+            let b = &mut input.bytes[offset..offset + size];
+            let (send, fds) = self.frame(b, event)?;
+            if send {
+                let dest = if event { &mut self.down } else { &mut self.up };
+                ensure!(fds <= input.fds.len(), "missing Wayland file descriptors");
+                dest.fds.extend(input.fds.drain(..fds));
+                dest.bytes.extend_from_slice(b);
+            }
+            offset += size;
+        }
+        input.bytes.drain(..offset);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn public_ids_survive_private_allocations_and_reuse() {
+        let mut r = Relay::new(Rules::new(), false).unwrap();
+        let mut request = Buffer::default();
+        let bytes = message(1, 0, &[2]);
+        request.bytes.extend(&bytes[..7]);
+        r.process(&mut request, false).unwrap();
+        assert_eq!(request.bytes.len(), 7);
+        request.bytes.extend(&bytes[7..]);
+        r.process(&mut request, false).unwrap();
+        assert_eq!(get(&r.up.bytes, 20).unwrap(), 3);
+        let mut events = Buffer::default();
+        events.send(3, 0, &[15]);
+        events.send(1, 1, &[3]);
+        r.process(&mut events, true).unwrap();
+        assert_eq!(get(&r.down.bytes, 0).unwrap(), 2);
+        assert_eq!(get(&r.down.bytes, 20).unwrap(), 2);
+        assert_eq!(r.objects.new_id(None, "wl_region").unwrap(), 3);
+        let len = r.down.bytes.len();
+        events.send(1, 1, &[3]);
+        r.process(&mut events, true).unwrap();
+        assert_eq!(r.down.bytes.len(), len);
+    }
+
+    #[test]
+    fn only_matching_surfaces_receive_one_pair_and_disable_cleans_up() {
+        let mut r = Relay::new(Rules::from([("example".into(), 82)]), false).unwrap();
+        r.compositor = 3;
+        r.alpha = 4;
+        r.blur = 5;
+        r.capable = true;
+        let initial = r.up.bytes.len();
+        r.apply(44).unwrap();
+        assert_eq!(r.up.bytes.len(), initial);
+        r.windows.insert(
+            44,
+            Effect {
+                app: "example".into(),
+                ..Default::default()
+            },
+        );
+        r.apply(44).unwrap();
+        let first = r.up.bytes.len();
+        assert!(first > initial);
+        r.apply(44).unwrap();
+        assert_eq!(first, r.up.bytes.len());
+        r.update(Rules::new());
+        r.apply(44).unwrap();
+        assert!(r.windows[&44].alpha.is_none() && r.windows[&44].blur.is_none());
+    }
+
+    #[test]
+    fn stable_xdg_shell_and_bad_frames() {
+        assert!(matches!(
+            interface("xdg_surface").unwrap().requests[1],
+            [Arg::New("xdg_toplevel")]
+        ));
+        let mut r = Relay::new(Rules::new(), false).unwrap();
+        let mut b = Buffer::default();
+        b.bytes.resize(8, 0);
+        assert!(r.process(&mut b, false).is_err());
+    }
+}
