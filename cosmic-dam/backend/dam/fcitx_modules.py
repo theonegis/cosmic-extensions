@@ -5,7 +5,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import tempfile
 
@@ -18,7 +17,6 @@ class Addon:
     name: str
     assets: tuple[str, ...]
     title: str
-    purpose: str
     legacy: str
 
     @property
@@ -27,17 +25,16 @@ class Addon:
 
 
 ADDONS = {
-    'fcitx-wps': Addon('wps-fcitx5', 'classicui',
-        ('build-classicui', 'classicui.patch'), 'WPS 输入法候选窗', 'XWayland 缩放与鼠标选词',
+    'fcitx-wps': Addon('wps-fcitx5', 'wpscandidate',
+        ('build-candidates', 'candidates.cpp', 'wpscandidate.conf'), 'WPS 输入法候选窗',
         'ac649afc23650a2db3bb2ce927a03f0b2f086b393ce09f54ba80c74b57baea96'),
 }
 
+DESCRIPTOR = Path('share/fcitx5/addon/wpscandidate.conf')
+
 SDK = {
     'fcitx5-modules': ['libfcitx5core-dev', 'libfcitx5config-dev', 'libfcitx5utils-dev'],
-    'libxcb-util1': ['libxcb-util-dev'],
-    'libxcb-ewmh2': ['libxcb-ewmh-dev'],
-    **{'libxcb-'+name: ['libxcb-'+name+'-dev']
-       for name in ('icccm4', 'keysyms1', 'randr0', 'xinerama0')},
+    'libxcb-xinerama0': ['libxcb-xinerama0-dev'],
 }
 
 
@@ -93,23 +90,8 @@ def headers(work, versions):
 
 
 def build(root, versions, work, addon):
-    source_version = versions['fcitx5-modules'][1]
-    # APT checks pre-existing files against its signed Sources index. Keep
-    # only one upstream tarball, never a patched checkout or build products.
-    upstream = source_version.split(':')[-1].rsplit('-', 1)[0]
-    archive = work/f'fcitx5_{upstream}.orig.tar.xz'
-    cache = Path.home()/'.cache/desktop-appearance-manager/fcitx-wps/orig.tar.xz'
-    if cache.is_file() and not cache.is_symlink() and cache.with_suffix('.name').is_file() and (
-            cache.with_suffix('.name').read_text() == archive.name):
-        shutil.copyfile(cache, archive)
-    subprocess.run(['apt-get', '-o', 'Acquire::Retries=2', 'source', '--only-source',
-                    'fcitx5=' + source_version], cwd=work, check=True, timeout=1200)
-    if archive.is_file():
-        put(cache, archive.read_bytes())
-        put(cache.with_suffix('.name'), archive.name.encode())
-    source, = (p for p in work.glob('fcitx5-*') if (p/'debian/changelog').is_file())
     output = work/addon.module
-    subprocess.run([root/addon.assets[0], source, output], env=headers(work, versions),
+    subprocess.run([root/addon.assets[0], output], env=headers(work, versions),
                    cwd=work, check=True, timeout=1200)
     # Load in a separate process so a bad module cannot bring down DAM or Fcitx.
     subprocess.run(['/usr/bin/python3', '-I', '-c',
@@ -124,7 +106,7 @@ class Task:
         self.addon = ADDONS[key]
         self.root = home/'.local/lib'/self.addon.folder
         self.wrapper = home/'.local/lib/wps-fcitx5/fcitx5-wps'
-        self.ready = self.root/'modules/ready.json'
+        self.ready = self.root/'candidates/ready.json'
 
     def inputs(self):
         return dict(packages=installed(self.key), recipe={f:digest(self.root/f) for f in self.addon.assets},
@@ -133,32 +115,21 @@ class Task:
     def path(self, version):
         return self.ready.parent/version.replace(':', '_')/self.addon.module
 
+    def checksums(self, path):
+        return (f'{digest(path)}  {self.addon.module}\n'
+                f'{digest(path.parent/DESCRIPTOR)}  {DESCRIPTOR}\n').encode()
+
     def matches(self, version):
         path = self.path(version)
-        return (path.is_file() and not path.is_symlink() and (path.parent/'sha256').is_file()
-                and (path.parent/'sha256').read_bytes() == f'{digest(path)}  {self.addon.module}\n'.encode())
+        descriptor = path.parent/DESCRIPTOR
+        return (all(f.is_file() and not f.is_symlink()
+                    for f in (path, descriptor, path.parent/'sha256'))
+                and descriptor.read_bytes() == (self.root/descriptor.name).read_bytes()
+                and (path.parent/'sha256').read_bytes() == self.checksums(path))
 
     def configured(self):
-        if not self.wrapper.is_file() or not os.access(self.wrapper, os.X_OK):
-            return False
-        script = self.wrapper.read_bytes()
-        if f'{self.addon.folder}/modules/'.encode() in script:
-            return True  # Earlier combined launcher
-        return b'load_addon wps-fcitx5' in script
-
-    def component(self):
-        patch = self.addon.assets[1]
-        if not (self.root/patch).is_file():
-            return None
-        versions = installed(self.key)
-        if 'fcitx5-modules' not in versions:
-            return None
-        version = versions['fcitx5-modules'][0]
-        valid = self.configured() and self.matches(version)
-        return dict(target=self.addon.title, package='fcitx5-modules', version=version,
-                    native=False, flags=[], valid=valid, binary=digest(self.path(version)) if valid else None,
-                    patches={patch:dict(category='功能定制', purpose=self.addon.purpose,
-                            decision='apply' if valid else 'unknown', sha256=digest(self.root/patch))})
+        return (self.wrapper.is_file() and os.access(self.wrapper, os.X_OK)
+                and b'wps-fcitx5/candidates/' in self.wrapper.read_bytes())
 
     def maintain(self):
         if packages.installing():
@@ -174,9 +145,10 @@ class Task:
             raise ValueError('运行库不完整，暂不发布')
         version = versions['fcitx5-modules'][0]
         path = self.path(version)
-        if any(p.is_symlink() for p in (self.root, self.ready.parent, path.parent, self.ready)):
+        if any(p.is_symlink() for p in (self.root, self.ready.parent, path.parent, self.ready,
+                                         *(path.parent/d for d in DESCRIPTOR.parents))):
             raise ValueError('拒绝写入符号链接')
-        legacy = self.wrapper.parent/self.addon.module
+        legacy = self.wrapper.parent/'libclassicui.so'
         if legacy.is_symlink() or (legacy.exists() and digest(legacy) != self.addon.legacy):
             raise ValueError('保留自定义输入法模块，请先核对 ' + str(legacy))
         receipt = json.dumps(inputs, sort_keys=True).encode()
@@ -187,9 +159,10 @@ class Task:
             with tempfile.TemporaryDirectory(prefix='dam-fcitx-') as tmp:
                 data = build(self.root, versions, Path(tmp), self.addon)
             if not data or self.inputs() != inputs or packages.installing():
-                raise ValueError('构建期间软件包或补丁发生变化，取消发布')
+                raise ValueError('构建期间软件包或插件发生变化，取消发布')
             put(path, data, 0o644)
-            put(path.parent/'sha256', f'{hashlib.sha256(data).hexdigest()}  {self.addon.module}\n'.encode())
+            put(path.parent/DESCRIPTOR, (self.root/DESCRIPTOR.name).read_bytes(), 0o644)
+            put(path.parent/'sha256', self.checksums(path))
             if not self.matches(version):
                 raise ValueError('输入法模块发布校验失败')
             put(self.ready, receipt)

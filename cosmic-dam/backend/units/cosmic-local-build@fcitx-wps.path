@@ -1,10 +1,11 @@
 [Unit]
-Description=Check WPS candidate panel after package or patch updates
+Description=Check WPS candidate panel after package or plugin updates
 
 [Path]
 PathChanged=%h/.local/state/desktop-appearance-manager/packages/%i
-PathChanged=%h/.local/lib/wps-fcitx5/classicui.patch
-PathChanged=%h/.local/lib/wps-fcitx5/build-classicui
+PathChanged=%h/.local/lib/wps-fcitx5/candidates.cpp
+PathChanged=%h/.local/lib/wps-fcitx5/wpscandidate.conf
+PathChanged=%h/.local/lib/wps-fcitx5/build-candidates
 
 [Install]
 WantedBy=default.target

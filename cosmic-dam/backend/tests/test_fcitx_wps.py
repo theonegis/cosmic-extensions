@@ -75,9 +75,9 @@ class WpsModuleTests(TestCase):
         self.task.maintain()
         self.build.assert_called_once()
         self.assertNotIn(str(self.task.wrapper.parent), self.launcher())
-        self.assertTrue(self.task.component()['valid'])
+        self.assertTrue(self.task.matches(self.version))
         self.version = '1:5.1.20-2'
-        self.assertFalse(self.task.component()['valid'])
+        self.assertFalse(self.task.matches(self.version))
         self.assertEqual(self.launcher(), [''])
         self.task.maintain()
         self.assertEqual(self.build.call_count, 2)
@@ -89,10 +89,10 @@ class WpsModuleTests(TestCase):
         self.task.path(self.version).write_bytes(b'bad')
         self.assertEqual(self.launcher(), [''])
         self.task.maintain()
-        (self.task.root/'classicui.patch').write_text('changed')
+        (self.task.root/'candidates.cpp').write_text('changed')
         self.task.maintain()
         self.assertEqual(self.build.call_count, 3)
-        self.assertTrue(self.task.component()['valid'])
+        self.assertTrue(self.task.matches(self.version))
 
     def test_failure_and_package_race_leave_previous_artifact_intact(self):
         self.task.maintain()
@@ -112,8 +112,21 @@ class WpsModuleTests(TestCase):
         self.assertFalse(target.exists())
         self.assertEqual(previous.read_bytes(), b'release')
 
+    def test_broken_descriptor_and_legacy_module_ignored(self):
+        legacy = self.task.root/'modules'/self.version
+        legacy.mkdir(parents=True)
+        (legacy/'libclassicui.so').write_bytes(b'old')
+        self.task.maintain()
+        self.assertNotIn(str(legacy), self.launcher())
+        descriptor = self.task.path(self.version).parent/fcitx_modules.DESCRIPTOR
+        descriptor.write_text('changed')
+        self.assertEqual(self.launcher(), [''])
+        self.assertFalse(self.task.matches(self.version))
+        self.task.maintain()
+        self.assertTrue(self.task.matches(self.version))
+
     def test_custom_module_is_preserved(self):
-        legacy = self.task.wrapper.parent/self.task.addon.module
+        legacy = self.task.wrapper.parent/'libclassicui.so'
         legacy.write_bytes(b'custom')
         with self.assertRaises(ValueError):
             self.task.maintain()
