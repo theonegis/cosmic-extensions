@@ -71,8 +71,12 @@ def check():
     assert len(call('GetCapabilities')[0])>=8
     base=snap('base')
     first=send('文件同步完成',timeout=1800,hints={'value':variant('i',68)})
-    screen=snap('shown')
-    delta=ImageChops.difference(base,screen).getbbox()
+    # The software renderer may need a few frames for its first blurred surface.
+    for _ in range(3):
+        screen=snap('shown')
+        delta=ImageChops.difference(base,screen).getbbox()
+        if delta:
+            break
     print('banner bounds',delta)
     assert delta and delta[0]>800 and delta[1]<40 and delta[2]-delta[0]>320
     assert len(history)==1 and history[0][1][1]==first,history
@@ -189,9 +193,19 @@ X-NotificationsApplet=true
         finally:
             p.terminate()
             p.wait(timeout=5)
+# Only trace the private test daemon, never a real desktop or panel session.
+blur = os.environ.get("BANNER_BLUR")
 client,server=socket.socketpair()
+env = dict(os.environ, DAEMON_NOTIFICATIONS_FD=str(server.fileno()))
+if blur is not None:
+    assert blur in ('0', '1')
+    for mode in ('Light', 'Dark'):
+        theme = config/f'com.system76.CosmicTheme.{mode}/v2'
+        theme.mkdir(parents=True, exist_ok=True)
+        (theme/'frosted_system_interface').write_text('true' if blur == '1' else 'false')
+    env['WAYLAND_DEBUG'] = 'client'
 proc=subprocess.Popen([root/'target/release/cosmic-shell-kit','banners'],pass_fds=[server.fileno()],
-                      env=dict(os.environ,DAEMON_NOTIFICATIONS_FD=str(server.fileno())),stderr=open(root/'build/banner.log','w'))
+                      env=env,stderr=open(root/'build/banner.log','w'))
 server.close()
 try:
     if os.environ.get("BANNER_PANEL")=="1":with_panel()
@@ -199,3 +213,10 @@ try:
 finally:
     proc.terminate()
     proc.wait(timeout=4)
+
+if blur is not None:
+    trace = (root/'build/banner.log').read_text(errors='replace')
+    assert 'get_layer_surface(' in trace, 'missing banner trace'
+    requested = '.set_blur_region(wl_region' in trace
+    assert requested == (blur == '1'), (requested, blur)
+    print('PASS banner blur request', requested)

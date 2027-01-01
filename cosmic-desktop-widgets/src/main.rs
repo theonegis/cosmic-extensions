@@ -1,3 +1,5 @@
+#[path = "../../cosmic-shell-kit/src/glass.rs"]
+mod glass;
 mod kind;
 mod monitor;
 mod refresh;

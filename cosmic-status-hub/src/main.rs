@@ -231,10 +231,7 @@ impl cosmic::Application for App {
                                 .min_height(1.)
                                 .max_height(1000.);
                             Element::from(
-                                app.core
-                                    .applet
-                                    .popup_container(app.content())
-                                    .limits(limits),
+                                popup::container(&app.core.applet, app.content()).limits(limits),
                             )
                             .map(cosmic::Action::App)
                         })),

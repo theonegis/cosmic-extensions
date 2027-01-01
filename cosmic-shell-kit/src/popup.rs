@@ -1,8 +1,44 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Shared by the independent libcosmic applets. Never poll an idle popup.
+#[path = "glass.rs"]
+pub mod glass;
+
 use super::Msg;
 use cosmic::{Element, app::Task, iced::Length, widget};
 use std::time::{Duration, Instant};
+
+// Use one background, retaining the applet's anchor and autosizing protocol.
+pub fn container<'a>(
+    applet: &cosmic::applet::Context,
+    content: Element<'a, Msg>,
+) -> widget::autosize::Autosize<'a, Msg, cosmic::Theme, cosmic::Renderer> {
+    use cosmic::{
+        applet::cosmic_panel_config::PanelAnchor,
+        iced::{
+            Limits,
+            alignment::{Horizontal, Vertical},
+        },
+    };
+    let (x, y) = match applet.anchor {
+        PanelAnchor::Top => (Horizontal::Center, Vertical::Top),
+        PanelAnchor::Bottom => (Horizontal::Center, Vertical::Bottom),
+        PanelAnchor::Left => (Horizontal::Left, Vertical::Center),
+        PanelAnchor::Right => (Horizontal::Right, Vertical::Center),
+    };
+    let surface = widget::container(content).class(cosmic::theme::Container::custom(|theme| {
+        let t = theme.cosmic();
+        glass::style(
+            theme,
+            t.corner_radii.radius_m,
+            glass::colors(theme, t.frosted_applets),
+        )
+    }));
+    widget::autosize::autosize(
+        widget::container(surface).align_x(x).align_y(y),
+        cosmic::iced::id::Id::new("cosmic-applet-autosize"),
+    )
+    .limits(Limits::NONE.width(360.).min_height(1.).max_height(1000.))
+}
 
 #[derive(Debug, Clone, Copy)]
 pub enum Event {

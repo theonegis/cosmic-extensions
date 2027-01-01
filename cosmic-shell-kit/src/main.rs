@@ -175,7 +175,7 @@ impl cosmic::Application for App {
                             },
                             Some(Box::new(|app| {
                                 Element::from(
-                                    app.core.applet.popup_container(app.content()).limits(
+                                    popup::container(&app.core.applet, app.content()).limits(
                                         iced::Limits::NONE
                                             .min_width(384.)
                                             .max_width(384.)

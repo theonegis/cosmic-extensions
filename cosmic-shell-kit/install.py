@@ -46,7 +46,8 @@ def install(home, binary, enable, panel_only=False):
     existing = local/'lib/cosmic-tabler-icons/launch'
     client = local/'lib/desktop-appearance-manager/dam/clients.py'
     changes = [(existing, T/'launch', ('d5e5917a8912ba7994f9f89fbec11fcebe9c61b8654eb227403916ac3a89f0fa',)),
-               (client, B/'cosmic-dam/backend/dam/clients.py', ('9e7a7c84eb71b000fbc1c9e667ef52a1adce73d58a82cd4ab8d03d77f2fa3429','bd0eaf5cfe59542d21d8e0b7b5211ed0b8f20bba90bb4279e6b438c327b46240'))]
+               (client, B/'cosmic-dam/backend/dam/clients.py', ('9e7a7c84eb71b000fbc1c9e667ef52a1adce73d58a82cd4ab8d03d77f2fa3429','bd0eaf5cfe59542d21d8e0b7b5211ed0b8f20bba90bb4279e6b438c327b46240',
+                '98c130317a82ff06ffec55c64de8180bc4c886bdf5437abe896ac4bf0377c43c'))]
     if kit.is_symlink() or target.is_symlink() or (target.exists() and not (kit/'managed').exists()):
         raise ValueError('安装路径已被占用')
     for path, source, previous in changes:

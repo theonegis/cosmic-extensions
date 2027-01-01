@@ -109,7 +109,8 @@ w.mkdir(exist_ok=True)
 for file in ['Cargo.lock','Cargo.toml']:
     shutil.copyfile(Path('../cosmic-weather')/file,w/file)
 shutil.copytree('../cosmic-weather/src',w/'src',dirs_exist_ok=True)
-shutil.copyfile('../cosmic-shell-kit/src/popup.rs',w/'src/popup.rs')
+for file in ('popup.rs', 'glass.rs'):
+    shutil.copyfile(Path('../cosmic-shell-kit/src')/file, w/'src'/file)
 p=w/'src/main.rs'
 old='.push(symbol(f.map_or("few-clouds", |f| &f.icon), size));'
 s=p.read_text().replace('#[path = "../../cosmic-shell-kit/src/popup.rs"]\n','')

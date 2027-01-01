@@ -36,14 +36,14 @@ pub fn blue(dark: bool) -> Color {
     if dark {
         Color::from_rgb8(126, 211, 255)
     } else {
-        Color::from_rgb8(0, 75, 136)
+        Color::from_rgb8(0, 68, 127)
     }
 }
 pub fn jade(dark: bool) -> Color {
     if dark {
         Color::from_rgb8(115, 231, 203)
     } else {
-        Color::from_rgb8(0, 81, 71)
+        Color::from_rgb8(0, 73, 63)
     }
 }
 // Battery, playback and microphone follow the same order as the gauges.
@@ -60,32 +60,35 @@ pub fn warning(dark: bool) -> Color {
     if dark {
         Color::from_rgb8(255, 161, 148)
     } else {
-        Color::from_rgb8(145, 30, 30)
+        Color::from_rgb8(132, 25, 25)
     }
 }
 // The smaller calendar text needs a darker shade on light glass.
 fn jade_text(dark: bool) -> Color {
     if dark {
-        jade(dark)
+        Color::from_rgb8(146, 246, 221)
     } else {
-        Color::from_rgb8(0, 57, 50)
+        Color::from_rgb8(0, 49, 44)
     }
 }
 fn on_jade(dark: bool) -> Color {
     if dark { Color::BLACK } else { Color::WHITE }
 }
 pub fn glass(theme: &cosmic::Theme) -> (Color, Color) {
-    let t = theme.cosmic();
-    (
-        Color {
-            a: 0.72,
-            ..t.bg_color().into()
-        },
-        Color {
-            a: 0.15,
-            ..t.on_bg_color().into()
-        },
-    )
+    // Color-coded gauges and small weekend dates need a little more backing
+    // than ordinary text. Raise opacity only as far as the active palette needs.
+    let (mut base, rim) = crate::glass::colors(theme, true);
+    let dark = theme.cosmic().is_dark;
+    let [battery, audio, mic] = device_accents(dark);
+    while base.a < 1.
+        && (crate::glass::contrast(jade_text(dark), base, dark) < 4.5
+            || [battery, audio, mic, warning(dark)]
+                .iter()
+                .any(|&c| crate::glass::contrast(c, base, dark) < 3.))
+    {
+        base.a = (base.a + 0.02).min(1.);
+    }
+    (base, rim)
 }
 pub fn card(app: &App, id: Id) -> Element<'_, Msg> {
     let index = app.ids.iter().position(|&s| s == id).unwrap();
@@ -111,16 +114,7 @@ pub fn card(app: &App, id: Id) -> Element<'_, Msg> {
             .width(Fill)
             .height(Fill)
             .class(theme::Container::custom(move |theme| {
-                let (base, rim) = glass(theme);
-                iced::widget::container::Style {
-                    background: Some(base.into()),
-                    border: Border {
-                        width: 1.,
-                        radius: (size.radius() as f32).into(),
-                        color: rim,
-                    },
-                    ..Default::default()
-                }
+                crate::glass::style(theme, [size.radius() as f32; 4], glass(theme))
             }))
             .into()
     };
@@ -421,7 +415,7 @@ fn calendar(app: &App, s: f32) -> Element<'_, Msg> {
                     };
                     iced::widget::container::Style {
                         text_color: Some(Color {
-                            a: if adjacent && !today { 0.42 } else { 1. },
+                            a: if adjacent && !today { 0.60 } else { 1. },
                             ..color
                         }),
                         background: today.then(|| jade(t.is_dark).into()),
@@ -465,7 +459,14 @@ mod tests {
             let (a, b) = (luminance(a), luminance(b));
             (a.max(b) + 0.05) / (a.min(b) + 0.05)
         };
+        let low_opacity = |theme: Theme| {
+            let mut palette = theme.cosmic().clone();
+            palette.alpha_map = palette.alpha_map.offset(-0.25);
+            Theme::custom(palette.into())
+        };
         for theme in [
+            low_opacity(Theme::light()),
+            low_opacity(Theme::dark()),
             Theme::light(),
             Theme::dark(),
             Theme::light_hc(),

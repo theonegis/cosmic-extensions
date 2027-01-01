@@ -5,13 +5,17 @@ mod view;
 use cosmic::{
     Element,
     app::{Core, Settings, Task},
-    iced::{self, Limits, Subscription, window::Id},
+    iced::{
+        self, Limits, Subscription, runtime::platform_specific::wayland::CornerRadius, window::Id,
+    },
+    surface::{
+        self,
+        action::{LiveSettings, simple_layer_shell},
+    },
 };
 use iced::platform_specific::shell::commands::{
     activation,
-    layer_surface::{
-        Anchor, KeyboardInteractivity, Layer, destroy_layer_surface, get_layer_surface,
-    },
+    layer_surface::{Anchor, KeyboardInteractivity, Layer, destroy_layer_surface},
 };
 use iced::runtime::platform_specific::wayland::layer_surface::{
     IcedMargin, SctkLayerSurfaceSettings,
@@ -131,18 +135,33 @@ impl App {
                 old.swap_remove(i).id
             } else {
                 let id = Id::unique();
-                tasks.push(get_layer_surface(SctkLayerSurfaceSettings {
-                    id,
-                    layer,
-                    anchor,
-                    margin,
-                    namespace: "notifications".into(),
-                    exclusive_zone: 0,
-                    keyboard_interactivity: KeyboardInteractivity::None,
-                    size: Some((Some(view::WIDTH), Some(height))),
-                    size_limits: Limits::NONE,
-                    ..Default::default()
-                }));
+                tasks.push(surface::surface_task::<Message>(simple_layer_shell::<
+                    Message,
+                >(
+                    || LiveSettings {
+                        padding: Some(Default::default()),
+                        blur: Some(cosmic::theme::active().cosmic().frosted_system_interface),
+                        corners: Some(CornerRadius {
+                            top_left: view::RADIUS,
+                            top_right: view::RADIUS,
+                            bottom_left: view::RADIUS,
+                            bottom_right: view::RADIUS,
+                        }),
+                    },
+                    move || SctkLayerSurfaceSettings {
+                        id,
+                        layer,
+                        anchor,
+                        margin,
+                        namespace: "notifications".into(),
+                        exclusive_zone: 0,
+                        keyboard_interactivity: KeyboardInteractivity::None,
+                        size: Some((Some(view::WIDTH), Some(height))),
+                        size_limits: Limits::NONE,
+                        ..Default::default()
+                    },
+                    None::<fn() -> Element<'static, cosmic::Action<Message>>>,
+                )));
                 id
             };
             self.windows.push(Window {

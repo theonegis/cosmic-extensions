@@ -13,6 +13,7 @@ use cosmic::{
     widget::{self as w, button, icon},
 };
 pub const WIDTH: u32 = 364;
+pub const RADIUS: u32 = 12;
 fn lines(count: usize) -> Ellipsize {
     Ellipsize::End(EllipsizeHeightLimit::Lines(count))
 }
@@ -182,12 +183,11 @@ pub fn card(card: &Banner, overflow: bool) -> Element<'_, Message> {
     w::container(content)
         .width(Length::Fill)
         .class(cosmic::theme::Container::custom(|theme| {
-            let t = theme.cosmic();
-            let mut style = cosmic::theme::Container::primary(t, false);
-            style.border.radius = 12.0.into();
-            style.border.width = 1.0;
-            style.border.color = t.primary_container_divider().into();
-            style
+            crate::popup::glass::style(
+                theme,
+                [RADIUS as f32; 4],
+                crate::popup::glass::colors(theme, theme.cosmic().frosted_system_interface),
+            )
         }))
         .into()
 }

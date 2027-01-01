@@ -216,7 +216,7 @@ impl cosmic::Application for App {
                     s
                 },
                 Some(Box::new(|app| {
-                    Element::from(app.core.applet.popup_container(app.content()))
+                    Element::from(popup::container(&app.core.applet, app.content()))
                         .map(cosmic::Action::App)
                 })),
             ))

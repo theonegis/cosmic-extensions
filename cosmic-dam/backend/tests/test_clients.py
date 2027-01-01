@@ -17,6 +17,15 @@ class ClientTests(TestCase):
         self.dest.parent.mkdir(parents=True)
         shutil.copy('/usr/bin/true', self.dest)
 
+    def test_glass_is_checked_before_rebuilding_consumers(self):
+        for folder in ('cosmic-weather', 'cosmic-tabler-icons', 'cosmic-app-control',
+                       'cosmic-status-hub', 'cosmic-desktop-widgets'):
+            with self.subTest(folder=folder), mock.patch.object(
+                    subprocess, 'check_output', return_value=b' M glass.rs') as status:
+                with self.assertRaisesRegex(ValueError, '未提交'):
+                    clients.build(self.root/folder, folder, self.local, self.root)
+                self.assertIn('cosmic-shell-kit/src/glass.rs', status.call_args.args[0])
+
     def test_healthy_and_uninstalled_not_rebuilt(self):
         (self.dest.parent/'cosmic-app-control').symlink_to(self.dest)
         with mock.patch.object(clients, 'build') as build:
