@@ -165,6 +165,18 @@ try:
             for x, tab in [(625, 'apps'), (421, 'media'), (530, 'clips')]:
                 click(x,174)
                 if tab == 'apps':
+                    # Check the percentage column before a full interval.
+                    for attempt in ('cold','warm'):
+                        if attempt == 'warm':
+                            click(320,174)
+                            click(625,174)
+                        time.sleep(.30)
+                        frame = ImageGrab.grab(xdisplay=os.environ['DISPLAY'])
+                        frame.save(log/f'island-apps-{attempt}.png')
+                        for y in (249,273,297):
+                            values = frame.crop((614,y-8,672,y+8)).convert('L')
+                            low, high = values.getextrema()
+                            assert high-low > 75, (attempt,y,low,high)
                     time.sleep(2)
                 assert snap(tab) == expanded
                 if tab == 'media':

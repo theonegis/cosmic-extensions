@@ -343,16 +343,51 @@ fn stat(line: &str) -> Option<(u64, u64, u64)> {
     let pages = parts.nth(1)?.parse().ok()?;
     Some((start, user + sys, pages))
 }
+// ps reports lifetime CPU percentages in units of one core. Only use that
+// estimate to fill a cold first frame, never as an interval measurement.
+fn ps_percentages(output: &str, cores: usize) -> HashMap<u32, f32> {
+    output
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            let pid = fields.next()?.parse().ok()?;
+            let value: f32 = fields.next()?.parse().ok()?;
+            (value.is_finite() && value >= 0.).then_some((pid, value / cores.max(1) as f32))
+        })
+        .collect()
+}
+fn initial_cpu(uid: u32, cores: usize) -> HashMap<u32, f32> {
+    std::process::Command::new("/usr/bin/ps")
+        .env("LC_ALL", "C")
+        .args(["-u", &uid.to_string(), "-o", "pid=,pcpu="])
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .map(|out| ps_percentages(&String::from_utf8_lossy(&out.stdout), cores))
+        .unwrap_or_default()
+}
 impl Ranking {
-    fn sample(&mut self) -> Option<Top> {
+    fn sample(&mut self, warm: bool) -> Option<Top> {
         use std::os::unix::fs::MetadataExt;
         let uid = fs::metadata("/proc/self").ok()?.uid();
-        let total = crate::monitor::cpu_times(&fs::read_to_string("/proc/stat").ok()?)?.0;
+        let stat_file = fs::read_to_string("/proc/stat").ok()?;
+        let total = crate::monitor::cpu_times(&stat_file)?.0;
+        let first = self.total == 0;
+        let initial = if first && !warm {
+            let cores = stat_file
+                .lines()
+                .skip(1)
+                .take_while(|l| l.starts_with("cpu"))
+                .count();
+            initial_cpu(uid, cores)
+        } else {
+            HashMap::new()
+        };
         let elapsed = total.saturating_sub(self.total);
         // SAFETY: sysconf takes a constant selector and no user pointers.
         let page = u64::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) }).ok()?;
         let mut current = HashMap::new();
-        let mut apps: HashMap<_, (u64, u64)> = HashMap::new();
+        let mut apps: HashMap<_, (f32, u64)> = HashMap::new();
         for entry in fs::read_dir("/proc").ok()?.flatten() {
             let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
                 continue;
@@ -373,14 +408,24 @@ impl Ranking {
             let key = (pid, start);
             current.insert(key, time);
             let usage = apps.entry(exe).or_default();
-            usage.0 += time.saturating_sub(*self.ticks.get(&key).unwrap_or(&time));
+            if first {
+                usage.0 += initial.get(&pid).copied().unwrap_or_default();
+            } else if elapsed > 0
+                && let Some(prev) = self.ticks.get(&key)
+            {
+                usage.0 += time.saturating_sub(*prev) as f32 * 100. / elapsed as f32;
+            }
             usage.1 += pages * page;
         }
-        let ready = self.total > 0 && elapsed > 0;
+        let ready = !initial.is_empty() || (!first && elapsed > 0);
         self.total = total;
         self.ticks = current;
+        // Keep the cached ranking on screen until we have fresh deltas.
+        if warm && first {
+            return None;
+        }
         let mut top = Top::default();
-        for (path, (time, ram)) in apps {
+        for (path, (percent, ram)) in apps {
             let Some(n) = path.file_name() else { continue };
             let name = match path.to_str() {
                 Some("/opt/google/chrome/chrome") => "google-chrome".to_string(),
@@ -391,8 +436,7 @@ impl Ranking {
                     .to_string(),
             };
             if ready {
-                top.cpu
-                    .push((name.clone(), time as f32 * 100. / elapsed as f32));
+                top.cpu.push((name.clone(), percent));
             }
             top.ram.push((name, ram))
         }
@@ -428,12 +472,17 @@ impl Ranking {
         Some(top)
     }
 }
-pub fn watch(tab: &Tab) -> impl Stream<Item = Action> + use<> {
-    let tab = *tab;
+pub fn watch(&(tab, warm): &(Tab, bool)) -> impl Stream<Item = Action> + use<> {
     stream::channel(1, async move |mut sink| {
         let mut rank = Ranking::default();
         let mut bus = None;
         loop {
+            let delay = match tab {
+                Tab::Apps if rank.total == 0 => Duration::from_millis(500),
+                Tab::Apps => Duration::from_secs(2),
+                Tab::Device => Duration::from_secs(5),
+                _ => return,
+            };
             let update = match tab {
                 Tab::Device => {
                     let total = tokio::task::spawn_blocking(today).await.ok().flatten();
@@ -446,11 +495,11 @@ pub fn watch(tab: &Tab) -> impl Stream<Item = Action> + use<> {
                     .await
                     .ok()
                     .flatten();
-                    Action::Equipment(bt, total)
+                    Some(Action::Equipment(bt, total))
                 }
                 Tab::Apps => {
                     let Ok((r, top)) = tokio::task::spawn_blocking(move || {
-                        let top = rank.sample();
+                        let top = rank.sample(warm);
                         (rank, top)
                     })
                     .await
@@ -458,14 +507,16 @@ pub fn watch(tab: &Tab) -> impl Stream<Item = Action> + use<> {
                         return;
                     };
                     rank = r;
-                    Action::Ranking(top.unwrap_or_default())
+                    top.map(Action::Ranking)
                 }
                 Tab::Clips | Tab::Media => return,
             };
-            if sink.send(update).await.is_err() {
+            if let Some(update) = update
+                && sink.send(update).await.is_err()
+            {
                 return;
             }
-            tokio::time::sleep(Duration::from_secs(if tab == Tab::Device { 5 } else { 2 })).await;
+            tokio::time::sleep(delay).await;
         }
     })
 }
@@ -478,6 +529,11 @@ mod tests {
         db.execute_batch("CREATE TABLE usage_hours(day,direct,up,down); INSERT INTO usage_hours VALUES(1,0,3,7),(1,0,1,1),(1,1,99,99),(2,0,99,99);").unwrap();
         assert_eq!(traffic(&db, 1), Some([8, 4]));
         assert_eq!(traffic(&db, 3), None);
+    }
+    #[test]
+    fn ps_normalizes_multicore_processes_and_skips_bad_rows() {
+        let values = ps_percentages("   21  160.0\n  24  0.8\n bad\n22 NaN\n23 -1.0", 8);
+        assert_eq!(values, HashMap::from([(21, 20.), (24, 0.1)]));
     }
     #[test]
     fn handles_parens_in_process_name() {

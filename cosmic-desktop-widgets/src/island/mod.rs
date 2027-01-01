@@ -128,6 +128,8 @@ pub struct Island {
     bt: Option<String>,
     total: Option<[u64; 2]>,
     top: data::Top,
+    ranked_at: Option<Instant>,
+    warm_start: bool,
     players: Vec<data::Media>,
     selected: String,
     preferred: Tab,
@@ -168,17 +170,30 @@ impl Island {
             *start += time.elapsed();
         }
     }
+    // Decide once on entry: changing a subscription key during refresh would
+    // discard the process counters needed for the next interval.
+    fn enter_tab(&mut self, tab: Tab) {
+        self.tab = tab;
+        self.warm_start = tab == Tab::Apps
+            && self
+                .ranked_at
+                .is_some_and(|at| at.elapsed() < Duration::from_secs(30));
+        if tab == Tab::Apps && !self.warm_start {
+            self.top = Default::default();
+        }
+    }
     fn transition(&mut self, ticket: Instant, inside: bool) {
         if self.hover == Some(ticket) {
             self.hover = None;
             if inside {
-                self.tab = if let Some(n) = self.players.iter().position(|p| p.playing) {
+                let tab = if let Some(n) = self.players.iter().position(|p| p.playing) {
                     self.players.rotate_left(n);
                     self.selected = self.players[0].bus.clone();
                     Tab::Media
                 } else {
                     self.preferred
                 };
+                self.enter_tab(tab);
                 self.marker = Motion {
                     value: self.tab as u8 as f32,
                     ..Default::default()
@@ -240,7 +255,9 @@ impl Island {
             );
         }
         if self.open && matches!(self.tab, Tab::Device | Tab::Apps) {
-            list.push(Subscription::run_with(self.tab, data::watch).map(Msg::Island))
+            list.push(
+                Subscription::run_with((self.tab, self.warm_start), data::watch).map(Msg::Island),
+            )
         }
         if self.recording {
             list.push(Subscription::run(clips::watch).map(Msg::Island))
@@ -336,10 +353,9 @@ impl App {
                 i.preferred = tab;
                 if tab != i.tab {
                     i.scrub = None;
-                    i.tab = tab;
+                    i.enter_tab(tab);
                     i.marker.aim(tab as u8 as f32);
                     i.feedback = "";
-                    i.top = Default::default();
                 }
             }
             Action::Frame if i.paused.is_none() => {
@@ -353,7 +369,6 @@ impl App {
                     } else {
                         i.expand.advance(300., 0.);
                         if i.expand.start.is_none() {
-                            i.top = Default::default();
                             i.feedback = "";
                         }
                     }
@@ -373,7 +388,10 @@ impl App {
                 i.bt = bt;
                 i.total = total;
             }
-            Action::Ranking(top) if i.active(Tab::Apps) => i.top = top,
+            Action::Ranking(top) if i.active(Tab::Apps) => {
+                i.ranked_at = (!top.cpu.is_empty()).then(Instant::now);
+                i.top = top;
+            }
             Action::Players(mut players) => {
                 if let Some(n) = players.iter().position(|p| p.bus == i.selected) {
                     players.rotate_left(n)
@@ -523,6 +541,22 @@ mod tests {
         }
         island.players[1].playing = false;
         assert!(view::control_at(&island, iced::Point::new(292., 28.)).is_none());
+    }
+    #[test]
+    fn recent_rankings_survive_tab_switch_and_expire_on_reopen() {
+        let mut i = Island::default();
+        i.top.cpu.push(("sample".into(), 7.));
+        i.ranked_at = Some(Instant::now() - Duration::from_secs(29));
+        i.enter_tab(Tab::Device);
+        i.enter_tab(Tab::Apps);
+        assert!(i.warm_start);
+        assert_eq!(i.top.cpu[0].1, 7.);
+        i.preferred = Tab::Apps;
+        i.ranked_at = Some(Instant::now() - Duration::from_secs(31));
+        let _ = i.hover(true);
+        i.transition(i.hover.unwrap(), true);
+        assert!(i.active(Tab::Apps));
+        assert!(!i.warm_start && i.top.cpu.is_empty());
     }
     #[test]
     fn capsule_stays_on_screen() {
