@@ -30,7 +30,7 @@ python3 -B install.py --ui-only
 
 ## 横向工作区立方体
 
-[workspace-cube.patch](workspace-cube.patch) 为横向工作区增加双面立方体切换。四指左右滑动直接沿用 COSMIC 的手势进度、松手回弹和取消逻辑。键盘切换约 250 毫秒。相邻两面的接缝随角度移动，外侧略微变暗、向后收缩。顶栏、Dock 所在的顶层、置顶到所有工作区的窗口和光标保持平面。手势方向和快捷键仍由现有配置决定。
+[workspace-cube.patch](workspace-cube.patch) 为横向工作区增加双面立方体切换。仅四指左右滑动触发立体效果，沿用 COSMIC 的手势进度、松手回弹和取消逻辑。DAM 进入或退出独占全屏工作区、快捷键和其他非手势切换直接到达目标工作区，不播放旋转或平移。相邻两面的接缝随角度移动，外侧略微变暗、向后收缩。顶栏、Dock 所在的顶层、置顶到所有工作区的窗口和光标保持平面。手势方向和快捷键仍由现有配置决定。
 
 每个参与切换的显示器只在过渡期间使用两张显卡纹理，分别合成起点和目标工作区的窗口、弹窗及底层背景。长时间拖动时最多每 450 毫秒刷新一次画面，窗口内的视频可能短暂停帧。切换结束后恢复正常实时绘制，释放缓存。两张 3120×2080 的 RGBA 纹理约占 49.5 MiB，另有驱动及磨砂处理开销。无独立常驻服务。
 
@@ -45,4 +45,4 @@ touch "${XDG_CONFIG_HOME:-$HOME/.config}/disable-workspace-cube"
 
 移除该标记并重新登录即可恢复。停用立方体不影响现有磨砂、窗口记忆和触控板手势。
 
-运行 `tests/cube.sh` 在隔离的嵌套 COSMIC 中检查左右切换、透视形变和结束后的窗口位置。运行 `FLAT=1 tests/cube.sh` 验证单独关闭效果后的平移。可通过 TEST_COMP 指向组合构建的候选程序。依赖 Xvfb、XTest、xwininfo、GTK 4、Python GI 和带 XCB 支持的 Pillow。
+运行 `tests/cube.sh` 在隔离的嵌套 COSMIC 中检查键盘左右切换时没有透视形变或平移。设置 `TEST_WINDOW_SERVICE="$HOME/.local/lib/desktop-appearance-manager/previous-window"` 可同时检查 Super+F 进入独占工作区并返回。运行 `FLAT=1 tests/cube.sh` 验证关闭效果后恢复系统平移。可通过 `TEST_COMP` 指向组合构建的候选程序。在打好补丁的源码目录运行 `cargo test --release --frozen --lib backend::render::cube::tests` 检查手势、松手和透视几何。依赖 Xvfb、XTest、xwininfo、GTK 4、Python GI 和带 XCB 支持的 Pillow。

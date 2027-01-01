@@ -45,7 +45,7 @@ Super+E 调用官方 Bennu 文件管理器。DAM 不再构建 Bennu，COSMIC Fil
 
 ### 工作区立体切换
 
-DAM 的 `comp` 任务维护[逐个应用磨砂](blur-app-shell/app-blur.patch)、[横向工作区 Cube](blur-app-shell/workspace-cube.patch)、[浮动窗口微移](cosmic-window-state/nudge.patch) 和[最大化转分屏的尺寸修复](cosmic-window-state/snap-size.patch)。保留现有手势，更新合成器后重新登录。
+DAM 的 `comp` 任务维护[逐个应用磨砂](blur-app-shell/app-blur.patch)、[横向工作区 Cube](blur-app-shell/workspace-cube.patch)、[浮动窗口微移](cosmic-window-state/nudge.patch) 和[最大化转分屏的尺寸修复](cosmic-window-state/snap-size.patch)。横向布局下仅四指左右滑动触发 Cube，独占全屏进出和快捷键切换工作区均直接切换。更新合成器后重新登录。
 
 ### 顶栏隐私指示器
 

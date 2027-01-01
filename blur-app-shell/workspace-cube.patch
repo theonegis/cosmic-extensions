@@ -29,7 +29,7 @@
          match stage {
              Stage::ZoomUI => {
                  ZoomState::render(renderer, output, &mut |elem| {
-@@ -1029,8 +1035,28 @@
+@@ -1049,8 +1055,28 @@
          };
 
          ControlFlow::Continue(())
@@ -61,7 +61,7 @@
 
 --- /dev/null
 +++ b/src/backend/render/cube.rs
-@@ -0,0 +1,272 @@
+@@ -0,0 +1,288 @@
 +// SPDX-License-Identifier: GPL-3.0-only
 +//! Project two transient GPU snapshots. The panel, sticky windows, cursor and
 +//! lock screen never enter these textures. No GPU readback or idle timer.
@@ -139,7 +139,6 @@
 +    size: Size<i32, Physical>,
 +    scale: f64,
 +    spaces: [Space; 2],
-+    shortcut: Option<Instant>,
 +}
 +
 +struct Pair {
@@ -209,6 +208,17 @@
 +    Ok(texture)
 +}
 +
++// Horizontal four-finger swipes and their spring are a single transition.
++fn gesture_progress(delta: WorkspaceDelta) -> Option<(bool, f32)> {
++    match delta {
++        WorkspaceDelta::Shortcut(_) => None,
++        WorkspaceDelta::Gesture { percentage, forward } => Some((forward, percentage as f32)),
++        WorkspaceDelta::GestureEnd { start, spring, forward } => {
++            Some((forward, (spring.value_at(start.elapsed()) as f32).clamp(0., 1.)))
++        }
++    }
++}
++
 +pub(super) fn render<R: AsGlowRenderer>(
 +    renderer: &mut R,
 +    output: &Output,
@@ -221,7 +231,7 @@
 +    CosmicMappedRenderElement<R>: RenderElement<R>,
 +{
 +    let (handle, idx, delta) = previous;
-+    let (forward, t) = delta.progress(idx < current.1, WorkspaceLayout::Horizontal);
++    let (forward, t) = gesture_progress(delta)?;
 +    if !(0.0..=1.0).contains(&t) {
 +        return None;
 +    }
@@ -240,11 +250,6 @@
 +        size,
 +        scale,
 +        spaces: [(handle, idx), current],
-+        shortcut: if let WorkspaceDelta::Shortcut(start) = delta {
-+            Some(start)
-+        } else {
-+            None
-+        },
 +    };
 +    let mut cache = output
 +        .user_data()
@@ -309,6 +314,17 @@
 +mod tests {
 +    use super::*;
 +    #[test]
++    fn only_swipes_and_their_release_use_the_cube() {
++        assert_eq!(gesture_progress(WorkspaceDelta::new_shortcut()), None);
++        for forward in [true, false] {
++            let drag = WorkspaceDelta::Gesture { percentage: 0.4, forward };
++            assert_eq!(gesture_progress(drag), Some((forward, 0.4)));
++            let release = WorkspaceDelta::new_gesture_end(0.4, 0., forward);
++            assert_eq!(gesture_progress(release).unwrap().0, forward);
++        }
++    }
++
++    #[test]
 +    fn faces_share_a_hinge_and_reverse_without_a_jump() {
 +        for i in 0..=100 {
 +            let t = i as f32 / 100.;
@@ -367,115 +383,39 @@
 +}
 --- a/src/shell/mod.rs
 +++ b/src/shell/mod.rs
-@@ -354,6 +354,14 @@
- }
-
- impl WorkspaceDelta {
-+    pub(crate) fn shortcut_duration(layout: WorkspaceLayout) -> Duration {
-+        if crate::backend::render::cube::enabled(layout) {
-+            Duration::from_millis(250)
-+        } else {
-+            ANIMATION_DURATION
-+        }
-+    }
-+
-     pub fn new_gesture(forward: bool) -> Self {
-         WorkspaceDelta::Gesture {
-             percentage: 0.0,
-@@ -624,12 +632,12 @@
-         self.output = new_output.clone();
-     }
-
--    fn refresh(&mut self) {
-+    fn refresh(&mut self, layout: WorkspaceLayout) {
-         if let Some((_, start)) = self.previously_active {
-             match start {
-                 WorkspaceDelta::Shortcut(st) => {
-                     if Instant::now().duration_since(st).as_millis() as f32
--                        >= ANIMATION_DURATION.as_millis() as f32
-+                        >= WorkspaceDelta::shortcut_duration(layout).as_millis() as f32
-                     {
-                         self.previously_active = None;
+@@ -1794,6 +1794,17 @@
+         workspace_delta: WorkspaceDelta,
+         workspace_state: &mut WorkspaceUpdateGuard<'_, State>,
+     ) -> Result<Point<i32, Global>, InvalidWorkspaceIndex> {
++        // DAM activates the destination after moving a fullscreen window.
++        // Drop the old scene before rendering or hit testing, also in global mode.
++        let instant = matches!(workspace_delta, WorkspaceDelta::Shortcut(_))
++            && crate::backend::render::cube::enabled(self.workspaces.layout);
++        let mut activate = |set: &mut WorkspaceSet| -> Result<(), InvalidWorkspaceIndex> {
++            set.activate(idx, workspace_delta, workspace_state)?;
++            if instant {
++                set.previously_active = None;
++            }
++            Ok(())
++        };
+         match &mut self.workspaces.mode {
+             WorkspaceMode::OutputBound => {
+                 if let Some(set) = self.workspaces.sets.get_mut(output) {
+@@ -1803,7 +1814,7 @@
+                     ) {
+                         set.workspaces[set.active].tiling_layer.cleanup_drag();
                      }
-@@ -1369,7 +1377,7 @@
-         }
+-                    set.activate(idx, workspace_delta, workspace_state)?;
++                    activate(set)?;
 
-         for set in self.sets.values_mut() {
--            set.refresh()
-+            set.refresh(self.layout)
-         }
-     }
-
---- a/src/shell/focus/order.rs
-+++ b/src/shell/focus/order.rs
-@@ -1,4 +1,4 @@
--use std::{ops::ControlFlow, time::Instant};
-+use std::ops::ControlFlow;
-
- use cosmic_comp_config::workspace::WorkspaceLayout;
- use keyframe::{ease, functions::EaseInOutCubic};
-@@ -15,7 +15,7 @@
-     shell::{
-         SeatExt, Shell, Workspace, WorkspaceDelta,
-         focus::target::KeyboardFocusTarget,
--        layout::{floating::FloatingLayout, tiling::ANIMATION_DURATION},
-+        layout::floating::FloatingLayout,
-     },
-     utils::{
-         geometry::*,
-@@ -25,6 +25,23 @@
-     wayland::protocols::{session_lock_layer::layer_show_on_lock, workspace::WorkspaceHandle},
- };
-
-+impl WorkspaceDelta {
-+    // Keep hit testing, stock translation and the cube on one timeline.
-+    pub(crate) fn progress(&self, forward: bool, layout: WorkspaceLayout) -> (bool, f32) {
-+        match self {
-+            Self::Shortcut(start) => {
-+                let elapsed = start.elapsed().as_secs_f32();
-+                let t = elapsed / Self::shortcut_duration(layout).as_secs_f32();
-+                (forward, ease(EaseInOutCubic, 0.0, 1.0, t.clamp(0., 1.)))
-+            }
-+            Self::Gesture { percentage, forward } => (*forward, *percentage as f32),
-+            Self::GestureEnd { start, spring, forward } => {
-+                (*forward, (spring.value_at(start.elapsed()) as f32).clamp(0., 1.))
-+            }
-+        }
-+    }
-+}
-+
- pub enum Stage<'a> {
-     ZoomUI,
-     SessionLock(Option<&'a LockSurface>),
-@@ -240,30 +257,7 @@
-             };
-             let has_fullscreen = workspace.get_fullscreen(seat).is_some();
-
--            let (forward, percentage) = match start {
--                WorkspaceDelta::Shortcut(st) => (
--                    *previous_idx < current.1,
--                    ease(
--                        EaseInOutCubic,
--                        0.0,
--                        1.0,
--                        Instant::now().duration_since(*st).as_millis() as f32
--                            / ANIMATION_DURATION.as_millis() as f32,
--                    ),
--                ),
--                WorkspaceDelta::Gesture {
--                    percentage: prog,
--                    forward,
--                } => (*forward, *prog as f32),
--                WorkspaceDelta::GestureEnd {
--                    start,
--                    spring,
--                    forward,
--                } => (
--                    *forward,
--                    (spring.value_at(Instant::now().duration_since(*start)) as f32).clamp(0.0, 1.0),
--                ),
--            };
-+            let (forward, percentage) = start.progress(*previous_idx < current.1, layout);
-
-             let offset = Point::<i32, Logical>::from(match (layout, forward) {
-                 (WorkspaceLayout::Vertical, true) => {
+                     let output_geo = output.geometry();
+                     Ok(
+@@ -1816,7 +1827,7 @@
+             }
+             WorkspaceMode::Global => {
+                 for set in self.workspaces.sets.values_mut() {
+-                    set.activate(idx, workspace_delta, workspace_state)?;
++                    activate(set)?;
+                 }
+                 let output_geo = output.geometry();
+                 Ok(output_geo.loc + Point::from((output_geo.size.w / 2, output_geo.size.h / 2)))

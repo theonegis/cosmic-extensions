@@ -4,9 +4,11 @@
 
 合成器包含[逐个应用磨砂](../blur-app-shell/app-blur.patch)、 [分屏尺寸重试](../cosmic-window-state/snap-size.patch)、[工作区 Cube](../blur-app-shell/workspace-cube.patch) 和[浮动窗口微移](../cosmic-window-state/nudge.patch)。最大化记忆复用 [Switcher](../cosmic-switcher/)。[隐私监测](../cosmic-privacy/) 由 `dam run privacy` 独立维护。
 
+这四项是源码补丁。DAM 将需要的补丁一起应用到与系统版本匹配的源码副本上，编译一次，生成 `~/.local/lib/blur-app-shell/cosmic-comp`。登录时启动器选择通过校验的用户版，保留 `/usr/bin/cosmic-comp` 原版。系统包版本、构建脚本和补丁都没变且校验通过时，维护检查会跳过编译。调整应用磨砂参数无需重新编译。
+
 ## 横向工作区切换
 
-横向切换时才使用立体效果。四指手势和原有快捷键由现有配置决定。
+横向布局下仅四指左右滑动及松手回弹使用立体效果。独占全屏进出、键盘快捷键和其他非手势操作直接切换工作区。原有手势和快捷键配置保持不变。
 
 安装更新后，保存工作并重新登录。若希望仅恢复原来的平移效果，创建空文件 `~/.config/disable-workspace-cube`，重新登录即可。移除此文件并重新登录可恢复立体切换。此开关不改变其他合成器补丁，也不触发重新编译。`dam patches` 显示的是已编入的补丁，实际显示还取决于开关和工作区方向。
 

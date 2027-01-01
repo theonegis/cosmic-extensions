@@ -25,31 +25,42 @@ config=$XDG_CONFIG_HOME/cosmic
 shortcuts=$config/com.system76.CosmicSettings.Shortcuts/v1
 comp=$config/com.system76.CosmicComp/v1
 mkdir -p "$shortcuts" "$comp"
-echo '(workspace_mode: OutputBound, workspace_layout: Horizontal)' >"$comp/workspaces"
-echo '{(modifiers:[Super],key:"Right"):NextWorkspace,(modifiers:[Super],key:"Left"):PreviousWorkspace,}' >"$shortcuts/custom"
+echo "(workspace_mode: ${TEST_MODE:-OutputBound}, workspace_layout: Horizontal)" >"$comp/workspaces"
+echo '{(modifiers:[Super],key:"Right"):NextWorkspace,(modifiers:[Super],key:"Left"):PreviousWorkspace,(modifiers:[Super],key:"f"):Fullscreen,}' >"$shortcuts/custom"
 if [[ ${FLAT:-0} == 1 ]]; then touch "$XDG_CONFIG_HOME/disable-workspace-cube"; fi
 "$TEST_COMP" --no-xwayland >"$HOME/log" 2>&1 & pid=$!
-trap 'kill ${client:-} "$pid" 2>/dev/null || true' EXIT
+trap 'kill ${follower:-} ${client:-} "$pid" 2>/dev/null || true' EXIT
 sleep 2
 socket=$(find "$HOME" -type s -name 'wayland-*' -print -quit)
 [[ -n $socket ]]
 export WAYLAND_DISPLAY="${socket##*/}"
+if [[ -n ${TEST_WINDOW_SERVICE:-} ]]; then
+    "$TEST_WINDOW_SERVICE" & follower=$!
+fi
 python3 - <<'PY' &
-import gi
+import gi, os
 gi.require_version("Gtk","4.0")
 from gi.repository import Gtk, GLib
 GLib.set_prgname('cube.fixture')
 Gtk.init()
 w = Gtk.Window(decorated=False)
-w.set_default_size(1100,680)
+w.set_default_size(600,460)
 css = Gtk.CssProvider()
-css.load_from_data(b'window {background: #ed2660;}')
+css.load_from_data(b'window {background: #ed2660;} #anchor {background: #2057ad;}')
 Gtk.StyleContext.add_provider_for_display(w.get_display(),css,800)
-w.present()
+if os.getenv("TEST_WINDOW_SERVICE"):
+    # Keep the origin workspace alive while DAM moves the pink window.
+    other = Gtk.Window(decorated=False)
+    other.set_default_size(400,300)
+    other.set_name("anchor")
+    other.present()
+    GLib.timeout_add(250, w.present)
+else:
+    w.present()
 GLib.MainLoop().run()
 PY
 client=$!
-sleep 1
+sleep 1.6
 python3 - <<'PY'
 from ctypes import CDLL, c_void_p
 import subprocess, time, os
@@ -66,32 +77,50 @@ def grab():
 def pink(pixel):
     r,g,b=pixel
     return r>140 and g<85 and b<145
-assert pink(grab().getpixel((400,400)))
-# llvmpipe can spend the entire first animation compiling its pipeline.
-# Warm up both directions and verify the destination before measuring.
-for i,(key, visible) in enumerate([(114,False),(113,True)] * 2):
+def hotkey(key):
     for k, down in [(133,1),(key,1),(key,0),(133,0)]:
         xt.XTestFakeKeyEvent(display,k,down,5)
     x.XSync(display,0)
-    best, peak = None, -1
+
+def sample():
+    peak, partial = 0, False
     until = time.monotonic()+.65
     while time.monotonic()<until:
         im = grab()
         heights = [sum(pink(im.getpixel((x,y))) for y in range(0,800,4))*4
-                   for x in range(100,1210,100)]
+                   for x in range(50,1280,50)]
         # Ignore columns touching the rounded corners or a subpixel edge.
         heights = [h for h in heights if h>300]
-        if len(heights)>=4 and max(heights)-min(heights)>peak:
-            best,peak = im,max(heights)-min(heights)
-    if best:
-        best.save(os.path.join(os.environ["HOME"],f"stage-{key}.png"))
-    print('peak height difference:',peak)
+        if len(heights)>=4:
+            peak = max(peak, max(heights)-min(heights))
+        width = sum(pink(im.getpixel((x,400))) for x in range(0,1280,16))*16
+        partial |= 48 < width < 560
+    print('peak height difference:',peak,'partial slide:',partial)
+    assert peak<=24, "unexpected perspective"
+    if os.getenv('FLAT')!='1':
+        assert not partial, "unexpected workspace slide"
+    return partial
+
+assert pink(grab().getpixel((400,400)))
+slid = False
+for key, visible in [(114,False),(113,True)] * 2:
+    hotkey(key)
+    slid |= sample()
     assert pink(grab().getpixel((400,400))) == visible, "workspace did not switch"
-    if i < 2: continue
-    if os.getenv('FLAT')=='1':
-        assert peak<=24, "flat fallback warped the image"
-    else:
-        assert peak>32, "no perspective"
+if os.getenv('FLAT')=='1':
+    assert slid, 'missing stock workspace slide'
+service = os.getenv('TEST_WINDOW_SERVICE')
+if service:
+    def check(count):
+        out = subprocess.check_output([service,'--check'],text=True)
+        print(out.strip())
+        assert f'windows here: {count},' in out
+    check(2)
+    for count in (1,2):
+        hotkey(41)  # Super+F
+        sample()
+        check(count)
+        assert pink(grab().getpixel((20,400))) == (count==1)
 PY
-kill -0 "$pid" "$client"
+kill -0 "$pid" "$client" ${follower:-}
 echo PASS
