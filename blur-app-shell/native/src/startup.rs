@@ -58,12 +58,13 @@ impl Startup {
         });
     }
 
-    pub fn ready(&mut self) -> bool {
-        if !self.attached || self.tagged || self.splash_id {
-            return false;
+    // Decoration negotiation happens on the first, bufferless commit.
+    pub fn splash(&self) -> bool {
+        if self.tagged || self.splash_id {
+            return true;
         }
         if self.main {
-            return true;
+            return false;
         }
         // Untitled fixed landscape cards are common for Qt launch screens.
         // Don't exclude ordinary small resizable windows or child dialogs.
@@ -74,8 +75,15 @@ impl Startup {
             && (240..=960).contains(&width)
             && (100..=600).contains(&height)
             && width > height;
-        self.main = !self.title_splash && !card;
-        self.main
+        self.title_splash || card
+    }
+
+    pub fn ready(&mut self) -> bool {
+        if !self.attached || self.splash() {
+            return false;
+        }
+        self.main = true;
+        true
     }
 }
 

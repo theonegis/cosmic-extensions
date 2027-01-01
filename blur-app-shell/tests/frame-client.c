@@ -11,8 +11,10 @@
 #include "xdg-decoration.h"
 
 static struct zxdg_decoration_manager_v1 *decorations;
+static uint32_t configured_mode;
 static void mode_changed(void *data,struct zxdg_toplevel_decoration_v1 *obj,uint32_t mode) {
     assert(mode==*(uint32_t *)data);
+    configured_mode=mode;
 }
 
 static struct xdg_wm_dialog_v1 *dialogs;
@@ -63,14 +65,19 @@ int main(int argc,char **argv) {
     if (cover) xdg_toplevel_add_listener(top,&tl,NULL);
     uint32_t requested=0;
     const struct zxdg_toplevel_decoration_v1_listener dl={.configure=mode_changed};
-    if (!strcmp(argv[1],"wl-csd") || !strcmp(argv[1],"wl-ssd")) {
+    int probe=!strncmp(argv[1],"check-",6);
+    int use_default=!strcmp(argv[1],"check-default");
+    int splash=!strcmp(argv[1],"check-splash") || use_default;
+    int dialog=!strcmp(argv[1],"check-dialog");
+    if (probe || !strcmp(argv[1],"wl-csd") || !strcmp(argv[1],"wl-ssd")) {
         assert(decorations);
         struct zxdg_toplevel_decoration_v1 *dec=
             zxdg_decoration_manager_v1_get_toplevel_decoration(decorations,top);
-        requested=!strcmp(argv[1],"wl-ssd") ? ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE
+        requested=probe || !strcmp(argv[1],"wl-ssd") ? ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE
                                           : ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE;
         zxdg_toplevel_decoration_v1_add_listener(dec,&dl,&requested);
-        zxdg_toplevel_decoration_v1_set_mode(dec,requested);
+        if (!use_default) zxdg_toplevel_decoration_v1_set_mode(dec,requested);
+        if (splash) requested=ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE;
     }
     // Generate an app ID that could not have been known at build time.
     char app_id[80];
@@ -79,12 +86,13 @@ int main(int argc,char **argv) {
         strcpy(app_id,"org.example.Product.SplashScreen");
     if (!strcmp(argv[1], "wl-welcome"))
         xdg_toplevel_set_title(top, "Example - 欢迎页");
-    if (!strcmp(argv[1], "wl-document"))
+    if (splash || dialog) xdg_toplevel_set_title(top, "Example - Splash Screen");
+    if (!strcmp(argv[1], "wl-document") || !strcmp(argv[1],"check-main"))
         xdg_toplevel_set_title(top, "Splash Screen.md - Editor");
     xdg_toplevel_set_app_id(top, app_id);
     int fixed = !strcmp(argv[1], "fixed") || !strcmp(argv[1], "fixed-geometry");
     int gtk = !strcmp(argv[1], "gtk-main");
-    int modal = !strncmp(argv[1], "modal", 5);
+    int modal = dialog || !strncmp(argv[1], "modal", 5);
     if (!strcmp(argv[1],"maximized")) xdg_toplevel_set_maximized(top);
     if (!strcmp(argv[1],"fullscreen")) xdg_toplevel_set_fullscreen(top,NULL);
     if (fixed) {
@@ -201,6 +209,19 @@ int main(int argc,char **argv) {
     wl_surface_attach(surface,buf,0,0);
     wl_surface_damage(surface,0,0,W,H);
     wl_surface_commit(surface);
+    if (probe) {
+        assert(wl_display_roundtrip(d)>=0 && configured_mode==requested);
+        printf("%s mode=%u\n",mode,configured_mode);
+        if (splash) {
+            requested=ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE;
+            xdg_toplevel_set_title(top,"Editor");
+            wl_surface_commit(surface);
+            assert(wl_display_roundtrip(d)>=0 && configured_mode==requested);
+            printf("restored mode=%u\n",configured_mode);
+        }
+        wl_display_disconnect(d);
+        return 0;
+    }
     // A user switching focus or appearance may change only edge alpha.
     if (!strcmp(mode,"modal-gains-shadow") || !strcmp(mode,"modal-loses-shadow")) {
         wl_display_roundtrip(d);

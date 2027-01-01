@@ -18,11 +18,13 @@ Wayland 下，扩展只在 Warp 确认最大化或全屏后，用四块不接收
 
 所有已接入应用默认跳过可识别的启动闪屏。扩展在有窗口内容时才决定是否发出磨砂和透明度请求，依据启动时的应用 ID、窗口标签、启动标题及无标题固定尺寸横向窗口等特征判断，不保存窗口标题，不抓取画面。主窗口正常显示后切换网页或文档不会因标题变化而撤销磨砂。
 
+应用通过 Wayland 的 `xdg-decoration` 协商窗口装饰时，扩展从首次空提交起为识别出的闪屏请求关闭系统标题栏。同一窗口变为主界面后恢复应用最近的装饰偏好，未指定时恢复桌面默认值。有父窗口的子窗口、声明了 `xdg_dialog_v1` 的对话框和 `xdg_popup` 弹出菜单沿用原有装饰。实际模式由合成器决定。应用自绘的标题栏、系统阴影和圆角不受此请求控制。
+
 独立闪屏关闭后，主窗口按原有规则显示。如果应用在同一个窗口中把启动标题改为正常标题或解除闪屏标记，扩展在下一次提交内容时重新判断。没有额外计时延迟。应用若直接在普通窗口内部绘制启动画面，而且不提供可区分的信息，仍可能被磨砂。无标题且尺寸固定的小窗口也可能被误判。
 
 ## 安装和迁移
 
-需要已经安装的 [DAM](../cosmic-dam/)、Rust 2024 工具链、GTK 4.12 及以上开发库、Wayland 和 wayland-protocols 的 XML（含 alpha-modifier 和 ext-background-effect）。先核实当前 COSMIC 支持这两个协议。嵌套显示测试还需 Xvfb、D-Bus、PyGObject、GTK 4、Cairo、Pillow 和支持 winit 的系统合成器。
+需要已经安装的 [DAM](../cosmic-dam/)、Rust 2024 工具链、GTK 4.12 及以上开发库、Wayland 和 wayland-protocols 的 XML（含 alpha-modifier 和 ext-background-effect）。先核实当前 COSMIC 支持这两个协议。嵌套显示测试还需 C 编译器、wayland-scanner、libwayland-client 开发库、xdg-dialog 与 xdg-decoration 协议文件、Xvfb、D-Bus、PyGObject、GTK 4、Cairo、Pillow 和支持 winit 的系统合成器。
 
 ```sh
 ./build-native.sh

@@ -31,10 +31,42 @@ const ALPHA: &str = "wp_alpha_modifier_v1";
 const BLUR: &str = "ext_background_effect_manager_v1";
 const SERVER: u32 = 0xff000000;
 const REG: u32 = 2;
+const DECORATION: &str = "zxdg_toplevel_decoration_v1";
+const CLIENT_SIDE: u32 = 1;
+
+#[derive(Default)]
+struct Decoration {
+    id: u32,
+    preferred: Option<u32>,
+    splash: bool,
+}
+impl Decoration {
+    fn update(&mut self, splash: bool, up: &mut Buffer) {
+        if self.splash == splash {
+            return;
+        }
+        self.splash = splash;
+        // Respect an existing client-side preference. Otherwise restore the
+        // latest explicit request or the compositor default on transition.
+        if self.preferred == Some(CLIENT_SIDE) {
+            return;
+        }
+        if splash {
+            up.send(self.id, 1, &[CLIENT_SIDE]);
+        } else if let Some(mode) = self.preferred {
+            up.send(self.id, 1, &[mode]);
+        } else {
+            up.send(self.id, 2, &[]);
+        }
+    }
+}
+
 #[derive(Default)]
 struct Effect {
     app: String,
     startup: Startup,
+    decoration: Option<Decoration>,
+    dialog: Option<u32>,
     corners: warp::Corners,
     alpha: Option<u32>,
     blur: Option<u32>,
@@ -43,6 +75,10 @@ struct Effect {
     owns_blur: bool,
 }
 impl Effect {
+    fn splash_decoration(&self) -> bool {
+        !self.startup.parent && self.dialog.is_none() && self.startup.splash()
+    }
+
     fn reset(&mut self, up: &mut Buffer) {
         for id in [self.alpha.take(), self.blur.take()].into_iter().flatten() {
             up.send(id, 0, &[])
@@ -158,6 +194,10 @@ impl Relay {
         let Some(w) = self.windows.get_mut(&surface) else {
             return Ok(());
         };
+        let splash = w.splash_decoration();
+        if let Some(dec) = &mut w.decoration {
+            dec.update(splash, &mut self.up);
+        }
         let opacity = if w.startup.ready() {
             self.rules.get(&w.app).copied()
         } else {
@@ -232,6 +272,33 @@ impl Relay {
                 if let Some(&s) = self.roles.get(&id) {
                     self.roles.insert(get(b, 8)?, s);
                     self.windows.entry(s).or_default();
+                }
+            }
+            ("zxdg_decoration_manager_v1" | "xdg_wm_dialog_v1", 1) => {
+                let object = get(b, 8)?;
+                if let Some(&surface) = self.roles.get(&get(b, 12)?)
+                    && let Some(w) = self.windows.get_mut(&surface)
+                {
+                    self.roles.insert(object, surface);
+                    if iface == "xdg_wm_dialog_v1" {
+                        w.dialog = Some(object);
+                    } else {
+                        w.decoration = Some(Decoration {
+                            id: object,
+                            ..Default::default()
+                        });
+                    }
+                }
+            }
+            (DECORATION | "xdg_dialog_v1", 0) => {
+                if let Some(s) = self.roles.remove(&id)
+                    && let Some(w) = self.windows.get_mut(&s)
+                {
+                    if iface == DECORATION {
+                        w.decoration = None;
+                    } else if w.dialog == Some(id) {
+                        w.dialog = None;
+                    }
                 }
             }
             ("xdg_toplevel", 1 | 2 | 3 | 7 | 8) => {
@@ -420,6 +487,24 @@ impl Relay {
         }
         ensure!(pos == b.len(), "bad {} frame size", iface.name);
         if !event {
+            // set_mode / unset_mode have no FDs. While the splash owns the
+            // preference, defer these requests without creating configure loops.
+            if iface.name == DECORATION
+                && matches!(op, 1 | 2)
+                && let Some(w) = self.roles.get(&id).and_then(|s| self.windows.get_mut(s))
+                && let splash = w.splash_decoration()
+                && let Some(dec) = &mut w.decoration
+            {
+                dec.preferred = if op == 1 { Some(get(b, 8)?) } else { None };
+                if dec.splash {
+                    // A client can wait for configure before committing its
+                    // main window. Forward a fresh preference immediately.
+                    dec.splash = splash;
+                    if splash {
+                        return Ok((false, 0));
+                    }
+                }
+            }
             self.request(id, iface.name, op, b)?;
             if id >= SERVER
                 && matches!(
@@ -550,6 +635,48 @@ mod tests {
         r.apply(44).unwrap();
         assert_eq!(r.windows[&44].applied, None);
         assert!(!splash_marker("org.unsplash.app"));
+    }
+
+    #[test]
+    fn splash_restores_latest_preference_and_forgets_destroyed_decorations() {
+        let mut r = Relay::new(Rules::new(), false).unwrap();
+        let id = r.objects.new_id(Some(10), DECORATION).unwrap();
+        let mut w = Effect::default();
+        w.startup.splash_id = true;
+        r.roles.insert(11, 44);
+        r.windows.insert(44, w);
+        r.request(
+            7,
+            "zxdg_decoration_manager_v1",
+            1,
+            &message(7, 1, &[id, 11]),
+        )
+        .unwrap();
+        let request =
+            |r: &mut Relay, op, args: &[u32]| r.frame(&mut message(10, op, args), false).unwrap().0;
+        assert!(request(&mut r, 1, &[2]));
+        r.up.bytes.clear();
+        r.apply(44).unwrap();
+        r.apply(44).unwrap();
+        assert_eq!(r.up.bytes, message(id, 1, &[CLIENT_SIDE]));
+        assert!(!request(&mut r, 2, &[]));
+        r.up.bytes.clear();
+        r.windows.get_mut(&44).unwrap().startup.parent = true;
+        r.apply(44).unwrap();
+        assert_eq!(r.up.bytes, message(id, 2, &[]));
+        assert!(request(&mut r, 1, &[CLIENT_SIDE]));
+        r.up.bytes.clear();
+        r.windows.get_mut(&44).unwrap().startup.parent = false;
+        r.apply(44).unwrap();
+        assert!(r.up.bytes.is_empty());
+        assert!(!request(&mut r, 1, &[2]));
+        r.windows.get_mut(&44).unwrap().startup.splash_id = false;
+        assert!(request(&mut r, 2, &[]));
+        r.apply(44).unwrap();
+        assert!(r.up.bytes.is_empty());
+        assert!(request(&mut r, 0, &[]));
+        assert!(r.windows[&44].decoration.is_none());
+        assert!(!r.roles.contains_key(&id));
     }
 
     #[test]

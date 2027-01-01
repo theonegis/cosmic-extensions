@@ -32,6 +32,18 @@ sleep 1
 export DAM_BLUR_TRACE=1
 native="$PWD/build/native/release/cosmic-native-blur"
 echo '{"org.example.Foreground":{"enabled":true,"opacity":75,"strength":10}}' > "$dir/rules.json"
+# Check the mode actually negotiated with the stock compositor, including a
+# client requesting server decorations before it sends the launch title.
+for proto in stable/xdg-shell/xdg-shell staging/xdg-dialog/xdg-dialog-v1 unstable/xdg-decoration/xdg-decoration-unstable-v1; do
+    xml=/usr/share/wayland-protocols/$proto.xml
+    dest=$HOME/$(basename "$(dirname "$proto")")
+    wayland-scanner client-header "$xml" "$dest.h"
+    wayland-scanner private-code "$xml" "$dest.c"
+done
+cc -I"$HOME" tests/frame-client.c "$HOME"/xdg-*.c -lwayland-client -o "$HOME/frame-client"
+for mode in check-main check-dialog check-splash check-default; do
+    timeout 8 "$native" --app org.example.Foreground -- "$HOME/frame-client" "$mode"
+done
 "$native" --app org.example.Foreground -- python3 tests/window.py Foreground --splash & fg=$!
 sleep 1
 child=$(pgrep -P "$fg" -x python3)
