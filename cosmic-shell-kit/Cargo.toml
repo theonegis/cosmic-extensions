@@ -1,0 +1,10 @@
+[package]
+name = "cosmic-shell-kit"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+
+[dependencies]
+libcosmic = { git = "https://github.com/pop-os/libcosmic", default-features = false, features = ["applet", "single-instance"] }
+tokio = { version = "1", features = ["time", "rt", "sync", "macros"] }
+zbus = { version = "5", default-features = false, features = ["tokio","p2p"] }

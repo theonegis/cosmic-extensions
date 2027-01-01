@@ -12,6 +12,27 @@ case "$program" in
         ;;
     cosmic-applet-*|cosmic-panel-button)
         if [[ ${COSMIC_PANEL_NAME:-} == Panel ]]; then
+            kit="$HOME/.local/lib/cosmic-shell-kit"
+            if [[ -e "$kit/enabled" && ! -e "$HOME/.config/disable-cosmic-shell-kit" ]]; then
+                case "$program" in
+                    cosmic-applet-power|cosmic-applet-audio|cosmic-applet-bluetooth|cosmic-applet-tiling)
+                        if [[ -r "$kit/icons/Colloid-Tabler/index.theme" && -x "/usr/bin/$program" ]]; then
+                            export XDG_DATA_DIRS="$kit:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+                            exec "/usr/bin/$program" "$@"
+                        fi ;;
+                    cosmic-applet-notifications)
+                        if [[ -x "$HOME/.local/bin/cosmic-shell-kit" && -n ${COSMIC_NOTIFICATIONS:-} ]]; then
+                            exec "$HOME/.local/bin/cosmic-shell-kit" notifications
+                        fi ;;
+                    cosmic-panel-button)
+                        if [[ -x "$HOME/.local/bin/cosmic-shell-kit" ]]; then
+                            case "${1:-}" in
+                                local.Colloid.TopbarAppLibrary) exec "$HOME/.local/bin/cosmic-shell-kit" grid ;;
+                                local.Colloid.TopbarWorkspaces) exec "$HOME/.local/bin/cosmic-shell-kit" overview ;;
+                            esac
+                        fi ;;
+                esac
+            fi
             export COSMIC_TABLER_MANAGED=1
             if /usr/bin/python3 -B "$base/maintenance/maintain.py" --valid; then
                 shopt -s execfail

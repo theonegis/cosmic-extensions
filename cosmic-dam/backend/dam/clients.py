@@ -12,6 +12,8 @@ CLIENTS = {
     'bin/cosmic-desktop-widgets': 'cosmic-desktop-widgets',
     'bin/cosmic-workspace-dots': 'cosmic-desktop-widgets',
     'bin/cosmic-status-hub': 'cosmic-status-hub',
+    'bin/cosmic-shell-kit': 'cosmic-shell-kit',
+    'lib/cosmic-shell-kit/cosmic-overlays': 'cosmic-overlays',
     'bin/cosmic-app-control': 'cosmic-app-control',
     'bin/cosmic-weather': 'cosmic-weather',
     'bin/cosmic-switcher': 'cosmic-switcher',

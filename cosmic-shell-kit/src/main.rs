@@ -1,0 +1,313 @@
+// SPDX-License-Identifier: GPL-3.0-only
+mod notify;
+use cosmic::{
+    Element,
+    app::{Core, Task},
+    cosmic_config::ConfigSet,
+    iced::{self, Alignment, Length, Subscription, window::Id},
+    surface::action::{app_popup, destroy_popup},
+    widget::{self as w, button, icon, text},
+};
+use notify::{Command, Notice};
+use std::{collections::HashSet, process::Command as Child};
+#[derive(Clone, Debug)]
+enum Msg {
+    Open,
+    Close(Id),
+    Surface(cosmic::surface::Action),
+    New(Notice),
+    Dismiss(Vec<u32>),
+    Remove(u32),
+    Invoke(u32, String),
+    Toggle(bool),
+    Muted(bool),
+    Settings,
+    Expand(String),
+    Ready(tokio::sync::mpsc::Sender<Command>),
+    Offline,
+}
+#[derive(Clone, Copy, Default, PartialEq)]
+enum Mode {
+    #[default]
+    Notifications,
+    Workspaces,
+    Grid,
+}
+#[derive(Default)]
+struct App {
+    core: Core,
+    mode: Mode,
+    popup: Option<Id>,
+    history: Vec<Notice>,
+    expanded: HashSet<String>,
+    muted: bool,
+    channel: Option<tokio::sync::mpsc::Sender<Command>>,
+    offline: bool,
+}
+fn launch(command: &str, args: &[&str]) {
+    if let Ok(mut child) = Child::new(command)
+        .args(args)
+        .env_remove("COSMIC_NOTIFICATIONS")
+        .env_remove("WAYLAND_SOCKET")
+        .spawn()
+    {
+        std::thread::spawn(move || child.wait());
+    }
+}
+impl cosmic::Application for App {
+    type Executor = cosmic::SingleThreadExecutor;
+    type Message = Msg;
+    type Flags = ();
+    const APP_ID: &'static str = "local.cosmic.ShellKit";
+    fn core(&self) -> &Core {
+        &self.core
+    }
+    fn core_mut(&mut self) -> &mut Core {
+        &mut self.core
+    }
+    fn init(core: Core, _: ()) -> (Self, Task<Msg>) {
+        let mode = match std::env::args().nth(1).as_deref() {
+            Some("overview") => Mode::Workspaces,
+            Some("grid") => Mode::Grid,
+            _ => Mode::Notifications,
+        };
+        (
+            Self {
+                core,
+                mode,
+                ..Default::default()
+            },
+            Task::none(),
+        )
+    }
+    fn subscription(&self) -> Subscription<Msg> {
+        if self.mode == Mode::Notifications {
+            Subscription::run(notify::watch)
+        } else {
+            Subscription::none()
+        }
+    }
+    fn on_close_requested(&self, id: Id) -> Option<Msg> {
+        Some(Msg::Close(id))
+    }
+    fn update(&mut self, msg: Msg) -> Task<Msg> {
+        match msg {
+            Msg::Surface(a) => {
+                return cosmic::task::message(cosmic::Action::Cosmic(
+                    cosmic::app::Action::Surface(a),
+                ));
+            }
+            Msg::Close(id) => {
+                if self.popup == Some(id) {
+                    self.popup = None;
+                    self.expanded.clear()
+                }
+            }
+            Msg::Open => match self.mode {
+                Mode::Workspaces => launch("cosmic-workspaces", &[]),
+                Mode::Grid => launch("cosmic-app-library", &[]),
+                Mode::Notifications => {
+                    if let Some(id) = self.popup {
+                        return self.update(Msg::Surface(destroy_popup(id)));
+                    } else {
+                        return self.update(Msg::Surface(app_popup::<Self>(
+                            |_| Default::default(),
+                            |app| {
+                                let id = Id::unique();
+                                app.popup = Some(id);
+                                app.core.applet.get_popup_settings(
+                                    app.core.main_window_id().unwrap(),
+                                    id,
+                                    None,
+                                    None,
+                                    None,
+                                )
+                            },
+                            Some(Box::new(|app| {
+                                Element::from(
+                                    app.core.applet.popup_container(app.content()).limits(
+                                        iced::Limits::NONE
+                                            .min_width(384.)
+                                            .max_width(384.)
+                                            .min_height(1.)
+                                            .max_height(650.),
+                                    ),
+                                )
+                                .map(cosmic::Action::App)
+                            })),
+                        )));
+                    }
+                }
+            },
+            Msg::New(n) => notify::record(&mut self.history, n),
+            Msg::Ready(tx) => {
+                self.channel = Some(tx);
+                self.offline = false
+            }
+            Msg::Offline => self.offline = true,
+            Msg::Invoke(id, a) => {
+                self.send(Command::Invoke(id, a));
+                if self.popup.is_some() {
+                    return self.update(Msg::Open);
+                }
+            }
+            Msg::Dismiss(ids) => {
+                self.history.retain(|n| !ids.contains(&n.id));
+                self.send(Command::Clear(ids))
+            }
+            Msg::Remove(id) => self.history.retain(|n| n.id != id),
+            Msg::Expand(a) => {
+                if !self.expanded.remove(&a) {
+                    self.expanded.insert(a);
+                }
+            }
+            Msg::Settings => {
+                launch("cosmic-settings", &["notifications"]);
+                if self.popup.is_some() {
+                    return self.update(Msg::Open);
+                }
+            }
+            Msg::Muted(on) => self.muted = on,
+            Msg::Toggle(on) => {
+                if let Some(c) = notify::config()
+                    && c.set(notify::KEY, on).is_ok()
+                {
+                    self.muted = on
+                }
+            }
+        }
+        Task::none()
+    }
+    fn view(&self) -> Element<'_, Msg> {
+        macro_rules! svg {
+            ($n:literal) => {
+                include_bytes!(concat!("../../cosmic-tabler-icons/assets/", $n, ".svg")).as_slice()
+            };
+        }
+        let asset = match self.mode {
+            Mode::Workspaces => svg!("layout-dashboard"),
+            Mode::Grid => svg!("apps"),
+            _ if self.muted => svg!("bell-off"),
+            _ if !self.history.is_empty() => svg!("bell-ringing"),
+            _ => svg!("bell"),
+        };
+        self.core
+            .applet
+            .icon_button_from_handle(icon::from_svg_bytes(asset).symbolic(true))
+            .on_press(Msg::Open)
+            .into()
+    }
+    fn style(&self) -> Option<iced::theme::Style> {
+        Some(cosmic::applet::style())
+    }
+    fn view_window(&self, _: Id) -> Element<'_, Msg> {
+        self.content()
+    }
+}
+impl App {
+    fn send(&self, cmd: Command) {
+        if let Some(tx) = &self.channel {
+            let _ = tx.try_send(cmd);
+        }
+    }
+    fn content(&self) -> Element<'_, Msg> {
+        let header = w::row([])
+            .align_y(Alignment::Center)
+            .push(text::title3("通知中心").width(Length::Fill))
+            .push(
+                button::icon(icon::from_name("preferences-system-symbolic"))
+                    .on_press(Msg::Settings),
+            );
+        let dnd = w::row([])
+            .align_y(Alignment::Center)
+            .push(text("勿扰模式").width(Length::Fill))
+            .push(w::toggler(self.muted).on_toggle(Msg::Toggle));
+        let mut panel = w::column([])
+            .spacing(14)
+            .padding(16)
+            .push(header)
+            .push(dnd)
+            .push(w::divider::horizontal::light());
+        if self.offline {
+            panel = panel.push(text("无法连接通知服务"));
+        }
+        if self.history.is_empty() {
+            return panel
+                .push(
+                    w::container(text("暂无通知"))
+                        .padding(24)
+                        .center_x(Length::Fill),
+                )
+                .into();
+        }
+        let mut groups = w::column([]).spacing(12);
+        let mut seen = HashSet::new();
+        for first in &self.history {
+            if !seen.insert(&first.app) {
+                continue;
+            }
+            let entries = self.history.iter().filter(|n| n.app == first.app);
+            let ids = entries.clone().map(|n| n.id).collect::<Vec<_>>();
+            let unfolded = self.expanded.contains(&first.app);
+            let mut head = w::row([])
+                .align_y(Alignment::Center)
+                .push(text::heading(&first.app).width(Length::Fill));
+            if ids.len() > 1 {
+                head = head
+                    .push(
+                        button::text(if unfolded {
+                            "收起".into()
+                        } else {
+                            format!("展开 {}", ids.len())
+                        })
+                        .on_press(Msg::Expand(first.app.clone())),
+                    )
+                    .push(button::text("清除").on_press(Msg::Dismiss(ids)));
+            }
+            groups = groups.push(head);
+            for entry in entries.take(if unfolded { 100 } else { 1 }) {
+                let mut info = w::column([]).spacing(4).push(text::body(&entry.summary));
+                if !entry.body.is_empty() {
+                    info = info.push(text::body(&entry.body));
+                }
+                let ago = entry.time.elapsed().as_secs() / 60;
+                info = info.push(text::caption(if ago == 0 {
+                    "刚刚".to_owned()
+                } else {
+                    format!("{ago} 分钟前")
+                }));
+                let close = button::icon(icon::from_name("window-close-symbolic"))
+                    .on_press(Msg::Dismiss(vec![entry.id]));
+                groups = groups.push(
+                    w::row([])
+                        .push(
+                            button::custom(info)
+                                .width(Length::Fill)
+                                .padding(8)
+                                .class(cosmic::theme::Button::Standard)
+                                .on_press(entry.activate()),
+                        )
+                        .push(close),
+                );
+                let mut actions = w::row([]).spacing(6);
+                for (key, label) in entry.actions.iter().filter(|a| a.0 != "default").take(2) {
+                    actions = actions.push(
+                        button::text(label.as_str()).on_press(Msg::Invoke(entry.id, key.clone())),
+                    )
+                }
+                groups = groups.push(actions);
+            }
+        }
+        panel
+            .push(w::scrollable(groups).height(Length::Fill))
+            .push(
+                button::text("清除全部")
+                    .on_press(Msg::Dismiss(self.history.iter().map(|n| n.id).collect())),
+            )
+            .height(550)
+            .into()
+    }
+}
+fn main() -> cosmic::iced::Result {
+    cosmic::applet::run::<App>(())
+}

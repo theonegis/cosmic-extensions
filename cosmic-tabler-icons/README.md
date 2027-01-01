@@ -2,6 +2,8 @@
 
 为本机 Pop!_OS 26.04 的 COSMIC 顶栏提供 Noctalia 风格的单色图标。使用 [Tabler Icons 3.63.0](https://github.com/tabler/tabler-icons) 的 outline SVG，按 24 单位画布、1.9 描边适配 XS 面板。图标版权和 MIT 许可见 [assets/LICENSE](assets/LICENSE)。小程序代码及本地修改遵循 GPL-3.0-only。
 
+若已启用 [COSMIC Shell Kit](../cosmic-shell-kit)，通知中心、应用库和工作区按钮由独立 Rust 客户端提供。音频、蓝牙、电源菜单和平铺使用系统小程序和进程专属图标目录。电池及网络继续使用本项目的适配。
+
 ## 安装与恢复
 
 本机已安装。顶栏图标和天气程序均使用 Release 构建。首次构建或修改项目后，在已配置 cosmic-local-build 用户服务模板的本机执行以下命令。
