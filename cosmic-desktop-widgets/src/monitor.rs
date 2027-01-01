@@ -93,6 +93,8 @@ impl Shape {
 pub struct Usage {
     pub cpu: Option<u8>,
     pub ram: Option<u8>,
+    pub cpu_celsius: Option<i32>,
+    pub ram_bytes: Option<u64>,
 }
 #[derive(Clone, Copy, Default)]
 pub struct Monitor {
@@ -114,7 +116,7 @@ pub fn cpu_times(stat: &str) -> Option<(u64, u64)> {
 fn percent(total: u64, free: u64) -> Option<u8> {
     (total > 0).then(|| (100. * total.saturating_sub(free) as f64 / total as f64).round() as u8)
 }
-fn memory(info: &str) -> Option<u8> {
+fn memory(info: &str) -> Option<(u8, u64)> {
     let field = |key: &str| {
         info.lines()
             .find_map(|l| l.strip_prefix(key))?
@@ -123,10 +125,79 @@ fn memory(info: &str) -> Option<u8> {
             .parse()
             .ok()
     };
-    percent(field("MemTotal:")?, field("MemAvailable:")?)
+    let total = field("MemTotal:")?;
+    let available = field("MemAvailable:")?;
+    Some((
+        percent(total, available)?,
+        total.saturating_sub(available).checked_mul(1024)?,
+    ))
+}
+
+fn sensor_priority(chip: &str, label: &str) -> Option<u8> {
+    match (chip, label) {
+        ("coretemp", label) if label.starts_with("Package id ") => Some(0),
+        ("k10temp" | "zenpower", "Tdie") => Some(0),
+        ("k10temp" | "zenpower", "Tctl") => Some(1),
+        ("coretemp", label) if label.starts_with("Core ") => Some(1),
+        _ => None,
+    }
+}
+fn cpu_sensors() -> Vec<(u8, std::path::PathBuf)> {
+    let mut sensors = Vec::new();
+    let Ok(chips) = fs::read_dir("/sys/class/hwmon") else {
+        return sensors;
+    };
+    for chip in chips.flatten() {
+        let root = chip.path();
+        let Ok(name) = fs::read_to_string(root.join("name")) else {
+            continue;
+        };
+        if !matches!(name.trim(), "coretemp" | "k10temp" | "zenpower") {
+            continue;
+        }
+        let Ok(entries) = fs::read_dir(&root) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let filename = entry.file_name();
+            let Some(prefix) = filename
+                .to_str()
+                .and_then(|s| s.strip_suffix("_label"))
+                .filter(|s| s.starts_with("temp"))
+            else {
+                continue;
+            };
+            let Ok(label) = fs::read_to_string(entry.path()) else {
+                continue;
+            };
+            if let Some(priority) = sensor_priority(name.trim(), label.trim()) {
+                sensors.push((priority, root.join(format!("{prefix}_input"))));
+            }
+        }
+    }
+    sensors.sort_by_key(|s| s.0);
+    sensors
+}
+fn temperature(sensors: &[(u8, std::path::PathBuf)]) -> Option<i32> {
+    // Prefer the hottest package. Only read individual cores if needed.
+    let mut best = None;
+    for (priority, path) in sensors {
+        if *priority > 0 && best.is_some() {
+            break;
+        }
+        if let Some(raw) = fs::read_to_string(path)
+            .ok()
+            .and_then(|s| s.trim().parse::<i32>().ok())
+            .filter(|v| (-40000..=150000).contains(v))
+        {
+            best = Some(raw.max(best.unwrap_or(raw)));
+        }
+    }
+    best.map(|v| (v as f32 / 1000.).round() as i32)
 }
 pub fn watch() -> impl iced::futures::Stream<Item = Usage> {
     let mut previous = None;
+    let mut sensors = None;
     refresh::samples(Duration::from_secs(2), move || {
         let now = fs::read_to_string("/proc/stat")
             .ok()
@@ -138,7 +209,12 @@ pub fn watch() -> impl iced::futures::Stream<Item = Usage> {
         let ram = fs::read_to_string("/proc/meminfo")
             .ok()
             .and_then(|s| memory(&s));
-        Usage { cpu, ram }
+        Usage {
+            cpu,
+            ram: ram.map(|v| v.0),
+            ram_bytes: ram.map(|v| v.1),
+            cpu_celsius: temperature(sensors.get_or_insert_with(cpu_sensors)),
+        }
     })
 }
 
@@ -284,9 +360,17 @@ mod tests {
         assert_eq!(percent(0, 0), None);
         assert_eq!(
             memory("MemTotal: 200 kB\nMemFree: 10 kB\nMemAvailable: 70 kB"),
-            Some(65)
+            Some((65, 130 * 1024))
         );
         assert_eq!(memory("MemTotal: 0"), None);
+    }
+    #[test]
+    fn prefer_cpu_package_over_cores_and_ignore_unrelated_sensors() {
+        assert_eq!(sensor_priority("coretemp", "Package id 0"), Some(0));
+        assert_eq!(sensor_priority("coretemp", "Core 0"), Some(1));
+        assert_eq!(sensor_priority("k10temp", "Tdie"), Some(0));
+        assert_eq!(sensor_priority("nvme", "Composite"), None);
+        assert_eq!(temperature(&[]), None);
     }
     #[test]
     fn transparent_corners() {

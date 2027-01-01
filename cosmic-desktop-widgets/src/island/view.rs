@@ -354,7 +354,7 @@ pub fn card(app: &App) -> El {
         let body = match i.tab {
             Tab::Device => device(app),
             Tab::Media => media(i),
-            Tab::Apps => apps(i),
+            Tab::Apps => apps(i, app.monitor.usage),
             Tab::Clips => clips(i),
         };
         content = content.push(
@@ -377,6 +377,14 @@ pub fn card(app: &App) -> El {
         .y(pad.top as f32)
         .into()
 }
+fn detail(usage: crate::monitor::Usage, cpu: bool) -> String {
+    if cpu {
+        usage.cpu_celsius.map(|v| format!("{v} °C"))
+    } else {
+        usage.ram_bytes.map(|v| format!("{:.1} GB", v as f64 / 1e9))
+    }
+    .unwrap_or_default()
+}
 fn device(app: &App) -> El {
     let usage = app.monitor.usage;
     let gauge = |name: &str, n: Option<u8>, cpu: bool| {
@@ -388,6 +396,8 @@ fn device(app: &App) -> El {
                     w::row([])
                         .align_y(Alignment::Center)
                         .push(text(name.to_owned()).size(14).font(cosmic::font::bold()))
+                        .push(w::Space::new().width(8))
+                        .push(text(detail(usage, cpu)).size(13))
                         .push(gap())
                         .push(text(value).size(18).font(cosmic::font::bold())),
                 )
@@ -604,8 +614,8 @@ fn media(i: &Island) -> El {
     }
     tile(w::container(info).center_y(212))
 }
-fn apps(i: &Island) -> El {
-    let chart = |name: &'static str, items: Vec<(&str, String)>| {
+fn apps(i: &Island, usage: crate::monitor::Usage) -> El {
+    let chart = |name: &'static str, summary: String, items: Vec<(&str, String)>| {
         let mut rows = w::column([]).spacing(8);
         for (n, (app, value)) in items.iter().enumerate() {
             let info = i.top.icons.get(*app);
@@ -650,7 +660,13 @@ fn apps(i: &Island) -> El {
         }
         let col = w::column([])
             .spacing(4)
-            .push(text(name).size(14).font(cosmic::font::bold()))
+            .push(
+                w::row([])
+                    .align_y(Alignment::Center)
+                    .push(text(name).size(14).font(cosmic::font::bold()))
+                    .push(gap())
+                    .push(text(summary).size(14)),
+            )
             .push(rows);
         padded_tile(w::container(col).height(98), 7)
     };
@@ -658,6 +674,7 @@ fn apps(i: &Island) -> El {
         .spacing(8)
         .push(chart(
             "CPU 占用前三",
+            detail(usage, true),
             i.top
                 .cpu
                 .iter()
@@ -666,6 +683,10 @@ fn apps(i: &Island) -> El {
         ))
         .push(chart(
             "内存占用前三",
+            usage
+                .ram_bytes
+                .map(|_| format!("已用 {}", detail(usage, false)))
+                .unwrap_or_default(),
             i.top
                 .ram
                 .iter()

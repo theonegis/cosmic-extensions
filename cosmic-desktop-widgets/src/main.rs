@@ -557,7 +557,10 @@ impl cosmic::Application for App {
         if self.visible[island::INDEX] && !self.outputs.is_empty() {
             self.island.subscriptions(&mut streams)
         }
-        if self.visible[2] || hardware {
+        if self.visible[2]
+            || hardware
+            || (self.visible[island::INDEX] && self.island.active(island::Tab::Apps))
+        {
             streams.push(Subscription::run(monitor::watch).map(Msg::Sample))
         }
         if self.visible[3] || hardware {
