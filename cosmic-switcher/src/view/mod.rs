@@ -12,7 +12,7 @@ use iced::{Alignment, Border, Length, Rectangle, Size};
 mod scrolled;
 
 const RADIUS: f32 = 20.;
-const PREVIEW_INSET: f32 = 8.;
+pub(super) const PREVIEW_INSET: f32 = 8.;
 
 // Wayland blur regions are unions of integer rectangles in surface coordinates.
 pub(super) fn frost_region(bounds: Rectangle) -> Vec<Rectangle> {

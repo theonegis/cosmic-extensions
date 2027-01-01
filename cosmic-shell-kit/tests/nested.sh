@@ -24,7 +24,7 @@ fi
 log=$PWD/cosmic-shell-kit/build
 mkdir -p "$log"
 /usr/bin/cosmic-comp --no-xwayland >"$log/comp.log" 2>&1 & comp=$!
-trap 'kill ${wall:-} ${icons:-} ${bg:-} ${fg:-} ${app:-} "$comp" 2>/dev/null || :' EXIT
+trap 'kill ${third:-} ${fourth:-} ${wall:-} ${icons:-} ${bg:-} ${fg:-} ${app:-} "$comp" 2>/dev/null || :' EXIT
 sleep 2
 socket=$(find "$XDG_RUNTIME_DIR" -type s -name 'wayland-*' -print -quit)
 [[ -n "$socket" ]]
@@ -51,7 +51,7 @@ im=ImageGrab.grab(xdisplay=os.environ["DISPLAY"])
 # Software rendering may still be showing placeholder icons during startup.
 if sys.argv[1].endswith('/overview.png'):
     for _ in range(15):
-        if im.getpixel((300,450)) == (255,255,255):
+        if im.getpixel((440,450)) == (255,255,255):
             break
         time.sleep(.2)
         im=ImageGrab.grab(xdisplay=os.environ["DISPLAY"])
@@ -101,16 +101,34 @@ mkdir -p "$HOME/.local/bin"
 ln -s "$PWD/$switcher" "$HOME/.local/bin/cosmic-switcher"
 cosmic-shell-kit/workspaces
 snap overview
+overview_bus(){
+    busctl --user --timeout=2 --auto-start=no call com.system76.CosmicWorkspaces /com/system76/CosmicWorkspaces com.system76.CosmicWorkspaces "$1"
+}
+overview_bus Hide
+sleep .4
+python3 blur-app-shell/tests/window.py Third & third=$!
+sleep .6
+overview_bus Show
+snap three
+overview_bus Hide
+sleep .4
+python3 blur-app-shell/tests/window.py Fourth & fourth=$!
+sleep .6
+overview_bus Show
+snap four
+overview_bus Hide
+kill "$fourth" "$third"
+unset third fourth
+sleep .6
+overview_bus Show
+sleep 1
 drive(){ python3 cosmic-shell-kit/tests/overview.py "$@"; }
-drive 320 420 720 118
+drive 440 420 720 118
 snap moved
 drive 640 120 450 120
 snap reordered
 drive key 114
 snap switched
-overview_bus(){
-    busctl --user --timeout=2 --auto-start=no call com.system76.CosmicWorkspaces /com/system76/CosmicWorkspaces com.system76.CosmicWorkspaces "$1"
-}
 overview_bus Hide
 sleep .4
 mkdir -p "$HOME/bin" "$XDG_CONFIG_HOME/cosmic/com.system76.CosmicComp/v1"
@@ -146,6 +164,15 @@ assert edges('reordered',390)<6 and edges('reordered',570)>15
 wall=pic('wallpaper')
 overview=pic('overview')
 switched=pic('switched')
+# Count actual frosted surfaces across a band clear of the rounded corners.
+for name,count,width in [('overview',2,382),('three',3,382),('four',4,283)]:
+    diff=ImageChops.difference(pic(name),wall)
+    band=diff.crop((0,270,wall.width,280))
+    mask=[bool(band.crop((x,0,x+1,10)).getbbox()) for x in range(wall.width)]
+    edges_x=[x for x in range(1,len(mask)) if mask[x]!=mask[x-1]]
+    assert len(edges_x)==2*count and abs(edges_x[0]+edges_x[-1]-wall.width)<=2,(name,edges_x)
+    assert all(abs(b-a-width)<=2 for a,b in zip(edges_x[::2],edges_x[1::2])),(name,edges_x)
+    assert all(b-a>=14 for a,b in zip(edges_x[1::2],edges_x[2::2])),(name,edges_x)
 for scene,boxes in [
     (overview,[(80,100,340,180),(636,260,644,670),(100,700,1180,730),(60,249,62,251)]),
     (switched,[(300,315,940,650)]),
@@ -153,7 +180,7 @@ for scene,boxes in [
     for box in boxes:
         assert not ImageChops.difference(scene.crop(box),wall.crop(box)).getbbox(),box
 # The colored wallpaper tints the glass, while its fine stripes disappear.
-for scene,box in [(overview,(280,261,520,278)),(overview,(490,80,600,87)),
+for scene,box in [(overview,(430,261,560,278)),(overview,(490,80,600,87)),
                   (switched,(560,253,696,258))]:
     glass=ImageStat.Stat(scene.crop(box))
     assert min(ImageStat.Stat(wall.crop(box)).stddev) > 10,box
@@ -166,13 +193,13 @@ assert box, "Foreground preview never arrived"
 x,y,right,bottom=box
 y+=290
 bottom+=290
-assert right-x>400 and bottom-y>300
+assert 290 < right-x < 320 and 220 < bottom-y < 250,box
 for a,b,dx,dy in [(x,y,1,1),(right-1,y,-1,1),(x,bottom-1,1,-1),(right-1,bottom-1,-1,-1)]:
     assert abs(im.getpixel((a,b))-im.getpixel((a+8*dx,b-4*dy))) < 8 and im.getpixel((a+12*dx,b))>244
     assert im.getpixel((a,b+12*dy))>244
 assert im.getpixel(((x+right)//2,(y+bottom)//2))==255
 # The second window must still have crisp dark and light stripes.
-strip=[im.getpixel((x,365)) for x in range(720,1090)]
+strip=[im.getpixel((x,365)) for x in range(700,976)]
 assert sum(abs(a-b)>100 for a,b in zip(strip,strip[1:]))>10
 PY
 grep -q 'Received workspace preview' "$log/picker.log"

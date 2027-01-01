@@ -75,6 +75,28 @@ pub struct Screen {
 }
 
 const RADIUS: f32 = 12.;
+const CARD_PADDING: i32 = 10;
+
+const COLUMN_GAP: i32 = 16;
+const MIN_COLUMN: i32 = 280;
+
+fn window_grid(size: (i32, i32), count: usize) -> (usize, i32, i32) {
+    // Keep space for the surface margins, padding and scrollbar. Small
+    // groups stay centred at the same scale as a three-window row.
+    let available = size.0 - 100 + COLUMN_GAP;
+    let capacity = (available / (MIN_COLUMN + COLUMN_GAP)).clamp(1, 5) as usize;
+    let slots = count.clamp(1, capacity);
+    let rows = count.div_ceil(slots).max(1);
+    let cols = count.div_ceil(rows).max(1);
+    let lanes = cols.max(capacity.min(3));
+    let width = (available / lanes as i32 - COLUMN_GAP).clamp(180, 720);
+    let height = ((size.1 - 330) / rows as i32 - 80).clamp(105, width * 2 / 3);
+    // Size the backing before captures arrive, so live updates don't move
+    // the targets. Preserve the inner margin around a 16:9 thumbnail.
+    let inset = 2 * view::PREVIEW_INSET as i32;
+    let max_width = 2 * CARD_PADDING + inset + (height - inset) * 16 / 9;
+    (cols, width.min(max_width), height)
+}
 
 // A widget operation sees the actual logical coordinates, including scrolling.
 // Mark just this output's cards and scrollable. The fixed strip precedes the grid.
@@ -199,18 +221,9 @@ impl Screen {
             })
             .collect()
     }
-    fn geometry(&self, count: usize) -> (usize, i32, i32) {
-        let cols = ((count as f32).sqrt().ceil() as usize)
-            .clamp(1, 5)
-            .min((self.size.0 / 236).max(1) as usize);
-        let width = ((self.size.0 - 100) / cols as i32 - 18).clamp(180, 720);
-        let rows = count.div_ceil(cols).max(1) as i32;
-        let ph = (((self.size.1 - 330) / rows) - 80).clamp(105, width * 2 / 3);
-        (cols, width, ph)
-    }
     pub fn frame(&self, count: usize) -> Size {
-        let (_, width, ph) = self.geometry(count);
-        Size::new((width - 20) as f32, ph as f32)
+        let (_, width, ph) = window_grid(self.size, count);
+        Size::new((width - 2 * CARD_PADDING) as f32, ph as f32)
     }
     pub fn view<'a>(&self, app: &'a App) -> Element<'a, Msg> {
         let mut tabs = w::row([]).spacing(12).align_y(Alignment::Center);
@@ -268,8 +281,8 @@ impl Screen {
             );
         }
         let list = self.visible(app);
-        let (cols, width, ph) = self.geometry(list.len());
-        let mut grid = w::column([]).spacing(14);
+        let (cols, width, ph) = window_grid(self.size, list.len());
+        let mut grid = w::column([]).spacing(14).align_x(Alignment::Center);
         if list.is_empty() {
             grid = grid.push(
                 w::container(w::text::title3("当前工作区暂无窗口"))
@@ -279,7 +292,7 @@ impl Screen {
             );
         }
         for chunk in list.chunks(cols) {
-            let mut row = w::row([]).spacing(16);
+            let mut row = w::row([]).spacing(COLUMN_GAP as u16);
             for win in chunk {
                 let close = w::button::icon(w::icon::from_name("window-close-symbolic")).on_press(
                     Msg::Overview(Input::Change(Change::Close(win.handle.clone()))),
@@ -296,7 +309,7 @@ impl Screen {
                             )),
                     )
                     .push(close);
-                let frame = Size::new((width - 20) as f32, ph as f32);
+                let frame = Size::new((width - 2 * CARD_PADDING) as f32, ph as f32);
                 let img = w::container(view::preview(app, win, frame))
                     .center_x(Length::Fixed(frame.width))
                     .center_y(Length::Fixed(frame.height));
@@ -305,7 +318,7 @@ impl Screen {
                     .on_release(Msg::Overview(Input::Release(win.handle.clone())));
                 row = row.push(
                     w::container(w::column([]).push(title).push(hit))
-                        .padding(10)
+                        .padding(CARD_PADDING as u16)
                         .width(width as f32)
                         .id(self.cards.clone())
                         .class(card(false)),
@@ -512,6 +525,29 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn compact_grid_balances_rows_and_bounds_the_glass() {
+        for screen in [(1280, 800), (1560, 1040)] {
+            let (_, width, height) = window_grid(screen, 3);
+            for n in 1..=3 {
+                assert_eq!(window_grid(screen, n), (n, width, height));
+            }
+            assert_eq!(window_grid(screen, 4).0, 4);
+            assert_eq!(window_grid(screen, 5).0, 3);
+            assert_eq!(window_grid(screen, 7).0, 4);
+        }
+        assert_eq!(window_grid((1024, 768), 4).0, 2);
+        assert_eq!(window_grid((800, 600), 3).0, 2);
+        for screen in [(800, 600), (1080, 1920), (1560, 1040), (3440, 1440)] {
+            for n in 0..=32 {
+                let (cols, w, h) = window_grid(screen, n);
+                assert!((180..=720).contains(&w));
+                assert!(w * cols as i32 + 16 * (cols as i32 - 1) <= screen.0 - 84);
+                let edge = 2 * (CARD_PADDING + view::PREVIEW_INSET as i32);
+                assert!((w - edge) * 9 <= (h - 2 * view::PREVIEW_INSET as i32) * 16);
+            }
+        }
+    }
     #[test]
     fn only_card_backgrounds_are_translucent() {
         use iced::widget::container::Catalog;
