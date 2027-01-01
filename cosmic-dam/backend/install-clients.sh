@@ -2,6 +2,7 @@
 # Use the existing package queue and scan timer. Keep paused units paused.
 set -euo pipefail
 cd "$(dirname "$(realpath "$0")")"
+source ./install-common.sh
 root=$(realpath ../..)
 generic=${LINUX_CONFIG_TWEAK:-"$root/../linux-config-tweak"}
 base=$HOME/.local/lib/desktop-appearance-manager
@@ -24,16 +25,16 @@ fi
 activate=()
 for name in clients wps-ui; do
     job=cosmic-local-build@$name
-    if [[ ! -e "$units/$job.service" && ! -L "$units/$job.service" ]]; then
+    if new_task "$job"; then
         activate+=("$job.timer" "$job.path")
     fi
     if [[ ! -L "$units/$job.service" ]]; then
-        install -m644 "units/$job.service" "$units/"
+        install -C -m644 "units/$job.service" "$units/"
     fi
 done
 for suffix in timer path; do
     file=cosmic-local-build@.$suffix
-    [[ -e "$units/$file" ]] || install -m644 "maintenance/systemd/$file" "$units/"
+    [[ -e "$units/$file" || -L "$units/$file" ]] || install -m644 "maintenance/systemd/$file" "$units/"
 done
 systemctl --user daemon-reload
 "$HOME/.local/bin/dam" maintain-performance

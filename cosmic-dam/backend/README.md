@@ -76,7 +76,7 @@ dam status
 dam tasks
 ```
 
-重复安装会刷新程序副本并启用扫描，保留个人配置。运行中的 TUI 需重新打开。调整通用规则请编辑 `~/.config/desktop-appearance-manager/profile.toml`，再执行 `dam scan`。仓库中的 profile.toml 是初始模板。此配置不会安装字体或改写整个桌面主题。
+首次安装按默认规则启用新任务。重复安装会刷新程序副本，保留个人配置和已有任务的暂停状态。旧版快捷键和打字防误触定时任务仅在原来已启用时迁移为路径监听。需要立即扫描可运行 `dam scan`，恢复自动扫描可运行 `dam enable scan`。运行中的 TUI 需重新打开。调整通用规则请编辑 `~/.config/desktop-appearance-manager/profile.toml`，再执行 `dam scan`。仓库中的 profile.toml 是初始模板。此配置不会安装字体或改写整个桌面主题。
 
 维护页直接管理本机已有的 Colloid、WowType、微信、Shell Kit（网络、电池、通知横幅和通知中心）、COSMIC 面板和触控板手势。它们沿用各自的触发器和日志。启用状态不代表上次编译成功。可用 `dam run clients` 触发检查，用 `dam logs clients` 查看结果。
 
