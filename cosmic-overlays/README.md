@@ -30,6 +30,17 @@ BENCH=1 N=10 ./cosmic-overlays/tests/render.sh
 
 ## 独立桌面图标
 
-`cosmic-overlays desktop` 使用 GTK 4 与 Wayland 底层表面，不注册文件管理器。它沿用 COSMIC Files 的桌面开关、图标大小与间距，监听桌面目录、挂载和配置事件。关闭所有项目后不显示窗口。列表从右上向下排列，跳过点文件和 `.hidden` 中列出的项目。双击或按回车使用 GIO 的默认应用，空格或 F2 编辑文件名，默认只选中扩展名前的部分。挂载和回收站不支持改名。
+`cosmic-overlays desktop` 在每台显示器的可用区域创建一个底层窗口，沿用 COSMIC Files 的同一桌面目录、图标大小、间距和三个显示开关。右上角开始向下排列，满列后向左，跳过点文件和 `.hidden` 列出的项目。监听目录、挂载、设置、显示器热插拔及分辨率变化，无需轮询。不注册文件管理器，不改写文件关联，不同时启动原来的 `cosmic-files-applet`。
 
-目前只在单个输出上显示。桌面空白右键菜单、图标拖放和多屏行为尚未对齐，因此先并行提供独立入口，保留原来的自动启动和开关。请勿在已有图标可见时同时运行两种实现。构建使用 `./build-local build --release --locked`，用 `./build-local test --release --locked` 验证。仅在测试桌面运行 `./build-local run --release --locked -- desktop` 试用。
+- 关闭全部图标时，桌面空白处仍可右键新建文件或文件夹、粘贴、打开终端、更换壁纸、调整显示及桌面外观、排序、设置桌面显示选项。安装 [桌面组件](../cosmic-desktop-widgets) 后，菜单可添加天气、日历、CPU 和内存、设备状态。仅点击「应用」才保存视图选项。遇到未知字段或并发编辑时保留原有设置。
+- 使用 COSMIC 的 `zcosmic_overlap_notify_v1` 获取各输出上桌面组件所占的区域，在点击范围中动态扣除这些矩形。组件可响应鼠标，空白处仍然可以右键。没有该协议的合成器仍能显示图标，建议先启动图标层再启动桌面组件。
+- 双击或回车按当前 MIME 默认应用打开文件，关联缺失或启动失败时可选择应用。可直接启动设置了执行权限的桌面启动项及程序。空格、F2 进入改名，默认选中扩展名之前的文字。Home 可添加前缀，Enter 确认，Esc 取消。
+- 文件右键支持打开方式、剪切、复制、复制路径、属性和移至回收站。支持拖出文件、拖入桌面或文件夹以及文件夹递归复制。拖放只复制，桌面内显式剪切后粘贴才移动。重名时停止，不自动覆盖。组件矩形内的点击优先交给组件。排序按会话保存，暂不提供自由摆放、多选框选、压缩解压和清空回收站。
+
+### 隔离测试
+
+使用 `./build-local test --release --locked` 和 `./build-local build --release --locked`。另需 [桌面组件](../cosmic-desktop-widgets) 的 Release 构建、Xvfb、libXtst、xwininfo、Pillow、私有 D-Bus 和能运行嵌套窗口的 cosmic-comp。
+
+- `tests/desktop.sh` 在临时目录启动独立 COSMIC，检查桌面菜单、真实日历点击、组件添加请求、桌面配置、重命名、默认应用、文件拖放、可执行桌面启动项和回收站显隐。
+- `tests/outputs.sh` 使用 Sway 的 headless 后端创建两个不同尺寸的虚拟输出，验证拔除和重新连接。可以使用系统 Sway，也可以将所需二进制包解压至 `build/multiscreen`。不连接当前桌面。
+- 成功后默认清理测试会话。调试时可设置 `KEEP_TEST_OUTPUT=1` 保留隔离日志和截图。

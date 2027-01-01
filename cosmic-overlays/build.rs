@@ -1,6 +1,7 @@
 use std::{env, path::PathBuf, process::Command};
 fn main() {
     println!("cargo:rerun-if-changed=src/frost.c");
+    println!("cargo:rerun-if-changed=src/desktop-overlap.c");
     println!("cargo:rustc-link-arg=-Wl,-rpath,$ORIGIN");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let root = pkg_config::get_variable("wayland-protocols", "pkgdatadir").unwrap();
@@ -32,6 +33,7 @@ fn main() {
     c.include(&out)
         .file(out.join("background.c"))
         .file("src/frost.c")
+        .file("src/desktop-overlap.c")
         .flag("-Wno-unused-parameter")
         .compile("frost");
     println!("cargo:rustc-link-lib=gtk4-layer-shell");
