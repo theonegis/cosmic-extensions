@@ -176,6 +176,27 @@ python3 -B -m dam enable memory
 grep -q "^Enabled=True" "$pause"
 status True
 check keyboard-us resumed
+# Two different applications, one still activated in fullscreen on the
+# hidden workspace. Returning to it need not generate a new activated event.
+kill "$a"; unset a
+sleep .5
+python3 -B tests/memory-window.py Video --fullscreen & a=$!
+sleep 1; kill -USR1 "$a"
+check keyboard-us video-first
+fcitx5-remote -s wowtype
+check wowtype video-chinese
+"$HOME/workspace" empty
+sleep .6
+python3 -B tests/memory-window.py Editor & b=$!
+sleep 1; kill -USR1 "$b"
+check keyboard-us editor-first
+[[ $("$HOME/workspace" counts) == "2 0 0" ]]
+"$HOME/workspace" occupied
+sleep .6
+check wowtype video-return
+"$HOME/workspace" occupied
+sleep .6
+check keyboard-us editor-return
 fcitx5-remote -e
 wait "$im"
 unset im

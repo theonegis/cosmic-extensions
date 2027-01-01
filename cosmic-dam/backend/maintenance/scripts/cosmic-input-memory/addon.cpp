@@ -7,6 +7,7 @@
 #include <fcitx-utils/event.h>
 #include <fcitx-config/option.h>
 #include <fcitx-config/iniparser.h>
+#include "ext-workspace-v1.h"
 #include "ext-foreign-toplevel-list-v1.h"
 #include "cosmic-toplevel-info-unstable-v1.h"
 
@@ -16,6 +17,9 @@ using Foreign = ext_foreign_toplevel_handle_v1;
 using Cosmic = zcosmic_toplevel_handle_v1;
 using List = ext_foreign_toplevel_list_v1;
 using Info = zcosmic_toplevel_info_v1;
+using Workspaces = ext_workspace_manager_v1;
+using Space = ext_workspace_handle_v1;
+using Group = ext_workspace_group_handle_v1;
 
 bool usable(InputContext *ic) {
     if (!ic) return false;
@@ -29,7 +33,10 @@ class Display {
     Instance *instance;
     FocusGroup *group;
     wl_registry *registry;
-    uint32_t listId = 0, infoId = 0;
+    uint32_t listId = 0, infoId = 0, workspaceId = 0;
+    Workspaces *workspaces = nullptr;
+    std::set<Space *> spaces;
+    std::set<Group *> groups;
     List *list = nullptr;
     Info *info = nullptr;
     std::map<Foreign *, Cosmic *> handles;
@@ -77,6 +84,15 @@ class Display {
             ext_foreign_toplevel_handle_v1_destroy(window);
         }
         handles.clear();
+        for (auto *space : spaces) ext_workspace_handle_v1_destroy(space);
+        for (auto *g : groups) ext_workspace_group_handle_v1_destroy(g);
+        spaces.clear();
+        groups.clear();
+        if (workspaces) {
+            ext_workspace_manager_v1_stop(workspaces);
+            ext_workspace_manager_v1_destroy(workspaces);
+            workspaces = nullptr;
+        }
         memory = {};
         receivedState = false;
         if (list) ext_foreign_toplevel_list_v1_destroy(list);
@@ -92,22 +108,60 @@ class Display {
     void event(void *obj, std::string_view name, wl_argument *a) {
         if (obj == registry) {
             if (name == "global_remove") {
-                if (a[0].u == listId || a[0].u == infoId) {
-                    clear();
-                    (a[0].u == listId ? listId : infoId) = 0;
+                for (auto *id : {&listId, &infoId, &workspaceId}) {
+                    if (a[0].u == *id) {
+                        clear();
+                        *id = 0;
+                    }
                 }
                 return;
             }
             std::string_view iface(a[1].s);
             if (iface == ext_foreign_toplevel_list_v1_interface.name) listId = a[0].u;
             if (iface == zcosmic_toplevel_info_v1_interface.name && a[2].u >= 3) infoId = a[0].u;
-            if (!info && listId && infoId) {
+            if (iface == ext_workspace_manager_v1_interface.name) workspaceId = a[0].u;
+            if (!info && listId && infoId && workspaceId) {
+                workspaces = static_cast<Workspaces *>(wl_registry_bind(registry, workspaceId,
+                    &ext_workspace_manager_v1_interface, 1));
+                listen(workspaces);
                 info = static_cast<Info *>(wl_registry_bind(registry, infoId,
                     &zcosmic_toplevel_info_v1_interface, 3));
                 list = static_cast<List *>(wl_registry_bind(registry, listId,
                     &ext_foreign_toplevel_list_v1_interface, 1));
                 listen(info);
                 listen(list);
+            }
+        } else if (obj == workspaces) {
+            if (name == "workspace") {
+                auto *space = reinterpret_cast<Space *>(a[0].o);
+                spaces.insert(space);
+                memory.workspace(space, false);
+                listen(space);
+            } else if (name == "workspace_group") {
+                auto *g = reinterpret_cast<Group *>(a[0].o);
+                groups.insert(g);
+                listen(g);
+            } else if (name == "done") {
+                memory.done();
+                schedule();
+            } else if (name == "finished") {
+                ext_workspace_manager_v1_destroy(workspaces);
+                workspaces = nullptr;
+                workspaceId = 0;
+                clear();
+            }
+        } else if (auto *space = static_cast<Space *>(obj); spaces.contains(space)) {
+            if (name == "state") {
+                memory.workspace(space, a[0].u & EXT_WORKSPACE_HANDLE_V1_STATE_ACTIVE);
+            } else if (name == "removed") {
+                memory.removeSpace(space);
+                spaces.erase(space);
+                ext_workspace_handle_v1_destroy(space);
+            }
+        } else if (auto *g = static_cast<Group *>(obj); groups.contains(g)) {
+            if (name == "removed") {
+                groups.erase(g);
+                ext_workspace_group_handle_v1_destroy(g);
             }
         } else if (obj == list && name == "finished") {
             clear();
@@ -116,17 +170,24 @@ class Display {
             auto *w = reinterpret_cast<Foreign *>(a[0].o);
             auto *state = zcosmic_toplevel_info_v1_get_cosmic_toplevel(info, w);
             handles.emplace(w, state);
+            memory.identify(state, {});
             listen(w);
             listen(state);
+        } else if (name == "ext_workspace_enter" || name == "ext_workspace_leave") {
+            memory.membership(obj, a[0].o, name == "ext_workspace_enter");
+            schedule();
         } else if (name == "app_id" || name == "closed" || name == "state") {
             auto before = memory.wanted();
             if (name == "state") {
                 auto *values = static_cast<uint32_t *>(a[0].a->data);
-                bool active = false;
-                for (size_t n = 0; n < a[0].a->size / sizeof(uint32_t); ++n)
+                bool active = false, minimized = false, sticky = false;
+                for (size_t n = 0; n < a[0].a->size / sizeof(uint32_t); ++n) {
                     active |= values[n] == ZCOSMIC_TOPLEVEL_HANDLE_V1_STATE_ACTIVATED;
+                    minimized |= values[n] == ZCOSMIC_TOPLEVEL_HANDLE_V1_STATE_MINIMIZED;
+                    sticky |= values[n] == ZCOSMIC_TOPLEVEL_HANDLE_V1_STATE_STICKY;
+                }
                 receivedState = true;
-                memory.focus(obj, active);
+                memory.focus(obj, active, minimized, sticky);
             } else if (auto it = handles.find(static_cast<Foreign *>(obj)); it != handles.end()) {
                 if (name == "closed") {
                     memory.close(it->second);
@@ -141,7 +202,7 @@ class Display {
         }
     }
 public:
-    bool ready() const { return receivedState; }
+    bool ready() const { return receivedState && memory.ready(); }
     void enable(bool on) {
         if (enabled == on) return;
         enabled = on;

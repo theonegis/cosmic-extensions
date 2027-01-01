@@ -86,7 +86,9 @@ dam tasks
 
 在 DAM「常驻功能 → 输入法状态记忆」切换，也可用 `dam disable memory` 暂停、`dam enable memory` 恢复、`dam logs memory` 查看实时状态。开关由 Fcitx 5 保存。插件只在内存中保存选择，不记录输入内容或应用切换日志。暂停会清空记忆。
 
-独立 C++ 插件复用 Fcitx 的 Wayland 连接和事件循环，监听 COSMIC 窗口、输入焦点、输入能力和输入法切换。只处理未提供程序名的 Wayland 输入框，跳过密码和敏感字段。保留 Ctrl+Space、原有应用级共享、托盘及 WPS 候选窗设置。热加载时保留当前已聚焦输入框的选择，其他应用从下次切换开始重新记忆。
+独立 C++ 插件复用 Fcitx 的 Wayland 连接和事件循环，监听 COSMIC 工作区、窗口归属、输入焦点、输入能力和输入法切换。只处理未提供程序名的 Wayland 输入框，跳过密码和敏感字段。保留 Ctrl+Space、原有应用级共享、托盘及 WPS 候选窗设置。热加载时保留当前已聚焦输入框的选择，其他应用从下次切换开始重新记忆。
+
+切换工作区时，即使应用没有重新发送激活事件，也会在工作区状态更新完成后重新判断焦点。保存和恢复共用截图的焦点筛选。空工作区、已最小化的窗口、状态不完整或多个候选并存时，不读写应用的中英文选择。更新已加载的插件后需重启 Fcitx 5，当前会话的临时记忆随之清空。
 
 完整安装使用 C++20、pkg-config、Wayland 开发包和协议文件。缺少匹配的 Fcitx 5 开发包时会用 apt 下载同版 SDK 到临时目录。迁移已有服务还需 Xvfb、xauth、xwininfo、dbus-run-session、GTK 4 的 Python 绑定、libXtst、WowType 和原版 cosmic-comp。安装时先运行原生测试，迁移时再在隔离桌面验证热加载及切换，收到真实桌面窗口事件后才退役 `cosmic-input-memory.service`。保留已暂停状态。手动复测可在本目录运行以下命令。
 
@@ -278,7 +280,7 @@ Super+Tab 在屏幕中央显示应用图标。以 COSMIC 提供的应用名称�
 
 单按 Super 和 Super+/ 已禁用。Super+Space 打开应用网格，Alt+Space 打开搜索。模板使用系统自带的应用库和搜索器，安装 App Grid 和 Search Light 后由各自的安装器写入个人清单和桌面映射。Ctrl+Tab 留给应用。接入 [COSMIC Switcher](https://github.com/theonegis/cosmic-extensions/tree/main/cosmic-switcher) 后，Alt+Tab 跨工作区预览窗口，画面等比居中放入统一的 16∶9 圆角底板，四边至少留 8 个逻辑像素。Super+Tab 按应用图标分组。
 
-四指下滑和当前窗口截图共用 `switch/focus.h`。只接受活动工作区上的唯一激活窗口，允许固定到所有工作区的窗口。后台全屏、已最小化的窗口不参与选择。工作区切换尚未完成、窗口状态不全或多个候选并存时不操作。可用 `bash tests/input-memory.sh --swipe` 在隔离桌面验证空工作区、前台和重复下滑。
+四指下滑、输入法状态记忆和当前窗口截图共用 `switch/focus.h`。只接受活动工作区上的唯一激活窗口，允许固定到所有工作区的窗口。后台全屏、已最小化的窗口不参与选择。工作区切换尚未完成、窗口状态不全或多个候选并存时不操作。可用 `bash tests/input-memory.sh --swipe` 在隔离桌面验证空工作区、前台和重复下滑。
 
 DAM 维护页的 `switcher` 管理已有的 `cosmic-switcher.service`，`window` 管理四指下滑最小化窗口的 `dam-window.service`，`drag` 负责独立手势模块的构建和核验。用 `dam tasks` 查看状态，用 `dam logs switcher`、`dam logs window` 或 `dam logs drag` 分别查看日志。暂停 Switcher 的登录自启后，按快捷键仍可按需启动该服务。
 
