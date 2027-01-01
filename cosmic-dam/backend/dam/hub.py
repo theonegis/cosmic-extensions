@@ -211,6 +211,8 @@ def keys(home):
         section, key = '跨屏移动', '方向键'
         if group=='digits':
             section, key = '工作区', '0–9'
+        elif group=='fullscreen':
+            section, key = '工作区', 'F'
         elif group in shortcuts.WINDOW_KEYS:
             section = '窗口位置'
         elif group in shortcuts.SHOT_KEYS:

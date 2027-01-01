@@ -192,6 +192,7 @@ dam enable scan
 | 单按 Super、Super + / | 禁用 |
 | Super + Space | 自定义 Launcher（App Grid） |
 | Alt + Space | 自定义 Search Light |
+| Super + F | 全屏当前窗口并独占工作区，再按退出全屏 |
 | Super + Q / H / M | 关闭当前窗口 / 最小化 / 最大化或恢复 |
 | Ctrl + Space | Fcitx 5 切换输入法，保留 Caps 短按映射 |
 | Super + E / A / B | Bennu 文件管理器 / 工作区概览 / Google Chrome |
@@ -200,6 +201,10 @@ dam enable scan
 | Alt + Tab | 安装 Switcher 后显示窗口预览，否则按固定顺序切换 |
 | Super + S | 交互式截图 |
 | Super + Ctrl + S / Super + Alt + S | 当前屏幕截图 / 当前窗口截图 |
+
+Super+F 使用 COSMIC 的 `Fullscreen` 动作。已有个人清单可在「快捷键 → 工作区」启用，或运行 `dam hub keys fullscreen Fullscreen`。DAM 的 `dam-window.service` 监听全屏状态变化，应用自行进入全屏时也会移到同一显示器末尾的空白工作区。COSMIC 自动补充空白工作区，不固定工作区。关闭快捷键只会取消按键绑定。
+
+退出全屏时，如果原工作区仍在同一显示器、没有其他全屏窗口，且用户没有把窗口移到别处，DAM 会将它送回原处。若原工作区已被系统回收，窗口留在当前位置。服务重启后不移动已有全屏窗口。跨工作区固定的窗口不参与，缺少 COSMIC 窗口管理协议 v4 时只执行原生全屏。
 
 Super+E 使用 `bennu --show`，未运行时启动，已有窗口时将其带到前台。Super+Enter 沿用个人 Warp 启动器。新系统需单独安装 Bennu、Warp、Chrome、App Grid 和 Search Light。Ctrl+Space 由 Fcitx 5 处理，DAM 在快捷键页只显示状态，不注册同名 COSMIC 动作。
 

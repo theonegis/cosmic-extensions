@@ -117,6 +117,22 @@ class ShortcutTests(unittest.TestCase):
                 self.assertNotIn((frozenset(['Ctrl','Shift']),key),data)
         self.assertEqual(len([r for r in hub.keys(self.home) if r['group']=='窗口位置']),2)
 
+    def test_fullscreen_only_changes_super_f(self):
+        from dam import hub
+        maintain(self.home)
+        key=(frozenset(['Super']),'f')
+        def others(p):
+            return {k:v[0] for k,v in parse(p.read_text()).items() if k!=key}
+        before={p:others(p) for p in (self.dest,self.home/PROFILE)}
+        for mode in ('Disable','Fullscreen'):
+            configure(self.home,'fullscreen',mode)
+            for p,original in before.items():
+                after=parse(p.read_text())
+                self.assertEqual(group_mode(after,'fullscreen'),mode)
+                self.assertEqual(after[key][0],(mode,))
+                self.assertEqual(others(p),original)
+        self.assertTrue(any(r['title']=='Super + F' for r in hub.keys(self.home)))
+
     def test_output_and_number_actions(self):
         data = parse(POLICY)
         self.assertEqual(len(parse(group_policy('all','recommended'))), 22)

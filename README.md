@@ -8,6 +8,8 @@
 
 DAM 通过 input-remapper 将 `Super+C`、`Super+V` 分别映射为 `Ctrl+Shift+C`、`Ctrl+Shift+V`，具体操作取决于当前应用。
 
+`Super+F` 切换当前窗口全屏。DAM 把进入全屏的窗口送到同屏独立工作区，应用自行全屏也适用。退出后优先返回仍可用的原工作区。
+
 Super+E 调用官方 Bennu 文件管理器。DAM 不再构建 Bennu，COSMIC Files 的桌面图标维护可单独保留。
 
 在 **DAM → 快捷键** 按组自定义窗口位置、跨屏操作和截图。Super+方向键贴边或调整平铺排列。Super+Shift+方向键每次微移浮动窗口 8 个逻辑像素，按住连续移动，保持窗口尺寸。Super+S 打开交互截图，Super+Ctrl+S 截取当前屏幕，Super+Alt+S 截取当前窗口。配合方向键，Super+Ctrl 移动光标，Super+Alt 移动窗口，Ctrl+Alt 同时移动两者。Super+0 到 Super+9 切换第 1 到第 10 个已有工作区。

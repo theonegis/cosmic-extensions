@@ -36,6 +36,7 @@
     (modifiers: [Alt], key: "space"): Spawn("@HOME@/.local/bin/cosmic-search-light"),
     (modifiers: [Alt], key: "Tab"): Spawn("/usr/bin/systemctl --user kill --kill-whom=main --signal=USR1 dam-window.service"),
     (modifiers: [Super], key: "h"): Minimize,
+    (modifiers: [Super], key: "f"): Fullscreen,
     (modifiers: [Super], key: "e"): Spawn("bennu --show"),
     (modifiers: [Super], key: "a"): System(WorkspaceOverview),
     (modifiers: [Super], key: "b"): Spawn("google-chrome-stable"),

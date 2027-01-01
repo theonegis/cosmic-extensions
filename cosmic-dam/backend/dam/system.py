@@ -22,7 +22,7 @@ TASKS = {
     'grid': ('应用网格','cosmic-app-grid','Super+Space 打开网格，停用常驻后仍可按快捷键唤起'),
     'light': ('Search Light','cosmic-search-light','Alt+Space 打开搜索，停用常驻后仍可按快捷键唤起'),
     'switcher': ('应用与窗口预览','cosmic-switcher','Alt+Tab 等比预览所有工作区的窗口，Super+Tab 按应用图标切换'),
-    'window': ('窗口操作','dam-window','四指下滑最小化焦点窗口，保留当前工作区的窗口循环接口'),
+    'window': ('窗口操作','dam-window','全屏独占工作区，四指下滑最小化焦点窗口，支持当前工作区内循环切换'),
     'keyboards': ('外接键盘映射', 'dam-keyboards', 'USB 和蓝牙键盘的 Caps 长短按、Alt+Tab 循环窗口和 Super+Tab 切换应用'),
     'caps': ('Caps 输入法切换', 'dam-caps', '内置键盘短按切换输入法，长按 300 毫秒切换大小写，保护窗口切换组合键'),
     'shortcuts': ('系统快捷键', 'dam-shortcuts', '配置变化时恢复清单中的按键，无周期轮询'),
