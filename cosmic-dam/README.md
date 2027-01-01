@@ -40,6 +40,8 @@ python3 -B install.py
 
 任务和配置由 `dam` 处理。窗口不自行修改系统文件，不会在打开页面时编译扩展。系统级操作可能请求授权。桌面组件及专项修复需要先安装对应扩展。终端界面可用 `dam tui` 打开。
 
+启用新版 [DAM Greeter](../dam-greeter/) 后，「自动维护 → COSMIC 主题」会以默认桌面用户身份同步登录配色，无需常驻进程。登录器与锁屏各自独立。
+
 ## 检查
 
 构建后运行 `python3 -B -m unittest` 验证入口清理。运行 `./test.sh` 在临时用户目录、Xvfb 和独立会话总线上切换七个页面，并验证常用应用数和快捷键更改。需要两个并排的仓库、Xvfb、xauth、xwininfo、libXtst 和 dbus-run-session。设置 `DAM_TEST_SCALE=2` 可测试双倍缩放。可用 `DAM_TEST_IMAGES` 指向已有目录保存测试截图，需要 ImageMagick。

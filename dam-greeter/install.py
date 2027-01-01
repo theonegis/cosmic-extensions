@@ -40,13 +40,38 @@ def write(path,data,mode):
     os.replace(f.name,path)
 
 
+def install_frontend(binary, user):
+    # Only the palette can be updated by the desktop account. The directory
+    # and executable stay root-owned. Never run a candidate frontend as root.
+    greeter = pwd.getpwnam('cosmic-greeter')
+    with tempfile.TemporaryDirectory(dir=BASE) as tmp:
+        stage = Path(tmp)
+        stage.chmod(0o711)
+        exe = stage/'dam-greeter'
+        colors = stage/'palette'
+        write(exe,binary,0o755)
+        write(colors,b'',0o640)
+        os.chown(colors,user.pw_uid,greeter.pw_gid)
+        def run(account, flag):
+            sp.run(['/usr/sbin/runuser','-u',account.pw_name,'--','/usr/bin/env','-i',
+                    'HOME='+account.pw_dir,'PATH=/usr/bin:/bin',exe,flag],
+                   cwd='/',check=True,timeout=10)
+        run(user,'--sync-theme')
+        run(greeter,'--check')
+        if colors.stat().st_size != 7:
+            raise ValueError('配色不完整，未更新')
+        for path in (colors,exe):
+            os.replace(path,BASE/path.name)
+
+
 def main():
     cli=argparse.ArgumentParser()
     action=cli.add_mutually_exclusive_group()
     action.add_argument('--apply',action='store_true')
+    action.add_argument('--update-theme',action='store_true')
     action.add_argument('--restore',action='store_true')
     args=cli.parse_args()
-    if args.apply or args.restore:
+    if args.apply or args.restore or args.update_theme:
         if os.geteuid()!=0:
             raise SystemExit('需要管理员权限')
     if CONF.is_symlink() or BASE.is_symlink():
@@ -65,9 +90,21 @@ def main():
     user=pwd.getpwuid(int(os.environ.get('SUDO_UID',os.getuid())))
     if user.pw_uid==0:
         raise SystemExit('请从桌面用户终端使用 sudo')
-    data={name:(ROOT/'build'/name).read_bytes() for name in ['dam-greeter','wallpaper.jpg']}
+    binary=(ROOT/'build/dam-greeter').read_bytes()
+    if not binary.startswith(b'\x7fELF'):
+        raise ValueError('缺少有效程序')
+    if args.update_theme:
+        if (command!=ENTRY or tomllib.loads(text)['default_session'].get('user')!='cosmic-greeter'
+                or BASE.stat().st_uid or BASE.stat().st_mode & 0o022
+                or (BASE/'user').read_text().strip()!=user.pw_name
+                or not (BASE/'wallpaper.jpg').is_file()):
+            raise ValueError('仅支持当前用户已启用的 DAM Greeter')
+        install_frontend(binary,user)
+        print('登录配色已更新，保留当前壁纸、默认用户和登录命令。')
+        return
+    data={'wallpaper.jpg':(ROOT/'build/wallpaper.jpg').read_bytes()}
     data.update(start=(ROOT/'start').read_bytes(),user=(user.pw_name+'\n').encode())
-    if not data['wallpaper.jpg'].startswith(b'\xff\xd8') or not data['dam-greeter'].startswith(b'\x7fELF'):
+    if not data['wallpaper.jpg'].startswith(b'\xff\xd8'):
         raise ValueError('缺少有效程序或壁纸')
     if command!=ENTRY:
         sp.run(['/usr/bin/python3','-I','-B',RETIRE],check=True)
@@ -79,8 +116,9 @@ def main():
     BASE.mkdir(mode=0o755,exist_ok=True)
     if BASE.stat().st_uid or BASE.stat().st_mode & 0o022:
         raise ValueError('非管理员独占目录')
+    install_frontend(binary,user)
     for name,payload in data.items():
-        write(BASE/name,payload,0o755 if name in ('start','dam-greeter') else 0o644)
+        write(BASE/name,payload,0o755 if name=='start' else 0o644)
     sp.run(['/usr/sbin/runuser','-u','cosmic-greeter','--',BASE/'dam-greeter','--check'],check=True,cwd='/')
     if command!=ENTRY:
         if CONF.read_text()!=text:

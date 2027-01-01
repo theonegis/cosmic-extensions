@@ -8,6 +8,19 @@
 - `prepare.py` 以普通用户读取 COSMIC 当前明暗模式的统一壁纸，导出一份去除元数据的模糊 JPEG。登录时只读这份静态图片，输入框使用高对比度半透明背景。更换壁纸后重新生成并安装，系统登录界面不会实时访问家目录。
 - 登录前端与系统原版分开安装。旧的 US 标签程序和维护任务在迁移时按安装记录校验、清理。标准字体和光标维护继续独立运行。DAM 性能维护及登录前检查会验证程序能启动、能枚举 COSMIC 会话。管理员安装的程序需手动更新。检查失败时启动脚本尝试调用发行版登录器。
 
+## 跟随桌面配色
+
+登录界面使用安装时指定的默认账号上次同步的 COSMIC 配色。DAM 的「COSMIC 主题」任务监听明暗模式、强调色和背景色。桌面用户运行 `dam-greeter --sync-theme`，将模式和两组 RGB 共 7 字节写入安装目录中的 `palette`。该文件归默认用户所有，由登录器账号所在组读取。目录和程序仍由管理员管理。登录器不读取用户家目录，也不接受外部 CSS。切换用户名时保持同一套配色，锁屏不受影响。
+
+密码框、用户切换和桌面选择使用半透明底色。登录箭头、选区和菜单选中项根据强调色的相对亮度选用黑色或白色前景。配色文件无效时使用 GTK 主题。壁纸的模糊程度独立于配色。更换桌面主题后留出数秒等待同步，下一次启动登录界面时生效。关闭 DAM 的主题维护后，可用桌面账号手动执行 `/usr/local/lib/dam-greeter/dam-greeter --sync-theme`。
+
+已经启用本前端时，在本目录更新 Release 程序和配色即可。此操作不运行 `prepare.py`，不覆盖已安装的壁纸、默认用户、启动脚本或 greetd 配置。自动同步需同时更新 [DAM 后端](../cosmic-dam/)。
+
+```bash
+./build.sh
+sudo /usr/bin/python3 -I -B "$PWD/install.py" --update-theme
+```
+
 ## 构建和验证
 
 需要 GTK 4.12 或更新版本的开发文件、Rust 2024 工具链、ImageMagick 和 Python 3.11 或更新版本。以下命令在本目录执行。用户名、壁纸和截图留在本机。
@@ -19,12 +32,12 @@ python3 -B prepare.py                   # 也可传入一张本地壁纸的路�
 python3 -I -B install.py                # 不写系统
 cargo test --locked --release
 python3 -B -m unittest discover -s tests
-bash tests/mock.sh
+for theme in light dark fallback; do TEST_THEME=$theme bash tests/mock.sh; done
 ```
 
 安装后可运行 `/usr/local/lib/dam-greeter/dam-greeter --check-avatar` 检查默认账号。返回值 1 表示将使用山景，不影响登录。
 
-图形测试使用 Xvfb、xwininfo、XTest、Pillow、独立 D-Bus 会话和嵌套系统合成器。测试使用虚构账号及临时 Unix 套接字，模拟认证失败、重试、切换账号和交接。不会调用真实 PAM。预览保存在 `build/greeter.png`。真实冷启动、认证和指纹等仍需实际登录验证。
+图形测试使用 Xvfb、xwininfo、XTest、Pillow、独立 D-Bus 会话和嵌套系统合成器。测试使用虚构账号及临时 Unix 套接字，模拟认证失败、重试、切换账号和交接。不会调用真实 PAM。测试会检查明暗模式切换、配色记录和按钮实际像素。最后一次运行的预览保存在 `build/greeter.png`。真实冷启动、认证和指纹等仍需实际登录验证。
 
 ## 安装与恢复
 

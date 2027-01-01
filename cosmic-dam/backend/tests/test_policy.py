@@ -17,6 +17,21 @@ class TestPolicy(unittest.TestCase):
         (cfg/'profile.toml').write_bytes((DATA.parent/'profile.toml').read_bytes())
         self.p=Policy(self.home)
 
+    def test_greeter_palette_sync(self):
+        # Stop before icon policy. Never run the installed greeter during a test.
+        kit=self.home/'kit'
+        kit.mkdir()
+        (kit/'dam-greeter').touch()
+        self.p.a['icons']='invalid/name'
+        with patch('dam.performance.GREETER',kit), patch('pathlib.Path.home',return_value=self.home), patch('dam.policy.run') as run:
+            with self.assertRaises(ValueError):
+                self.p.theme()
+            run.assert_not_called()
+            (kit/'palette').touch()
+            with self.assertRaises(ValueError):
+                self.p.theme()
+            run.assert_called_once_with(kit/'dam-greeter','--sync-theme',timeout=5)
+
     def test_dock_menu_inset(self):
         # cosmic-app-list pads MenuItem by one logical pixel on all sides.
         theme=(DATA/'corner_radii').read_text()

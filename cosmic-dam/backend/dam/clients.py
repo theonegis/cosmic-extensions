@@ -42,7 +42,7 @@ def build(project, name, local, stage):
     folder = project.name
     check = ['git','status','--porcelain','--',folder]
     if folder == 'cosmic-dam' and name == 'dam-gui':
-        check.append('cosmic-overlays/src/theme.rs')
+        check.extend(['cosmic-overlays/src/theme.rs', 'cosmic-overlays/src/palette.rs'])
     if folder == 'cosmic-panel-frost':
         check.append('blur-app-shell/native/src/wire.rs')
     if folder == 'cosmic-shell-kit':

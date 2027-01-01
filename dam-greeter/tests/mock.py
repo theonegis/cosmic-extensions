@@ -11,7 +11,16 @@ import socket,struct,json
 from PIL import ImageGrab
 def snap(name):
     time.sleep(.6)
-    ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).save("build/"+name+".png")
+    image=ImageGrab.grab(xdisplay=os.environ["DISPLAY"])
+    image.save("build/"+name+".png")
+    mode=os.getenv('TEST_THEME','light')
+    if name=='greeter' and mode in ('light','dark'):
+        # Inspect the arrow button and empty space in the field in the 1280x800 fixture.
+        accent=(25,148,101) if mode=='light' else (246,221,106)
+        pixel=image.getpixel((750,500))
+        assert max(abs(a-b) for a,b in zip(pixel,accent))<=2, pixel
+        field=image.getpixel((680,510))
+        assert min(field)>180 if mode=='light' else max(field)<70, field
 def send():
     for k in [38,56,54,36]:
         for down in (1,0):

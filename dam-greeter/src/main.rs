@@ -1,5 +1,6 @@
 mod avatar;
 mod session;
+mod theme;
 use greetd_ipc::{AuthMessageType as Auth, Request, Response};
 use gtk::{Align::*, Orientation::*, gdk, gio, glib, prelude::*};
 use std::{
@@ -178,7 +179,7 @@ fn open(app: &gtk::Application, base: &std::path::Path, user: &str) {
         .expect("greetd unavailable");
     let display = gdk::Display::default().expect("Wayland");
     let css = gtk::CssProvider::new();
-    css.load_from_string(include_str!("style.css"));
+    css.load_from_string(&theme::style(&base.join("palette")));
     gtk::style_context_add_provider_for_display(
         &display,
         &css,
@@ -255,12 +256,17 @@ fn open(app: &gtk::Application, base: &std::path::Path, user: &str) {
         .width_request(20)
         .height_request(20)
         .build();
-    arrow.set_draw_func(|_, c, w, h| {
+    arrow.set_draw_func(|area, c, w, h| {
         c.translate(w as f64 / 2., h as f64 / 2.);
         c.set_line_width(1.8);
         c.set_line_cap(gtk::cairo::LineCap::Round);
         c.set_line_join(gtk::cairo::LineJoin::Round);
-        c.set_source_rgb(1., 1., 1.);
+        let color = area.color();
+        c.set_source_rgb(
+            color.red().into(),
+            color.green().into(),
+            color.blue().into(),
+        );
         c.move_to(-6., 0.);
         c.line_to(6., 0.);
         c.move_to(1., -5.);
@@ -339,6 +345,13 @@ fn main() {
     }
     let base = env::current_exe().unwrap().parent().unwrap().to_path_buf();
     let mode = env::args().nth(1);
+    if mode.as_deref() == Some("--sync-theme") {
+        if let Err(e) = theme::sync(&base.join("palette")) {
+            eprintln!("主题同步失败，保留现有配色。{e}");
+            std::process::exit(1);
+        }
+        return;
+    }
     if mode.as_deref() == Some("--check-avatar") {
         let user = env::args()
             .nth(2)

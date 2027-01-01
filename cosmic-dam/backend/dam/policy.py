@@ -16,7 +16,7 @@ VARIANTS += ['CosmicThemeBundle.cosmic-light.' + v for v in ('Theme','Builder')]
 USER = {
     'fonts': ('字体与回退','中英文统一 OPPO Sans，等宽 Maple Mono NF CN'),
     'cursor': ('光标与手势入口','Bibata、光标尺寸及三指拖动加载脚本'),
-    'theme': ('COSMIC 主题','Colloid Tabler 图标、系统圆角和父主题资源'),
+    'theme': ('COSMIC 主题','图标、系统圆角和 DAM 登录配色'),
     'flatpak': ('Flatpak 外观','字体和图标配置'),
     'app-profiles': ('应用专项配置','QQ、腾讯会议、ChatGPT、Aurora PDF 和 WordCraft'),
     'fcitx': ('Fcitx 基础环境','开机启动、输入法顺序、按应用记忆和输入环境'),
@@ -172,6 +172,12 @@ class Policy:
         self.write(launcher, script, 0o755)
 
     def theme(self):
+        # Only the installed default account owns this bounded color record.
+        from .performance import GREETER
+        cache = GREETER/'palette'
+        if (self.h == Path.home() and cache.is_file() and not cache.is_symlink()
+                and cache.stat().st_uid == os.getuid() and (GREETER/'dam-greeter').is_file()):
+            run(GREETER/'dam-greeter', '--sync-theme', timeout=5)
         icon = self.a['icons']
         if icon != 'Colloid':
             if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9._ -]*', icon) or not any(

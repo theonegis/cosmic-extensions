@@ -1,21 +1,24 @@
-window {background:#142b42; font-family:"OPPO Sans","Noto Sans CJK SC", sans-serif; color:white;}
-.shade {background-image:linear-gradient(to bottom,rgba(5,18,37,.13),rgba(6,22,37,.37) 48%,rgba(3,13,29,.46));}
-label {color:#fff;text-shadow:0 1px 5px rgba(1,12,26,.6);}
+window {background:@glass; font-family:"OPPO Sans","Noto Sans CJK SC",sans-serif; color:white;}
+.shade {background-image:linear-gradient(to bottom,alpha(black,0.24),alpha(black,0.38) 48%,alpha(black,0.46));}
+label {color:white;text-shadow:0 1px 5px alpha(black,0.88),0 0 2px alpha(black,0.65);}
 .time {font-size:76px; font-weight:600; letter-spacing:-3px;}
 .date {font-size:19px; font-weight:500;}
 .user {font-size:24px;font-weight:600;margin:10px 0 14px;}
-.field {border-radius:24px; padding:4px 5px 4px 16px; background:rgba(244,249,255,.86); border:1px solid rgba(255,255,255,.7);box-shadow:0 4px 16px rgba(3,11,25,.17);}
-.field:focus-within {box-shadow:0 0 0 2px rgba(227,245,255,.42),0 4px 16px rgba(3,11,25,.22);}
-.field entry,.field passwordentry,.field text {border:0;margin:0;padding:0;outline:none;background:none;box-shadow:none;color:#102739;caret-color:#102739;font-size:15px;}
-.field placeholder {color:#304558; opacity:1;}
-.field selection {color:white;background:#245a8d;}
-button,dropdown button {border-radius:24px;background:rgba(16,30,51,.50);border:1px solid rgba(255,255,255,.28);color:white;box-shadow:none;padding:4px 14px; min-height:28px; font-size:14px;}
-button:hover, dropdown button:hover {background:rgba(31,52,74,.84);}
-button.submit {padding:0;min-width:32px; min-height:32px; background:#254564; border:none;}
-button.submit:hover {background:#0f5993;}
-button.switch {background:none;border-color:transparent;font-size:14px;}
-button.switch:hover {background:rgba(16,30,51,.4);}
-popover contents {background:#183349; color:white; padding:6px; border-radius:16px;}
-popover row {border-radius:10px; padding:5px;}
-popover row:selected {background:#375777;}
+.field,button,dropdown button {border-radius:24px;background:alpha(@glass,0.9);border:1px solid alpha(white,0.42);box-shadow:0 4px 16px alpha(black,0.17);}
+.field {padding:4px 5px 4px 16px;}
+.field:focus-within {box-shadow:0 0 0 2px alpha(@accent,0.78),0 4px 16px alpha(black,0.22);}
+.field entry,.field passwordentry,.field text {border:0;margin:0;padding:0;outline:none;background:none;box-shadow:none;color:@ink;caret-color:@ink;font-size:15px;}
+.field placeholder {color:mix(@ink,@glass,0.19);opacity:1;text-shadow:none;}
+.field selection {color:@mark;background:@accent;}
+button,dropdown button {padding:4px 14px;min-height:28px;font-size:14px;}
+button,button label,dropdown button,dropdown label,popover label {color:@ink;text-shadow:none;}
+button:hover,dropdown button:hover,popover row:hover {background:mix(@glass,@accent,0.12);}
+button.submit {padding:0;min-width:32px;min-height:32px;background:@accent;border:none;box-shadow:inset 0 0 0 1px alpha(@ink,0.16);}
+button.submit:hover {box-shadow:0 0 0 3px alpha(@accent,0.3);}
+button.submit,button.submit > * {color:@mark;}
+button.switch {border-color:transparent;font-size:14px;}
+popover contents {background:@glass;color:@ink;padding:6px;border-radius:16px;}
+popover row {border-radius:10px;padding:5px;}
+popover row:selected {background:@accent;color:@mark;}
+popover row:selected label {color:@mark;}
 .notice {font-size:15px;font-weight:500;}
