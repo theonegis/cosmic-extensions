@@ -77,17 +77,38 @@ class ClientTests(TestCase):
         data=b'#!/bin/sh\nexit 0\n'
         (project/'cosmic-notifications').write_bytes(data)
         target=self.local/'bin/cosmic-notifications'
-        clients.banner_entry(self.local,project)
+        clients.session_entry(self.local,project,'cosmic-notifications','banners','cosmic-notifications')
         self.assertFalse(target.exists())
         kit.mkdir(parents=True)
         (kit/'banners').write_text(clients.digest(data))
-        clients.banner_entry(self.local,project)
+        clients.session_entry(self.local,project,'cosmic-notifications','banners','cosmic-notifications')
         self.assertEqual(target.read_bytes(),data)
         target.write_bytes(b'custom')
         with self.assertRaisesRegex(ValueError,'保留'):
-            clients.banner_entry(self.local,project)
+            clients.session_entry(self.local,project,'cosmic-notifications','banners','cosmic-notifications')
         self.assertEqual(target.read_bytes(),b'custom')
         self.assertNotIn('notifications',hub.PATCHES)
+
+    def test_stock_panel_launcher_and_client(self):
+        project=self.root/'cosmic-panel-frost'
+        project.mkdir()
+        launcher=b'#!/bin/sh'
+        (project/'launcher').write_bytes(launcher)
+        stamps=self.local/'lib'/project.name
+        stamps.mkdir(parents=True)
+        (stamps/'launcher').write_text(clients.digest(launcher))
+        entry=self.local/'bin/cosmic-panel'
+        binary=entry.with_name(project.name)
+        binary.write_bytes(b'broken')
+        (stamps/'binary').write_text(clients.digest(binary.read_bytes()))
+        with mock.patch.object(clients,'build',return_value=Path('/usr/bin/true')):
+            clients.maintain(self.local,self.root)
+        self.assertEqual(entry.read_bytes(),launcher)
+        self.assertEqual((stamps/'binary').read_text(),clients.digest(binary.read_bytes()))
+        entry.write_bytes(b'custom')
+        with self.assertRaisesRegex(ValueError,'保留'):
+            clients.maintain(self.local,self.root)
+        self.assertEqual(entry.read_bytes(),b'custom')
 
     def test_dispatch_and_categories(self):
         versions = {'wps-office':'installed\t1','libgtk-4-1:amd64':'installed\t1'}

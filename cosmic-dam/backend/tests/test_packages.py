@@ -27,7 +27,7 @@ class TestDispatch(TestCase):
             root = Path(tmp)
             p.publish({'pipewire-bin':'installed\t1'}, 1, root)
             self.assertEqual(p.publish({'pipewire-bin':'installed\t2'}, 2, root), ['privacy'])
-            self.assertEqual(set(p.publish({'pipewire-bin':'installed\t2','cosmic-panel':'installed\t1'},3,root)), {'panel','privacy','clients'})
+            self.assertEqual(set(p.publish({'pipewire-bin':'installed\t2','cosmic-panel':'installed\t1'},3,root)), {'privacy','clients'})
 
     def test_notification_updates_use_clients(self):
         with tempfile.TemporaryDirectory() as tmp:

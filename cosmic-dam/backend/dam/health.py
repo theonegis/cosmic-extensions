@@ -14,7 +14,7 @@ from .engine import put
 HOME = Path.home()
 STATE = HOME/'.local/state/desktop-appearance-manager'
 AUTO = HOME/'.local/lib/cosmic-auto-build'
-FLAGS = {'comp': ['disable-blur-app-shell'], 'panel': ['disable-cosmic-panel-ime'],
+FLAGS = {'comp': ['disable-blur-app-shell'],
          'files': ['disable-cosmic-quicklook','disable-cosmic-files-window']}
 LABELS = {'apply':'应用', 'upstream':'上游源码已包含', 'tested':'原版对照通过',
           'off':'未启用', 'unknown':'待核验'}
@@ -185,7 +185,7 @@ def markdown(data):
         lines.extend(f'- {name}　{result}' for name,result in data['native_checks'].items())
         lines.append('')
     lines += ['## 维护与恢复','', '本次检查符合归档条件的补丁　'+('、'.join(data['eligible']) or '无'),
-              '', '运行 `dam inventory` 查看文件清单，`dam snapshots` 查看恢复点。出现未就绪时先查看 `dam logs clients`、`dam logs panel` 或 `dam logs files`。','','## 维护任务','']
+              '', '运行 `dam inventory` 查看文件清单，`dam snapshots` 查看恢复点。出现未就绪时先查看 `dam logs clients` 或 `dam logs files`。','','## 维护任务','']
     for k,v in data['tasks'].items():
         lines.append(f"- {system.TASKS[k][0]}（{k}）　{v}")
     lines.extend(['','## 当前软件包',''])

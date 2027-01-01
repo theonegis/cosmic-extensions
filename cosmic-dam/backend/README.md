@@ -103,13 +103,9 @@ DAM 跟踪面板、PipeWire、WirePlumber、Portal、systemd 和 Flatpak 的版�
 
 ## 软件包更新与补丁状态
 
-用 `dam patches` 只读查看合成器、面板和文件窗口的构建记录。它会检查安装包、配方、二进制和启动开关。此处显示下一次启动会使用的版本，已打开的窗口不会切换。用 `dam logs drag` 查看独立手势模块的链接验证。
+用 `dam patches` 只读查看合成器和文件窗口的构建记录。它会检查安装包、配方、二进制和启动开关。此处显示下一次启动会使用的版本，已打开的窗口不会切换。用 `dam logs drag` 查看独立手势模块的链接验证。
 
-以独立磨砂、Shell Kit（含横幅）、Bennu 和独立 WPS 候选窗均已启用的配置为例，按需要改动并重编的上游软件包统计，共一组。系统安装目录中的原版文件保持不变。
-
-| 上游软件包 | DAM 任务 | 当前仍依赖修改的功能 |
-| --- | --- | --- |
-| `cosmic-panel` | `panel` | 嵌入式小程序的文字输入转发、弹窗首帧等待。天气可在原版面板上另开管理窗口 |
+使用独立磨砂、原版面板与 Panel Frost、Shell Kit、Bennu 及独立 WPS 候选窗，停用 COSMIC Files 窗口补丁时，无需修改和重编任何上游系统组件。
 
 `files` 的任务可以保持启用，关闭普通文件窗口开关后会跳过构建。独立桌面图标继续运行。独立磨砂使用原版 `cosmic-comp`，旧合成器补丁不在这套配置的维护队列中。WPS 窗口样式和光标是运行时加载的自研模块，候选窗使用 Fcitx 插件。微信数字与表情使用字体适配。它们都不需要改动相应应用源码。
 
@@ -314,7 +310,7 @@ DAM 维护页的 `switcher` 管理已有的 `cosmic-switcher.service`，`window`
 
 ### 顶栏弹窗和中文输入
 
-`cosmic-local-build@panel` 维护 COSMIC 面板的 Wayland 中文输入和弹窗首帧。先安装本仓库的 [COSMIC Panel IME](https://github.com/theonegis/cosmic-extensions/tree/main/cosmic-panel-ime)，再按 [COSMIC Auto Build](https://github.com/theonegis/cosmic-extensions/tree/main/cosmic-auto-build) 的说明同步补丁。系统包变更会触发检查，另有登录后的错峰检查和每六小时的补查。用 `dam run panel` 立即检查，`dam logs panel` 查看结果。成功后在面板下次启动时加载，维护不会主动重载面板或清空通知。失败时下次启动使用系统面板并等待重试。
+[Panel Frost](../../cosmic-panel-frost/) 让原版面板收到弹窗内容后再应用磨砂。天气管理城市时在独立窗口使用中文输入。DAM「常驻功能」管理扩展开关，`dam run clients` 检查依赖和启动入口，`dam logs clients` 查看结果。维护不会重启面板或清空通知。
 
 ### 合成器与用户扩展
 
@@ -330,7 +326,7 @@ DAM 维护页的 `switcher` 管理已有的 `cosmic-switcher.service`，`window`
 
 | 项目 | 判定依据与保留内容 |
 | --- | --- |
-| COSMIC 合成器、面板、文件管理器 | 由 cosmic-auto-build 逐个检查正反向补丁，文件默认打开方式另有行为测试。不同写法的等效修复不一定能识别 |
+| 可选的 COSMIC Files 窗口 | 由 cosmic-auto-build 逐个检查正反向补丁，文件默认打开方式另有行为测试。不同写法的等效修复不一定能识别 |
 | 微信 | HarfBuzz 验证独立数字、十个键帽和 Emoji 组合。只有官方字体满足要求且 Fontconfig 匹配通过，才停止引用私有 Emoji 字体。保留中文、英文和输入法配置。此项不推测闭源编辑器内部行为 |
 | 通知横幅 | 自研客户端通过用户级会话入口与原版面板协议工作。缺失入口按安装摘要恢复，保留手动修改。升级时不再下载或编译通知服务源码 |
 | 触控板手势 | `drag` 验证独立模块与系统 libinput 的链接、三指拖动及四指方向判定。四指横滑切换工作区，上滑打开总览，下滑最小化当前窗口 |

@@ -8,8 +8,6 @@ RECIPES = {
         '/bin/sh %h/.local/lib/desktop-appearance-manager/maintain-files'),
     'desktop-repair@wechat': (('wechat', 'fonts-noto-color-emoji', 'libfontconfig1:amd64'),
         '%h/.local/lib/desktop-repair/maintain wechat'),
-    'cosmic-local-build@panel': (('cosmic-panel',),
-        '/usr/bin/python3 -B %h/.local/lib/cosmic-auto-build/maintain.py panel'),
     'cosmic-local-build@fcitx-wps': (FCITX + (
         'libxcb1:amd64', 'libxcb-xinerama0:amd64', 'libpango-1.0-0:amd64',
         'libpangocairo-1.0-0:amd64', 'libcairo2:amd64'),

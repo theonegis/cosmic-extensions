@@ -140,7 +140,7 @@ X-CosmicApplet=true
 X-NotificationsApplet=true
 """)
     with open(root/'build/banner-panel.log','w') as log:
-        p=subprocess.Popen(['/usr/bin/cosmic-panel'],pass_fds=[client.fileno()],
+        p=subprocess.Popen([os.environ.get('TEST_PANEL','/usr/bin/cosmic-panel')],pass_fds=[client.fileno()],
             env=dict(os.environ,PANEL_NOTIFICATIONS_FD=str(client.fileno())),stdout=log,stderr=log)
         client.close()
         try:

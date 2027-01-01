@@ -6,9 +6,8 @@ if [[ ${1:-} != --inside ]];then
     d=$(mktemp -d "$PWD"/build/display-XXXXXXXX)
     echo "$d"
     export XDG_RUNTIME_DIR="$d" XDG_DATA_HOME="$d/data" XDG_CONFIG_HOME="$d/config" XDG_CACHE_HOME="$d/cache" XDG_STATE_HOME="$d/state"
-    export PIPEWIRE_RUNTIME_DIR="$d" TEST_PANEL="${TEST_PANEL:-$HOME/.local/lib/cosmic-panel-ime/cosmic-panel}"
-    mkdir -p "$d/.local/lib/blur-app-shell" "$d/data/applications"
-    cp "${TEST_COMP:-$HOME/.local/lib/blur-app-shell/cosmic-comp}" "$d/.local/lib/blur-app-shell/"
+    export PIPEWIRE_RUNTIME_DIR="$d" TEST_PANEL="${TEST_PANEL:-/usr/bin/cosmic-panel}"
+    mkdir -p "$d/data/applications"
     export HOME="$d" COSMIC_BACKEND=winit LIBGL_ALWAYS_SOFTWARE=1 XDG_CURRENT_DESKTOP=COSMIC LANG=zh_CN.UTF-8
     deps=$PWD/../blur-app-shell/build/deps/usr
     export PATH="${CARGO_TARGET_DIR:-$PWD/target}/release:$deps/bin:/usr/bin:/bin" LD_LIBRARY_PATH="$deps/lib/x86_64-linux-gnu"
@@ -37,7 +36,7 @@ Exec=$d/fixture
 Type=Application
 Icon=utilities-system-monitor
 END
-"$d/.local/lib/blur-app-shell/cosmic-comp" --no-xwayland >"$d/comp.log" 2>&1 & comp=$!
+"${TEST_COMP:-/usr/bin/cosmic-comp}" --no-xwayland >"$d/comp.log" 2>&1 & comp=$!
 trap 'kill ${panel:-} "$comp" 2>/dev/null || true; wait "$comp" 2>/dev/null || true' EXIT
 sleep 2
 socket=$(find "$d" -type s -name 'wayland-*' -print -quit)

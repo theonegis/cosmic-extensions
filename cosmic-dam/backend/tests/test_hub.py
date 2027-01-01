@@ -28,7 +28,8 @@ class Hub(TestCase):
     def test_candidate_plugin_is_not_a_source_patch(self):
         self.assertEqual(hub.category('fcitx-wps'), 'auto')
         self.assertEqual(hub.category('drag'), 'auto')
-        self.assertEqual(hub.category('panel'), 'patches')
+        self.assertNotIn('panel',hub.PATCHES)
+        self.assertIn('panel-frost',hub.FLAGS)
 
     def test_panel_slots(self):
         key='local.cosmic.Privacy'

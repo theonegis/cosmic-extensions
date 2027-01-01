@@ -1,0 +1,15 @@
+[package]
+name = "cosmic-panel-frost"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+anyhow = "1"
+nix = { version = "0.31", features = ["socket","uio","poll","fs"] }
+
+
+[profile.release]
+opt-level = 2
+strip = true

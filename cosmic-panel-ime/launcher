@@ -1,8 +1,0 @@
-#!/bin/sh
-# cosmic-panel-ime
-base="$HOME/.local/lib/cosmic-panel-ime"
-if [ -x "$base/cosmic-panel" ] && [ ! -e "$HOME/.config/disable-cosmic-panel-ime" ] &&
-   [ "$(dpkg-query -W -f='${Version}' cosmic-panel)" = "$(cat "$base/version")" ]; then
-    exec "$base/cosmic-panel" "$@"
-fi
-exec /usr/bin/cosmic-panel "$@"

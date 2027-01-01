@@ -58,13 +58,12 @@ class TestMaintenance(unittest.TestCase):
         folder = self.home / ".local/bin"
         comp = folder / "cosmic-comp"
         m.atomic(comp, (SOURCE / "comp.v1.block").read_bytes()+b'exec /usr/bin/cosmic-comp "$@"', 0o755)
-        for kind in ("panel", "files"):
-            launcher = (SOURCE / (kind.split("-")[0]+".launcher")).read_bytes()
-            launcher = launcher.replace(b'   [ ! -e "$HOME/.config/disable-cosmic-files-window" ] &&\n', b'')
-            m.atomic(folder / ("cosmic-"+kind), install.previous_launcher(launcher), 0o755)
+        launcher = (SOURCE / "files.launcher").read_bytes()
+        launcher = launcher.replace(b'   [ ! -e "$HOME/.config/disable-cosmic-files-window" ] &&\n', b'')
+        m.atomic(folder / "cosmic-files", install.previous_launcher(launcher), 0o755)
         with patch.object(install, "HOME", self.home):
             updated = install.launchers()
-            self.assertEqual(len(updated), 3)
+            self.assertEqual(len(updated), 2)
             for path, data in updated.items():
                 self.assertIn(b"cosmic-stock-core", data)
                 m.atomic(path, data, 0o755)
@@ -100,35 +99,8 @@ class TestMaintenance(unittest.TestCase):
             t.binary.write_bytes(b"damaged")
             self.assertEqual(self.launch(kind), "system a b")
 
-    def test_panel_launch_and_opt_out(self):
-        t = self.fixture("panel")
-        self.assertEqual(t.binary, m.LIB / "cosmic-panel-ime/cosmic-panel")
-        self.assertEqual([p.name for p in t.patches], ["cosmic-panel-ime.patch", "popup-frame.patch"])
-        self.assertEqual(self.launch("panel"), "system a b")
-        t.maintain()
-        self.assertTrue(t.valid(full=True))
-        self.assertEqual(self.launch("panel"), "custom a b")
-        marker = self.home / ".config/disable-cosmic-panel-ime"
-        marker.parent.mkdir()
-        marker.touch()
-        self.assertEqual(self.launch("panel"), "system a b")
-        marker.unlink()
-        self.assertEqual(self.launch("panel"), "custom a b")
-
-    def test_panel_deployment(self):
-        panel = self.home / ".local/bin/cosmic-panel"
-        script = (SOURCE / "panel.launcher").read_bytes()
-        standalone = (SOURCE.parent / "cosmic-panel-ime/launcher").read_bytes()
-        with patch.object(install, "HOME", self.home):
-            self.assertEqual(install.panel_launcher(), {})
-            m.atomic(panel, b"custom launcher", 0o755)
-            self.assertEqual(install.panel_launcher(), {})
-            for existing in (standalone, script):
-                m.atomic(panel, existing, 0o755)
-                self.assertEqual(install.panel_launcher(), {panel: script})
-
-    def test_panel_patch_failure_preserves_installed_binary(self):
-        t = self.fixture("panel")
+    def test_patch_failure_preserves_installed_binary(self):
+        t = self.fixture("files")
         t.maintain()
         before = t.binary.read_bytes()
         t.patches[0].write_bytes(b"changed")
@@ -136,10 +108,11 @@ class TestMaintenance(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 t.maintain()
         self.assertEqual(t.binary.read_bytes(), before)
-        self.assertEqual(self.launch("panel"), "system a b")
+        self.assertEqual(self.launch("files"), "system a b")
         self.assertFalse(t.ready.exists())
 
     def test_desktop_is_a_standalone_client(self):
+        self.assertNotIn("panel", m.PATCHES)
         self.assertNotIn("files-applet", m.PATCHES)
         self.assertNotIn("desktop", m.RULES)
 
@@ -149,8 +122,7 @@ class TestMaintenance(unittest.TestCase):
         self.assertIn(cube, comp.patches)
         self.assertEqual(comp.patches.count(cube), 1)
         self.assertEqual(m.RULES[cube.stem][0], "功能定制")
-        for kind in ("panel", "files"):
-            self.assertNotIn(cube, m.Task(kind).patches)
+        self.assertNotIn(cube, m.Task("files").patches)
         for path in comp.patches:
             m.atomic(path, b"test")
         before = comp.inputs()
@@ -185,20 +157,20 @@ class TestMaintenance(unittest.TestCase):
             self.assertEqual(self.launch(kind), "system a b")
 
     def test_native_handoff_and_regression(self):
-        t = self.fixture("panel")
+        t = self.fixture("files")
         t.maintain()
         before = t.binary.read_bytes()
         t.decisions = {p.name: "upstream" for p in t.patches}
         t.publish(None, t.inputs())
         self.assertTrue(t.native())
-        self.assertEqual(self.launch("panel"), "system a b")
+        self.assertEqual(self.launch("files"), "system a b")
         with patch.object(t, "build", side_effect=AssertionError):
             t.maintain()
         self.assertEqual(before, t.binary.read_bytes())
         t.patches[-1].write_text("updated")
         self.assertFalse(t.native())
         t.maintain()
-        self.assertEqual(self.launch("panel"), "custom a b")
+        self.assertEqual(self.launch("files"), "custom a b")
 
     def test_exact_upstream_and_conflict(self):
         src = self.home / "src"

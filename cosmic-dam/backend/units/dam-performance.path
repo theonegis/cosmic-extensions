@@ -3,7 +3,6 @@ Description=Recheck DAM scheduling after package or scheduler changes
 [Path]
 PathChanged=%h/.local/state/desktop-appearance-manager/packages/performance
 PathChanged=%h/.local/lib/desktop-appearance-manager/dam/performance.py
-PathChanged=%h/.config/systemd/user/cosmic-local-build@panel.service.d/auto.conf
 PathChanged=/usr/local/lib/dam-greeter/start
 PathChanged=/etc/greetd/cosmic-greeter.toml
 [Install]

@@ -11,20 +11,8 @@ UNITS = HOME / ".config/systemd/user"
 
 
 def previous_launcher(script):
-    """Only accept the exact pre-stock-mode panel/files launcher on upgrade."""
+    """Only accept the exact pre-stock-mode files launcher on upgrade."""
     return script.replace(b'if [ ! -e "$HOME/.config/cosmic-stock-core" ] &&\n   ', b'if ', 1)
-
-
-def panel_launcher():
-    panel = HOME / ".local/bin/cosmic-panel"
-    if panel.is_symlink() or not panel.is_file():
-        return {}
-    launcher = (ROOT / "panel.launcher").read_bytes()
-    standalone = (ROOT.parent / "cosmic-panel-ime/launcher").read_bytes()
-    if panel.read_bytes() not in (standalone, launcher, previous_launcher(launcher)):
-        print("保留现有的自定义面板启动器，跳过面板安装")
-        return {}
-    return {panel: launcher}
 
 
 def launchers():
@@ -46,7 +34,7 @@ def launchers():
     if files.read_bytes() not in (launcher, legacy, previous_launcher(legacy),
                                   (ROOT.parent / "quicklook/cosmic-files").read_bytes()):
         raise ValueError("无法识别 cosmic-files 启动器")
-    return {**({} if stock else {comp:script.encode()}), files: launcher, **panel_launcher()}
+    return {**({} if stock else {comp:script.encode()}), files: launcher}
 
 
 def visual_files():
@@ -60,8 +48,6 @@ def visual_files():
 def deploy():
     scripts = launchers()
     kinds = ["comp","files"] if HOME/".local/bin/cosmic-comp" in scripts else ["files"]
-    if HOME / ".local/bin/cosmic-panel" in scripts:
-        kinds.append("panel")
     BASE.mkdir(parents=True, exist_ok=True)
     with (BASE / "build.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)

@@ -51,4 +51,4 @@ tests/smoke.sh
 tests/display.sh
 ```
 
-前一项集成测试用独立 D-Bus、模拟 Portal 和无硬件路由的静音 PipeWire 源。后一项在 Xvfb 中启动系统合成器和用户版 cosmic-panel-ime，写入模拟活动并验证弹窗。需要 Xvfb、XTest、xwininfo、ImageMagick 和 Python Pillow。
+前一项集成测试用独立 D-Bus、模拟 Portal 和无硬件路由的静音 PipeWire 源。后一项在 Xvfb 中启动系统合成器和系统原版 cosmic-panel，写入模拟活动并验证弹窗。需要 Xvfb、XTest、xwininfo、ImageMagick 和 Python Pillow。

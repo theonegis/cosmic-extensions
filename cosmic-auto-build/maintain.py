@@ -1,4 +1,4 @@
-"""User-local maintenance of the patched COSMIC compositor, file manager and panel."""
+"""User-local maintenance of the patched COSMIC compositor and file manager."""
 import fcntl
 import hashlib
 import json
@@ -12,10 +12,9 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parent
 LIB = Path.home() / ".local/lib"
-DEST = {"comp": "blur-app-shell", "files": "cosmic-quicklook", "panel": "cosmic-panel-ime"}
+DEST = {"comp": "blur-app-shell", "files": "cosmic-quicklook"}
 PATCHES = {
     "comp": ["cosmic-window-state/snap-size.patch", "blur-app-shell/workspace-cube.patch", "blur-app-shell/app-blur.patch", "cosmic-window-state/nudge.patch"],
-    "panel": ["cosmic-panel-ime/cosmic-panel-ime.patch", "cosmic-panel-ime/popup-frame.patch"],
     "files": ["quicklook/preview.patch", "quicklook/unified.patch", "quicklook/default-open.patch"],
 }
 
@@ -27,8 +26,6 @@ RULES = {
     "nudge": ("功能定制", "Super+Shift+方向键按 8 个逻辑像素微移浮动窗口"),
     "app-blur": ("功能定制", "按应用 ID 与别名设置普通窗口磨砂"),
     "workspace-cube": ("功能定制", "横向工作区立体切换"),
-    "cosmic-panel-ime": ("Bug 修复", "面板转发文字输入"),
-    "popup-frame": ("Bug 修复", "弹窗首帧等待内容"),
     "default-open": ("Bug 修复", "使用默认应用"),
     "preview": ("功能定制", "Peek 预览"),
     "unified": ("本地兼容", "统一预览快捷键和图库入口"),
@@ -158,9 +155,6 @@ class Task:
             raise ValueError(libs)
         if self.kind == "comp":
             subprocess.run([path, "--version"], check=True, timeout=10)
-        elif self.kind == "panel":
-            # Panel has no version mode. Never connect a verification process to the desktop.
-            subprocess.run(["grep", "-aFq", "zwp_text_input_manager_v3", path], check=True)
         elif path.name == self.name:
             subprocess.run(["grep", "-aFq", "org.gnome.NautilusPreviewer2", path], check=True)
 
@@ -219,8 +213,6 @@ class Task:
             atomic(self.binary, candidate.read_bytes(), 0o755)
         if self.kind == "comp":
             atomic(self.binary.parent / "installed", inputs[0].encode())
-        elif self.kind == "panel":
-            atomic(self.binary.parent / "version", (inputs[0] + "\n").encode())
         record = dict(inputs=inputs, stamp=stamp(self.binary), sha256=checksum, patches=self.decisions)
         atomic(self.ready, json.dumps(record).encode())
         if not self.valid(full=True):
@@ -252,7 +244,7 @@ def status():
             print(task.name, "未就绪，启动时使用系统版")
             continue
         record = json.loads(task.ready.read_bytes())
-        flags = {"comp": ["disable-blur-app-shell"], "panel": ["disable-cosmic-panel-ime"],
+        flags = {"comp": ["disable-blur-app-shell"],
                  "files": ["disable-cosmic-quicklook", "disable-cosmic-files-window"]}
         opted_out = any((Path.home()/".config"/name).exists()
                         for name in ["cosmic-stock-core", *flags[kind]])

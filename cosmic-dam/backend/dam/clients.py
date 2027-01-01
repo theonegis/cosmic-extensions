@@ -9,6 +9,7 @@ from .engine import BASE, digest, put
 
 # Paths relative to ~/.local. Separate builders already own privacy and system patches.
 CLIENTS = {
+    'bin/cosmic-panel-frost': 'cosmic-panel-frost',
     'bin/cosmic-desktop-widgets': 'cosmic-desktop-widgets',
     'bin/cosmic-workspace-dots': 'cosmic-desktop-widgets',
     'bin/cosmic-status-hub': 'cosmic-status-hub',
@@ -40,6 +41,8 @@ def linked(path):
 def build(project, name, local, stage):
     folder = project.name
     check = ['git','status','--porcelain','--',folder]
+    if folder == 'cosmic-panel-frost':
+        check.append('blur-app-shell/native/src/wire.rs')
     if folder == 'cosmic-shell-kit':
         check.append('cosmic-tabler-icons')
     if folder == 'cosmic-tabler-icons':
@@ -82,6 +85,10 @@ def repair(dest, project, local):
     before = dest.read_bytes()
     updates = {}
     overlay = name == 'cosmic-overlays'
+    if name == 'cosmic-panel-frost':
+        stamp = local/'lib/cosmic-panel-frost/binary'
+        if stamp.read_text().strip() != digest(before):
+            raise ValueError('保留手动修改的面板扩展')
     if overlay:
         stamp = dest.parent/'native.sha256'
         entries = dict(line.split() for line in stamp.read_text().splitlines())
@@ -117,6 +124,9 @@ def repair(dest, project, local):
         if overlay:
             entries[name] = digest(data)
             updates[stamp] = ''.join(f'{k} {v}\n' for k,v in entries.items()).encode()
+        elif name == 'cosmic-panel-frost':
+            subprocess.run([stage/name,'--check'],check=True,timeout=5)
+            updates[stamp] = digest(data).encode()
         elif name in ('blur-app-shell','cosmic-native-blur'):
             updates[stamp] = digest(data).encode()
         elif name == 'cosmic-switcher':
@@ -146,18 +156,18 @@ def repair(dest, project, local):
             raise
 
 
-def banner_entry(local, project):
+def session_entry(local, project, name, marker, source):
     # Only restore a missing launcher with a recorded installation. The
     # session owns the panel/daemon pair, so never restart either here.
-    stamp=local/'lib/cosmic-shell-kit/banners'
+    stamp=local/'lib'/project.name/marker
     if not stamp.is_file():
         return
-    entry=local/'bin/cosmic-notifications'
-    data=(project/'cosmic-notifications').read_bytes()
+    entry=local/'bin'/name
+    data=(project/source).read_bytes()
     if entry.is_symlink() or (entry.exists() and digest(entry.read_bytes())!=stamp.read_text().strip()):
-        raise ValueError('保留手动修改的通知入口')
+        raise ValueError('保留手动修改的入口 '+name)
     if digest(data)!=stamp.read_text().strip():
-        raise ValueError('通知入口版本已变化，请重新验证 Shell Kit')
+        raise ValueError('入口版本已变化，请重新验证 '+name)
     if not entry.exists():
         put(entry,data,0o755)
     if not os.access(entry,os.X_OK):
@@ -181,7 +191,14 @@ def maintain(local, root):
                 from .native_blur import sync
                 sync(local.parent)
             if project == 'cosmic-shell-kit':
-                banner_entry(local,root/project)
+                session_entry(local,root/project,'cosmic-notifications','banners','cosmic-notifications')
+            if project == 'cosmic-panel-frost' and (local/'lib'/project/'binary').is_file():
+                if not os.access('/usr/bin/cosmic-panel',os.X_OK):
+                    raise ValueError('未找到系统面板')
+                if digest(dest.read_bytes()) != (local/'lib'/project/'binary').read_text().strip():
+                    raise ValueError('面板扩展已变化')
+                subprocess.run([dest,'--check'],check=True,timeout=5)
+                session_entry(local,root/project,'cosmic-panel','launcher','launcher')
             if project == 'cosmic-status-hub':
                 from .tray_icons import refresh
                 refresh(local)

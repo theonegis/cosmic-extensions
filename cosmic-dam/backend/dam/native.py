@@ -75,6 +75,13 @@ def summary(home):
             disabled=any((home/'.config'/f).exists() for f in ('cosmic-stock-core',*flags))
             ready=binary.is_file() and (home/'.local/bin'/entry).is_file()
             rows[label]='使用系统版本' if disabled else ('独立客户端已安装' if ready else pending)
+    stamp = lib/'cosmic-panel-frost/launcher'
+    if stamp.is_file():
+        entry = home/'.local/bin/cosmic-panel'
+        disabled = any((home/'.config'/f).exists() for f in ('cosmic-stock-core','disable-cosmic-panel-frost'))
+        ready = (entry.is_file() and digest(entry)==stamp.read_text().strip()
+                 and (home/'.local/bin/cosmic-panel-frost').is_file() and Path('/usr/bin/cosmic-panel').is_file())
+        rows['面板弹窗磨砂'] = '停用扩展' if disabled else ('原版面板与独立扩展已安装' if ready else pending)
     resolve = lib/'cosmic-local-build/resolve'
     if resolve.is_file():
         rows['触控板手势'] = pending

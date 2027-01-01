@@ -6,7 +6,7 @@ if [[ ${1:-} != --inside ]];then
     d=$(mktemp -d "$PWD"/build/display-XXXXXXXX)
     echo "$d"
     export XDG_RUNTIME_DIR="$d" XDG_DATA_HOME="$d/data" XDG_CONFIG_HOME="$d/config" XDG_CACHE_HOME="$d/cache" XDG_STATE_HOME="$d/state"
-    export PIPEWIRE_RUNTIME_DIR="$d" TEST_PANEL="$HOME/.local/lib/cosmic-panel-ime/cosmic-panel"
+    export PIPEWIRE_RUNTIME_DIR="$d" TEST_PANEL="${TEST_PANEL:-/usr/bin/cosmic-panel}"
     mkdir -p "$d/data/applications"
 
     if [[ -f "$HOME/.local/share/icons/Colloid-Tabler/index.theme" ]]; then

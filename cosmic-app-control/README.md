@@ -38,4 +38,4 @@ cargo build --release --locked
 tests/display.sh
 ```
 
-图形测试使用独立的 Xvfb、D-Bus 和嵌套 COSMIC，会创建阻塞界面线程的 GTK 测试窗口及子进程，检查取消、重启、退出与进程回收。需安装 GTK 3 开发包、XTest、xwininfo、ImageMagick、中文字体和软件渲染驱动。默认使用本仓库安装的 cosmic-comp 和 cosmic-panel，也可通过 TEST_COMP、TEST_PANEL 指定。测试截图和日志仅在本地 build 目录中生成。
+图形测试使用独立的 Xvfb、D-Bus 和嵌套 COSMIC，会创建阻塞界面线程的 GTK 测试窗口及子进程，检查取消、重启、退出与进程回收。需安装 GTK 3 开发包、XTest、xwininfo、ImageMagick、中文字体和软件渲染驱动。默认使用系统原版 cosmic-comp 和 cosmic-panel，也可通过 TEST_COMP、TEST_PANEL 指定。测试截图和日志仅在本地 build 目录中生成。

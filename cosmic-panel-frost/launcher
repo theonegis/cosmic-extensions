@@ -1,0 +1,10 @@
+#!/bin/sh
+# DAM: original panel with per-popup frost scheduling.
+helper="$HOME/.local/bin/cosmic-panel-frost"
+if [ -x "$helper" ] && [ ! -e "$HOME/.config/cosmic-stock-core" ] &&
+   [ ! -e "$HOME/.config/disable-cosmic-panel-frost" ] &&
+   [ ! -e "$XDG_RUNTIME_DIR/cosmic-panel-frost.failed" ] &&
+   [ -z "${WAYLAND_SOCKET:-}" ]; then
+    if "$helper" --check; then exec "$helper" "$@"; fi
+fi
+exec /usr/bin/cosmic-panel "$@"

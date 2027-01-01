@@ -35,9 +35,8 @@ TASKS = {
     'privacy': ('顶栏隐私指示器', 'cosmic-local-build@privacy', '面板、媒体和桌面门户升级后重建独立隐私组件'),
     'fcitx-wps': ('WPS 输入法候选窗', 'cosmic-local-build@fcitx-wps', '按 Fcitx 版本校验和重建 WPS 独立候选窗插件'),
     'wps-ui': ('WPS 选项与光标', 'cosmic-local-build@wps-ui', 'WPS 升级后验证并按需重建主题与光标，保留各自开关'),
-    'clients': ('桌面组件依赖检查', 'cosmic-local-build@clients', '刷新状态中心托盘图标，检查顶栏网络、电池、通知横幅与通知中心、状态中心、网格、搜索、切换器、工作区预览和桌面图标。缺库时尝试修复，下次启动生效'),
+    'clients': ('桌面组件依赖检查', 'cosmic-local-build@clients', '刷新状态中心托盘图标，检查面板弹窗磨砂、顶栏网络、电池、通知横幅与通知中心、状态中心、网格、搜索、切换器、工作区预览和桌面图标。缺库时尝试修复，下次启动生效'),
     'wechat': ('微信数字与表情', 'desktop-repair@wechat', '修复 ASCII 数字，保留 Emoji 和键帽符号'),
-    'panel': ('COSMIC 面板', 'cosmic-local-build@panel', '升级后重建顶栏弹窗首帧和 Wayland 中文输入补丁，下次登录生效，失败时使用原版'),
     'files': ('COSMIC Files 窗口', 'cosmic-local-build@files', '按开关维护普通窗口的默认应用与空格预览'),
     'drag': ('触控板手势', 'cosmic-local-build@drag', '原版 libinput 三指拖动，四指横滑换工作区、上滑总览、下滑最小化'),
     'memory': ('输入法状态记忆', 'cosmic-input-memory', '新应用默认英文，切回时恢复上次输入法，同一应用的窗口共享状态'),
@@ -59,10 +58,6 @@ def triggers(k):
     return [base+'.service'] if k in RESIDENT else [base+'.timer',base+'.path']
 
 
-def panel_installed():
-    return (Path.home()/'.config/systemd/user/cosmic-local-build@panel.service.d/auto.conf').is_file()
-
-
 def status(faults=None,keys=None):
     tasks=TASKS if keys is None else {k:v for k,v in TASKS.items() if k in keys}
     units = {unit for k,(_,base,_) in tasks.items() for unit in [*triggers(k),base+'.service']}
@@ -80,7 +75,7 @@ def status(faults=None,keys=None):
         service = states.get(base+'.service',{})
         if not (root_info if key in ROOT_TASKS else info):
             value = '无法连接'
-        elif service.get('LoadState')!='loaded' or (key=='panel' and not panel_installed()):
+        elif service.get('LoadState')!='loaded':
             value = '未安装'
         elif service.get('ActiveState')=='activating':
             value = '运行中'
@@ -108,8 +103,6 @@ def control(action,k):
             if k in keys:
                 logs.extend(['-u',f'dam-events@{group}.service','-u',f'dam-batch@{group}.service'])
         return output('journalctl',scope,*logs,'-n','45','--no-pager','-o','cat') or '暂无日志'
-    if k=='panel' and action in ('enable','run') and not panel_installed():
-        raise ValueError('请先安装 cosmic-panel-ime 和 cosmic-auto-build 的面板维护配置')
     if action=='run':
         args = ['start','--no-block',TASKS[k][1]+'.service']
     else:
@@ -172,7 +165,7 @@ def backup(m):
     files += [m.target(k) for k in m.data['owned']]
     files += [m.home/'.config'/k for k in ('qq-fonts','wechat-fonts','wemeet-fonts','flatpak-fonts','fontconfig/conf.d','environment.d/86-bibata.conf','fcitx5/conf/classicui.conf','fcitx5/conf/wowtype.conf')]
     files += [m.apps/(k+'.desktop') for k in ('wechat','qq','wemeetapp','aurora-pdf','chatgpt','dev.warp.Warp')]
-    for d in ('cosmic-shell-kit','cosmic-colloid-icons','cosmic-wowtype-settings','cosmic-local-build','cosmic-tabler-icons','cosmic-auto-build','cosmic-panel-ime','cosmic-input-memory','desktop-repair'):
+    for d in ('cosmic-shell-kit','cosmic-colloid-icons','cosmic-wowtype-settings','cosmic-local-build','cosmic-tabler-icons','cosmic-auto-build','cosmic-panel-frost','cosmic-input-memory','desktop-repair'):
         files.append(m.home/'.local/lib'/d)
     files += list((m.home/'.local/bin').glob('cosmic-*'))
     files += [m.home/'.local/bin'/x for x in ('chatgpt','warp-terminal','wemeet-wayland')]

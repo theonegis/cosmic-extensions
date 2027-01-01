@@ -32,7 +32,7 @@ TREES = [
     'AppList','Notifications','ThemeBundle.cosmic-light.Theme','ThemeBundle.cosmic-light.Builder')
 ] + [LIB+'/'+s for s in (
     'blur-app-shell','cosmic-auto-build','cosmic-colloid-icons','cosmic-shell-kit','cosmic-input-memory',
-    'cosmic-local-build','cosmic-native-drag','cosmic-notification-style','cosmic-panel-ime',
+    'cosmic-local-build','cosmic-native-drag','cosmic-notification-style','cosmic-panel-frost',
     'cosmic-quicklook','cosmic-quickshot','cosmic-app-grid','cosmic-search-light','cosmic-show-desktop',
     'cosmic-tabler-icons','cosmic-wowtype-settings','desktop-appearance-manager',
     'desktop-repair','unite-app-icons','wps-fcitx5','wps-xwayland')]
@@ -63,7 +63,7 @@ SYSTEM = ['/etc/greetd/cosmic-greeter.toml','/etc/cosmic/com.system76.CosmicComp
           '/usr/local/lib/dam-greeter/start',
           '/etc/systemd/system/dam-*','/etc/fonts/conf.d/*oppo*','/etc/modprobe.d/*goodix*']
 RECEIPTS = {f'{LIB}/cosmic-auto-build/{key}.json':f'{LIB}/{folder}/cosmic-{key}' for key,folder in
-            [('comp','blur-app-shell'),('panel','cosmic-panel-ime'),
+            [('comp','blur-app-shell'),
              ('files','cosmic-quicklook')]}
 
 

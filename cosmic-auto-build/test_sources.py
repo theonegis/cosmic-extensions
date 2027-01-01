@@ -14,7 +14,7 @@ class TestSources(unittest.TestCase):
                 package = m.Task(kind).package
                 version = subprocess.check_output(
                     ["dpkg-query", "-W", "-f=${source:Version}", package], text=True)
-                folder = {"cosmic-panel":"cosmic-panel-ime/build", "cosmic-files":"quicklook",
+                folder = {"cosmic-files":"quicklook",
                           "cosmic-comp":"blur-app-shell/build"}[package]
                 archive = repo / folder / f"{package}_{version}.tar.xz"
                 if not archive.exists():
