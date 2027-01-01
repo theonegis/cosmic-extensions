@@ -169,6 +169,14 @@ impl ScreencopyHandler for AppData {
             buffer.buffer_damage.extend_from_slice(&frame.damage);
         }
 
+        if let Some(size) = self.rounded_frame
+            && matches!(
+                frame.transform,
+                WEnum::Value(cctk::wayland_client::protocol::wl_output::Transform::Normal)
+            )
+        {
+            session.buffers.as_mut().unwrap()[0].round(size);
+        }
         let front = &session.buffers.as_ref().unwrap()[0];
         let (buffer, release) = SubsurfaceBuffer::new(front.backing.clone());
         session.release = Some(release);

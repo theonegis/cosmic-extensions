@@ -20,6 +20,7 @@ pub struct CaptureImage {
 
 #[derive(Clone, Debug)]
 pub enum Event {
+    Spaces(Vec<crate::overview::Space>),
     CmdSender(calloop::channel::Sender<Cmd>),
     Ready,
     NewToplevel(Handle, ToplevelInfo),
@@ -30,7 +31,8 @@ pub enum Event {
 
 #[derive(Debug)]
 pub enum Cmd {
-    CaptureFilter(CaptureFilter),
+    Change(crate::overview::Change),
+    CaptureFilter(CaptureFilter, Option<cosmic::iced::Size>),
     ActivateToplevel(Handle),
     Maximize(Handle),
 }

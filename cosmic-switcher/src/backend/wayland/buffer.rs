@@ -16,6 +16,7 @@ pub struct Buffer {
     pub backing: Arc<BufferSource>,
     pub buffer: wl_buffer::WlBuffer,
     pub buffer_damage: Vec<Rect>,
+    corners: Option<memmap2::MmapMut>,
     pub size: (u32, u32),
     #[cfg(feature = "no-subsurfaces")]
     pub mmap: memmap2::Mmap,
@@ -55,7 +56,15 @@ impl AppData {
             height: height as i32,
         }];
 
+        let corners = if self.rounded_frame.is_some() {
+            // This private memfd is written only between the screencopy Ready
+            // event and presentation. Reuse is gated by wl_buffer.release.
+            unsafe { memmap2::MmapMut::map_mut(&fd) }.ok()
+        } else {
+            None
+        };
         Buffer {
+            corners,
             backing: Arc::new(
                 Shmbuf {
                     fd,
@@ -172,6 +181,7 @@ impl AppData {
         }];
 
         Ok(Some(Buffer {
+            corners: None,
             backing: Arc::new(
                 Dmabuf {
                     width: width as i32,
@@ -192,6 +202,9 @@ impl AppData {
         // XXX Handle other formats?
         let format = wl_shm::Format::Abgr8888;
 
+        if self.rounded_frame.is_some() && formats.shm_formats.contains(&format) {
+            return self.create_shm_buffer(format, formats.buffer_size);
+        }
         #[cfg(not(feature = "force-shm-screencopy"))]
         if let Some((_, modifiers)) = formats
             .dmabuf_formats
@@ -252,4 +265,65 @@ impl Dispatch<wl_shm_pool::WlShmPool, ()> for AppData {
         _qh: &QueueHandle<Self>,
     ) {
     }
+}
+
+// Mask just four small corner squares. Present the original wl_buffer without
+// waiting on texture uploads, and tell screencopy which pixels we changed.
+impl Buffer {
+    pub fn round(&mut self, frame: cosmic::iced::Size) {
+        let Some(pixels) = self.corners.as_mut() else {
+            return;
+        };
+        let (w, h) = self.size;
+        let source = cosmic::iced::Size::new(w as f32, h as f32);
+        let size = crate::view::preview_size(
+            frame,
+            source,
+            cctk::wayland_client::protocol::wl_output::Transform::Normal,
+        );
+        let radius = 12. * source.width / size.width;
+        let side = mask(pixels, w, h, radius);
+        for x in [0, w - side] {
+            for y in [0, h - side] {
+                self.buffer_damage.push(Rect {
+                    x: x as i32,
+                    y: y as i32,
+                    width: side as i32,
+                    height: side as i32,
+                });
+            }
+        }
+    }
+}
+fn mask(pixels: &mut [u8], w: u32, h: u32, radius: f32) -> u32 {
+    let r = radius.min((w.min(h) / 2) as f32);
+    let side = r.ceil() as u32;
+    for y in 0..side {
+        for x in 0..side {
+            let dist = (r - x as f32 - 0.5).hypot(r - y as f32 - 0.5);
+            let alpha = (r + 0.5 - dist).clamp(0., 1.);
+            if alpha >= 1. {
+                break;
+            }
+            for row in [y, h - 1 - y] {
+                for col in [x, w - 1 - x] {
+                    let pos = 4 * (row as usize * w as usize + col as usize);
+                    for channel in &mut pixels[pos..pos + 4] {
+                        *channel = (*channel as f32 * alpha).round() as u8;
+                    }
+                }
+            }
+        }
+    }
+    side
+}
+#[test]
+fn masks_only_four_corners() {
+    let mut pixels = [255u8; 32 * 40 * 4];
+    mask(&mut pixels, 32, 40, 12.);
+    for i in [0, 31, 32 * 39, 32 * 40 - 1] {
+        assert_eq!(&pixels[i * 4..i * 4 + 4], &[0; 4]);
+    }
+    assert_eq!(&pixels[12 * 4..20 * 4], &[255; 32]);
+    assert_eq!(mask(&mut pixels, 1, 1, 12.), 0);
 }

@@ -70,6 +70,7 @@ pub struct AppData {
     toplevel_manager_state: Option<ToplevelManagerState>,
     sender: mpsc::Sender<Event>,
     capture_filter: CaptureFilter,
+    rounded_frame: Option<iced::Size>,
     captures: RefCell<HashMap<CaptureSource, Arc<Capture>>>,
     dmabuf_feedback: Option<DmabufFeedback>,
     gbm_devices: GbmDevices,
@@ -86,7 +87,14 @@ impl AppData {
     // Handle message from main thread
     fn handle_cmd(&mut self, cmd: Cmd) {
         match cmd {
-            Cmd::CaptureFilter(filter) => {
+            Cmd::Change(change) => self.change(change),
+            Cmd::CaptureFilter(filter, frame) => {
+                if self.rounded_frame != frame {
+                    for capture in self.captures.borrow().values() {
+                        capture.stop()
+                    }
+                    self.rounded_frame = frame;
+                }
                 self.capture_filter = filter;
                 self.invalidate_capture_filter();
             }
@@ -230,6 +238,7 @@ fn start(conn: Connection) -> mpsc::Receiver<Event> {
             shm_state: Shm::bind(&globals, &qh).unwrap(),
             sender,
             capture_filter: CaptureFilter::default(),
+            rounded_frame: None,
             captures: RefCell::new(HashMap::new()),
             dmabuf_feedback: None,
             gbm_devices: GbmDevices::default(),

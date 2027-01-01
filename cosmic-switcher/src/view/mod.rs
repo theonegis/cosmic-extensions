@@ -42,7 +42,7 @@ pub(super) fn frost_region(bounds: Rectangle) -> Vec<Rectangle> {
     rects
 }
 
-fn icon(app: &App, w: &Window, size: u16) -> Element<'static, Msg> {
+pub(crate) fn icon(app: &App, w: &Window, size: u16) -> Element<'static, Msg> {
     match app
         .icons
         .get(&w.info.app_id)
@@ -60,7 +60,7 @@ fn icon(app: &App, w: &Window, size: u16) -> Element<'static, Msg> {
 
 // The Wayland viewport uses the widget's layout bounds directly. With Fill
 // on both axes, Contain alone still stretches the buffer to the entire tile.
-fn preview_size(frame: Size, source: Size, transform: Transform) -> Size {
+pub(crate) fn preview_size(frame: Size, source: Size, transform: Transform) -> Size {
     let source = match transform {
         Transform::_90 | Transform::_270 | Transform::Flipped90 | Transform::Flipped270 => {
             Size::new(source.height, source.width)
@@ -76,7 +76,7 @@ fn preview_size(frame: Size, source: Size, transform: Transform) -> Size {
     Size::new(fit.width.round().max(1.), fit.height.round().max(1.))
 }
 
-fn preview(app: &App, w: &Window, frame: Size) -> Element<'static, Msg> {
+pub(crate) fn preview(app: &App, w: &Window, frame: Size) -> Element<'static, Msg> {
     let Some(img) = w.image.as_ref().filter(|i| i.width > 0 && i.height > 0) else {
         return icon(app, w, (frame.height - 2. * PREVIEW_INSET).min(48.) as u16);
     };

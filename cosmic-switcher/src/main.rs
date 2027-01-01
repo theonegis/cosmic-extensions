@@ -4,6 +4,7 @@
 mod backend;
 mod desktop_info;
 mod feedback;
+mod overview;
 mod panel;
 mod switcher;
 mod utils;
@@ -33,8 +34,11 @@ use std::time::Instant;
 use switcher::{Action, Mode, Release};
 
 #[derive(Parser)]
-#[command(version, about, group(clap::ArgGroup::new("command").args(["apps","windows","commit","cancel"])))]
+#[command(version, about, group(clap::ArgGroup::new("command").args(["apps","windows","commit","cancel","overview"])))]
 struct Args {
+    /// Open the workspace overview on the active display.
+    #[arg(long)]
+    overview: bool,
     /// Group windows by application and show icons.
     #[arg(long)]
     apps: bool,
@@ -42,7 +46,7 @@ struct Args {
     #[arg(long)]
     windows: bool,
     /// Cycle backwards.
-    #[arg(long, requires = "command", conflicts_with_all = ["commit","cancel"])]
+    #[arg(long, requires = "command", conflicts_with_all = ["commit","cancel","overview"])]
     reverse: bool,
     /// Wait for an explicit --commit from input-remapper.
     #[arg(long, requires = "apps")]
@@ -62,7 +66,9 @@ struct Args {
 struct Request(String);
 impl From<Args> for Request {
     fn from(args: Args) -> Self {
-        let base = if args.manual {
+        let base = if args.overview {
+            "overview"
+        } else if args.manual {
             "manual"
         } else if args.mapped {
             "mapped"
@@ -90,6 +96,7 @@ impl CosmicFlags for Request {
 
 #[derive(Debug, Clone)]
 enum Msg {
+    Overview(overview::Input),
     Platform(WaylandEvent),
     Panel(Id, RectangleUpdate<()>),
     Backend(Event),
@@ -155,6 +162,8 @@ struct App {
     icon_generation: u64,
     icons: HashMap<String, DesktopInfo>,
     session: Option<Session>,
+    overview: Option<overview::Board>,
+    spaces: Vec<overview::Space>,
     capturing: Vec<Handle>,
     ready: bool,
     pending: Vec<Action>,
@@ -172,9 +181,18 @@ impl App {
     }
 
     fn captures(&mut self) {
-        let wanted = match &self.session {
-            Some(s) if s.mode == Mode::Windows => s.order[s.page()].to_vec(),
-            _ => vec![],
+        let wanted: Vec<Handle> = if let Some(board) = &self.overview {
+            board
+                .visible(self)
+                .into_iter()
+                .take(24)
+                .map(|w| w.handle.clone())
+                .collect()
+        } else {
+            match &self.session {
+                Some(s) if s.mode == Mode::Windows => s.order[s.page()].to_vec(),
+                _ => vec![],
+            }
         };
         if self.capturing == wanted {
             return;
@@ -184,11 +202,20 @@ impl App {
                 w.image = None;
             }
         }
-        self.send(Cmd::CaptureFilter(wanted.clone()));
+        self.send(Cmd::CaptureFilter(
+            wanted.clone(),
+            self.overview
+                .as_ref()
+                .map(|b| b.frame(b.visible(self).len())),
+        ));
         self.capturing = wanted;
     }
 
     fn hide(&mut self) -> Effect {
+        if let Some(board) = self.overview.take() {
+            self.captures();
+            return destroy_layer_surface(board.id);
+        }
         let Some(session) = self.session.take() else {
             return Task::none();
         };
@@ -299,6 +326,12 @@ impl App {
             self.pending.push(action);
             return Task::none();
         }
+        if action == Action::Overview {
+            return self.board();
+        }
+        if self.overview.is_some() {
+            return self.hide();
+        }
         let (mode, reverse, release) = match action {
             Action::Cycle {
                 mode,
@@ -398,6 +431,10 @@ impl App {
 
     fn backend(&mut self, event: Event) -> Effect {
         match event {
+            Event::Spaces(list) => {
+                self.spaces = list;
+                self.captures();
+            }
             Event::CmdSender(tx) => self.sender = Some(tx),
             Event::Ready => {
                 // cosmic-comp may defer the initial toplevel batch to its next frame.
@@ -440,6 +477,9 @@ impl App {
                         image,
                     },
                 );
+                if self.overview.is_some() {
+                    self.captures()
+                }
                 if !self.icons.contains_key(&app_id) {
                     self.icons.insert(app_id.clone(), DesktopInfo::default());
                     return self.refresh_icons();
@@ -455,6 +495,9 @@ impl App {
                     window_state::save(&w.info);
                 }
                 self.windows.retain(|w| w.handle != handle);
+                if self.overview.is_some() {
+                    self.captures()
+                }
                 if let Some(s) = &self.session {
                     if !s.active() && s.order[s.selected] == handle {
                         return self.hide();
@@ -568,6 +611,9 @@ impl Application for App {
                     }
                     OutputEvent::Removed => {
                         self.outputs.retain(|(o, _)| *o != out);
+                        if self.overview.as_ref().is_some_and(|board| board.out == out) {
+                            return self.hide();
+                        }
                         if self.session.as_ref().is_some_and(|s| s.output == out) {
                             return self.hide();
                         }
@@ -578,6 +624,12 @@ impl Application for App {
                 if self.session.as_ref().is_some_and(|s| s.surface == id) =>
             {
                 self.session = None;
+                self.captures();
+            }
+            Msg::Platform(WaylandEvent::Layer(LayerEvent::Done, _, id))
+                if self.overview.as_ref().is_some_and(|board| board.id == id) =>
+            {
+                self.overview = None;
                 self.captures();
             }
             Msg::Platform(_) => {}
@@ -666,8 +718,15 @@ impl Application for App {
                     return self.release();
                 }
             }
+            Msg::Overview(input) => return self.overview_input(input),
+            Msg::Step(back) if self.overview.is_some() => {
+                return self.overview_input(overview::Input::Step(back));
+            }
             Msg::Step(back) => self.step(back),
             Msg::Cancel => return self.hide(),
+            Msg::Confirm if self.overview.is_some() => {
+                return self.overview_input(overview::Input::Confirm);
+            }
             Msg::Confirm => {
                 if let Some(s) = &self.session {
                     return self.update(Msg::Select(s.order[s.selected].clone()));
@@ -773,6 +832,11 @@ impl Application for App {
             && s.surface == id
         {
             return view::strip(self, s);
+        }
+        if let Some(board) = &self.overview
+            && board.id == id
+        {
+            return board.view(self);
         }
         cosmic::widget::Space::new().into()
     }

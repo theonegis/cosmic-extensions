@@ -60,3 +60,11 @@ Alt+Tab 中每个窗口都有同样大小的 16∶9 圆角底板。预览图按�
 ## 来源
 
 基于 [cosmic-ext-peek-switcher](https://github.com/KuriExMachina/cosmic-ext-peek-switcher/tree/dc99464) 和 [cosmic-workspaces-epoch](https://github.com/pop-os/cosmic-workspaces-epoch) 的 Wayland 捕获后端。图标切换参考 [cosmic-ext-app-switcher](https://github.com/j0rdiun/cosmic-ext-app-switcher) 的交互方式，在本项目中实现分组、排序与双模式切换。许可证为 GPL-3.0-only。
+
+## 独立工作区预览
+
+`cosmic-switcher --overview` 在活动输出上打开独立预览，再次执行或按 Esc 退出。共用常驻切换器的窗口、图标、捕获和输出连接，无需修改 cosmic-workspaces。顶栏按顺序展示工作区与应用图标。点选或使用方向键切换工作区，图钉固定与取消固定。点击预览可激活窗口，关闭按钮请求应用正常关闭。按住预览拖放到最后的空工作区，即可让系统动态新增工作区。
+
+普通方向的共享内存画面直接处理 12 逻辑像素的四角并标记局部损伤，随后使用原有 Wayland 子表面显示，不需要全帧纹理复制。旋转的画面和仅支持 DMA 的输出保留原始边角。最多 24 个窗口同时使用实时画面，额外窗口显示应用图标。Alt+Tab、Super+Tab 的采集策略保持原样。
+
+`make update` 更新已有常驻切换器，继续使用原有快捷键。独立预览顶部展示应用图标而非整屏壁纸缩略图，暂未接入原版的键入搜索与工作区重排。因此保留已有的 `cosmic-workspaces` 入口与手势映射，不自动覆盖。隔离测试见 [嵌套测试](../cosmic-shell-kit/tests/nested.sh)。

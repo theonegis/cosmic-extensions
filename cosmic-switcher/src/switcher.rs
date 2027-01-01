@@ -16,6 +16,7 @@ pub enum Release {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
+    Overview,
     Cycle {
         mode: Mode,
         reverse: bool,
@@ -32,6 +33,7 @@ impl Action {
             .strip_suffix("-prev")
             .map_or((name, false), |base| (base, true));
         let mode = match base {
+            "overview" if !reverse => return Some(Self::Overview),
             "apps" | "mapped" => Mode::Apps,
             "windows" | "manual" | "mapped-windows" => Mode::Windows,
             "commit" if !reverse => return Some(Self::Commit(Mode::Apps)),
@@ -221,6 +223,8 @@ mod tests {
 
     #[test]
     fn routing() {
+        assert_eq!(Action::parse("overview"), Some(Action::Overview));
+        assert_eq!(Action::parse("overview-prev"), None);
         assert_eq!(
             Action::parse("mapped-prev"),
             Some(Action::Cycle {
