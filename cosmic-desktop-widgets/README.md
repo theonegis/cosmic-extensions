@@ -1,10 +1,23 @@
 # COSMIC Desktop Widgets
 
-在 COSMIC 桌面上显示天气、月历、系统监控和设备状态。每个组件独立使用 Wayland Layer Shell 的 Bottom 层，位于普通窗口下方，不占用平铺区域。磨砂效果由 COSMIC 合成器提供，卡片采用系统主题的半透明背景和原生圆角。天气、RAM、播放音量和下载用青蓝色，月历、CPU、电池和上传用青绿色，麦克风用柔紫色。低电量和静音用红色提示。实际模糊程度取决于合成器和桌面背景。
+在 COSMIC 桌面上显示天气、月历、系统监控、设备状态和灵动岛。每个组件独立使用 Wayland Layer Shell 的 Bottom 层，位于普通窗口下方，不占用平铺区域。磨砂效果由 COSMIC 合成器提供，卡片采用系统主题的半透明背景和原生圆角。天气、RAM、播放音量和下载用青蓝色，月历、CPU、电池和上传用青绿色，麦克风用柔紫色。低电量和静音用红色提示。实际模糊程度取决于合成器和桌面背景。
 
 卡片与顶栏弹窗、通知横幅使用[相同的玻璃样式](../cosmic-shell-kit/src/glass.rs)。底色跟随明暗主题和强调色。对比度按最不利的黑色或白色壁纸估算，正文和周末日期目标为 4.5∶1，彩色图标目标为 3∶1。背景过浅或过暗时自动提高底色不透明度，高对比度模式直接使用实色。
 
 安装 [DAM](../cosmic-dam/) 后，在「桌面组件」添加和移除卡片，在「常驻功能」管理小组件服务。工作区指示器可在「顶栏组件」管理。
+
+## 灵动岛
+
+默认以 276 × 56 的磨砂时钟显示本地时间、日期和星期。点击时钟可弹性展开或收起，拖动时钟能移动整块组件，松手后保存位置。展开时宽 440、高 354 个逻辑像素，靠近屏幕边界时自动让位。四个等宽标签共用一层主题磨砂背景，切换时选中标记滑动。除播放中的音波和短暂转场外，没有常驻动画。
+
+- **设备** 复用现有 CPU、内存、音频和网卡采样，显示默认耳机或扬声器、麦克风、音量与静音状态。蓝牙设备连接来自 BlueZ。实时网速是物理网卡总收发速率，今日代理是 FlClash 本地 usage_hours 中当日非直连的累计下载和上传量。每 5 秒只读查询一次汇总，不读取域名、节点和访问明细。统计禁用、格式不兼容或尚无样本时显示短横线。
+- **播放** 通过 MPRIS 读取音乐或视频标题、作者和可执行的操作。支持上一首、播放或暂停、下一首和切换播放器。音波仅表示播放状态，不采集音频。应用或浏览器未向桌面公开的操作不可用。
+- **剪贴板** 默认关闭。点击「开启记录」后，利用 Wayland ext-data-control 监听此后复制的内容，不回读开启前的内容，也不记录鼠标选区。切换标签和收起后仍会记录，关闭记录、移除组件或退出进程即清空历史。清空历史不改变系统当前的剪贴板。点击历史条目使用 wl-copy 回填，之后在目标应用粘贴。
+  - 支持纯文本、PNG、JPEG、BMP、WebP、GIF、TIFF、PDF 和文件或目录引用。PNG 和 JPEG 会尝试生成缩略图。每次只保留一种格式，优先文件列表和图片。文件内容不备份，源文件移动后引用可能失效，剪切记录按复制恢复。
+  - 历史仅保存在内存，最多 20 条、单条 12 MiB、总内容 32 MiB。跳过带有已知敏感标记的内容，无法识别所有密码，处理敏感信息前请关闭记录。
+- **应用** 分别显示 CPU、内存占用前三名。每两秒对当前用户可读的进程按可执行文件路径合并，CPU 为占整机处理能力的比例，内存为常驻集 RSS 之和，共享内存可能重复计入。图标使用 cosmic-icon-fix 和系统图标主题，未匹配到图标时显示首字母。
+
+灵动岛沿用桌面组件服务和 DAM 客户端依赖检查。关闭标签后停止该页独占的数据采集。安装 wl-clipboard 后可回填剪贴板。所有桌面组件均在普通窗口下方，不遮挡工作窗口。
 
 ## 运行
 
@@ -14,7 +27,7 @@
 cargo run --release --locked
 ```
 
-需要 Rust stable、Cargo、libcosmic 编译依赖、系统 Python 3.9 以上和时区数据库。编译时会嵌入同仓库的 [cosmic-weather](../cosmic-weather/) 查询程序，请保留本项目、cosmic-weather 和 cosmic-shell-kit 在仓库中的相对路径。启动前在顶栏天气小程序中选择城市。没有选定城市时月历仍可使用。
+需要 Rust stable、Cargo、libcosmic 编译依赖、系统 Python 3.9 以上和时区数据库。编译时会嵌入同仓库的 [cosmic-weather](../cosmic-weather/) 查询程序，请保留本项目、cosmic-weather、cosmic-icon-fix 和 cosmic-shell-kit 在仓库中的相对路径。启动前在顶栏天气小程序中选择城市。没有选定城市时月历仍可使用。
 
 - 按住任一卡片的非按钮区域拖动，松开左键保存位置。高屏默认上下排列，较矮的屏幕默认左右排列。当前使用第一个报告逻辑尺寸的显示器，拖动限于该屏幕。
 - 天气按城市当地日期显示「12月30日 星期三」。卡片保留当前温度、天气状况、最高及最低温、体感、湿度、风速，以及从明天起五天的预报。缺失的预报以短横线表示。
@@ -44,7 +57,7 @@ CPU 和 RAM 共用一个 264 × 220 的小号组件。芯片图标表示全部�
 
 ## 尺寸与自动对齐
 
-右键卡片，展开「尺寸」选择档位。各组件在 src/kind.rs 声明支持的尺寸。多档组件才显示尺寸菜单。天气与月历支持全部四档，系统监控和设备状态只支持小号。所有组件共用 6∶5 的外框比例。尺寸按逻辑像素计算，保存到 sizes.json。
+右键卡片，展开「尺寸」选择档位。各组件在 src/kind.rs 声明支持的尺寸。多档组件才显示尺寸菜单。天气与月历支持全部四档，系统监控和设备状态只支持小号。除灵动岛外，其他组件使用 6∶5 外框。尺寸按逻辑像素计算，保存到 sizes.json。
 
 | 档位 | 宽 × 高 |
 | --- | --- |
@@ -66,14 +79,16 @@ CPU 和 RAM 共用一个 264 × 220 的小号组件。芯片图标表示全部�
 ```sh
 make test
 cargo clippy --locked --all-targets -- -D warnings
+# 使用仓库的隔离桌面环境验证灵动岛动画、模拟播放器与混合剪贴板
+ONLY_ISLAND=1 bash ../cosmic-shell-kit/tests/nested.sh
 ```
 
 测试覆盖位置限制、拖动偏移、布局序列化、月历日期和天气查询逻辑。桌面入口校验需安装 desktop-file-utils。
 
 ## 右键管理和登录自启
 
-在桌面空白处右键，选择「添加桌面小组件」→「天气」「月历」「系统监控」或「设备状态」（英文界面为 Add Desktop Widget → Weather / Calendar / System Monitor / Device Status）。在卡片上右键选择「删除小组件」。每种卡片保留一个实例，重新添加会恢复位置并将其移到桌面图标上方。删除只改变 visible.json 中的显示状态，不会清除城市或布局。全部删除后进程仍监听添加请求。
+在桌面空白处右键，选择「添加桌面小组件」→「天气」「月历」「CPU 和内存」「设备状态」或「灵动岛」。在卡片上右键选择「删除小组件」。每种卡片保留一个实例，重新添加会恢复位置并将其移到桌面图标上方。删除只改变 visible.json 中的显示状态，不会清除城市或布局。全部删除后进程仍监听添加请求。
 
-桌面菜单由本仓库 [独立桌面图标层](../cosmic-overlays/#独立桌面图标) 提供，检测到 ~/.local/bin/cosmic-desktop-widgets 后显示。原版 COSMIC Files 不含此菜单。也可以运行 `cosmic-desktop-widgets --add weather` 或 `cosmic-desktop-widgets --remove calendar`，两种操作都接受 weather、calendar、monitor 和 status。使用 `cosmic-desktop-widgets --add status` 可单独添加设备状态卡片。
+桌面菜单由本仓库 [独立桌面图标层](../cosmic-overlays/#独立桌面图标) 提供，检测到 ~/.local/bin/cosmic-desktop-widgets 后显示。原版 COSMIC Files 不含此菜单。也可以运行 `cosmic-desktop-widgets --add weather` 或 `cosmic-desktop-widgets --remove calendar`，两种操作都接受 weather、calendar、monitor、status 和 island。使用 `cosmic-desktop-widgets --add status` 可单独添加设备状态卡片。
 
 安装至默认用户目录后，`make autostart` 启用并启动由 cosmic-session.target 管理的用户服务。用 `systemctl --user status cosmic-desktop-widgets` 查看状态。更新程序后可使用 `systemctl --user restart cosmic-desktop-widgets`。卸载前先用 `make disable-autostart` 停用服务。

@@ -123,7 +123,7 @@ fn low_battery(battery: Battery) -> bool {
     battery.percent.is_some_and(|p| p <= 15) && !battery.charging && !battery.plugged
 }
 
-fn speed_text(bytes: f32) -> String {
+pub(super) fn speed_text(bytes: f32) -> String {
     let mut amount = bytes;
     let mut unit = "B/s";
     for next in ["KB/s", "MB/s", "GB/s", "TB/s"] {

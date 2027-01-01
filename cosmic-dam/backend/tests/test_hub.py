@@ -65,13 +65,15 @@ class Hub(TestCase):
         p=self.home/'.config/cosmic-desktop-widgets/visible.json'
         p.parent.mkdir()
         p.write_text('[false,true,true,false]')
-        self.assertEqual(widgets.cards(self.home),dict(weather=False,calendar=True,monitor=True,status=False))
+        self.assertEqual(widgets.cards(self.home),dict(weather=False,calendar=True,monitor=True,status=False,island=True))
         with patch.object(widgets.subprocess,'run') as run:
             widgets.card(self.home,'status',False)
             run.assert_not_called()
             run.side_effect=lambda *a,**kw:p.write_text('[false,true,true,true]')
             widgets.card(self.home,'status',True)
             self.assertEqual(run.call_args.args[0][1:],['--add','status'])
+        p.write_text('[false,true,true,true,false]')
+        self.assertFalse(widgets.cards(self.home)["island"])
         p.write_text('["false"]')
         with self.assertRaises(ValueError): widgets.cards(self.home)
 

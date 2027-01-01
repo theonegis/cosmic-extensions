@@ -29,6 +29,10 @@ sleep 2
 socket=$(find "$XDG_RUNTIME_DIR" -type s -name 'wayland-*' -print -quit)
 [[ -n "$socket" ]]
 export WAYLAND_DISPLAY="${socket##*/}"
+if [[ ${ONLY_ISLAND:-0} == 1 ]]; then
+    python3 -u cosmic-desktop-widgets/scripts/test_island.py
+    exit
+fi
 if [[ ${ONLY_BANNERS:-0} == 1 ]]; then
     python3 -u cosmic-shell-kit/tests/banners.py
     exit

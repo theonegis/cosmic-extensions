@@ -25,6 +25,8 @@ class ClientTests(TestCase):
                 with self.assertRaisesRegex(ValueError, '未提交'):
                     clients.build(self.root/folder, folder, self.local, self.root)
                 self.assertIn('cosmic-shell-kit/src/glass.rs', status.call_args.args[0])
+                if folder == 'cosmic-desktop-widgets':
+                    self.assertIn('cosmic-icon-fix/resolver.rs', status.call_args.args[0])
 
     def test_healthy_and_uninstalled_not_rebuilt(self):
         (self.dest.parent/'cosmic-app-control').symlink_to(self.dest)

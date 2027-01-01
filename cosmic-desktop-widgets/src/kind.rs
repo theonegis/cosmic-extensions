@@ -6,13 +6,20 @@ pub enum Kind {
     Calendar,
     Monitor,
     Status,
+    Island,
 }
-pub const KINDS: [Kind; 4] = [Kind::Weather, Kind::Calendar, Kind::Monitor, Kind::Status];
+pub const KINDS: [Kind; 5] = [
+    Kind::Weather,
+    Kind::Calendar,
+    Kind::Monitor,
+    Kind::Status,
+    Kind::Island,
+];
 impl Kind {
     pub fn sizes(self) -> &'static [Size] {
         match self {
             Self::Weather | Self::Calendar => &Size::ALL,
-            Self::Monitor | Self::Status => &[Size::Small],
+            Self::Monitor | Self::Status | Self::Island => &[Size::Small],
         }
     }
     pub fn resolve(self, requested: Size) -> Size {
@@ -31,6 +38,7 @@ impl Kind {
             Self::Calendar => "calendar",
             Self::Monitor => "monitor",
             Self::Status => "status",
+            Self::Island => "island",
         }
     }
 }

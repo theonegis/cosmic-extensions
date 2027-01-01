@@ -96,6 +96,7 @@ pub fn card(app: &App, id: Id) -> Element<'_, Msg> {
     let size = app.sizes[index];
     let scale = size.scale();
     let content: Element<'_, Msg> = match kind {
+        Kind::Island => crate::island::card(app),
         Kind::Weather => weather(app, scale),
         Kind::Calendar => calendar(app, scale),
         Kind::Status => w::canvas(app.status).width(Fill).height(Fill).into(),
@@ -106,7 +107,7 @@ pub fn card(app: &App, id: Id) -> Element<'_, Msg> {
     } else {
         [16. * scale, 20. * scale]
     };
-    let card: Element<'_, Msg> = if kind.shaped(size) {
+    let card: Element<'_, Msg> = if kind.shaped(size) || kind == Kind::Island {
         content
     } else {
         w::container(content)

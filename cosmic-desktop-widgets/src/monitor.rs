@@ -91,15 +91,15 @@ impl Shape {
 
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub struct Usage {
-    cpu: Option<u8>,
-    ram: Option<u8>,
+    pub cpu: Option<u8>,
+    pub ram: Option<u8>,
 }
 #[derive(Clone, Copy, Default)]
 pub struct Monitor {
     pub usage: Usage,
     pub shape: Shape,
 }
-fn cpu_times(stat: &str) -> Option<(u64, u64)> {
+pub fn cpu_times(stat: &str) -> Option<(u64, u64)> {
     let mut fields = stat.lines().next()?.split_whitespace();
     if fields.next()? != "cpu" {
         return None;

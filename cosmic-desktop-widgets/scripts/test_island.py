@@ -1,0 +1,132 @@
+"""Run via ONLY_ISLAND=1 cosmic-shell-kit/tests/nested.sh on a private desktop."""
+from pathlib import Path
+import os
+import sqlite3
+import subprocess
+import sys
+import time
+from PIL import ImageGrab, ImageChops
+
+home = Path.home()
+assert home.parent == Path('/tmp') and home.name.startswith('dam-shell-test-')
+assert Path(os.environ['XDG_RUNTIME_DIR']) == home/'run'
+assert Path(os.environ['XDG_CONFIG_HOME']) == home/'.config'
+assert (home/'run'/os.environ['WAYLAND_DISPLAY']).parent == home/'run'
+assert os.environ['DBUS_SESSION_BUS_ADDRESS'].startswith('unix:path=/tmp/')
+log = Path('cosmic-shell-kit/build')
+if 'player' in sys.argv:
+    import dbus.service
+    from dbus.mainloop.glib import DBusGMainLoop
+    from gi.repository import GLib
+    DBusGMainLoop(set_as_default=True)
+    bus = dbus.SessionBus()
+    interface = 'org.mpris.MediaPlayer2.Player'
+
+    class Player(dbus.service.Object):
+        @dbus.service.method('org.freedesktop.DBus.Properties', in_signature='s', out_signature='a{sv}')
+        def GetAll(self, name):
+            return dict(PlaybackStatus='Playing', CanGoPrevious=True, CanPause=True, CanGoNext=True,
+                        Metadata=dbus.Dictionary({'xesam:title': 'Ocean Light',
+                          'xesam:artist': dbus.Array(['岛屿电台'], signature='s')}, signature='sv'))
+
+        @dbus.service.method(interface)
+        def PlayPause(self):
+            (home/'toggle').touch()
+
+        @dbus.service.method(interface)
+        def Next(self):
+            (home/'next').touch()
+
+        @dbus.service.method(interface)
+        def Previous(self):
+            (home/'previous').touch()
+
+    name = dbus.service.BusName('org.mpris.MediaPlayer2.IslandTest', bus)
+    player = Player(name, '/org/mpris/MediaPlayer2')
+    GLib.MainLoop().run()
+    sys.exit()
+
+config = home/'.config/cosmic-desktop-widgets'
+config.mkdir(parents=True)
+(config/'visible.json').write_text('[false,false,false,false,true]')
+(config/'layout.json').write_text('[{"x":0,"y":0},{"x":0,"y":0},{"x":0,"y":0},{"x":0,"y":0},{"x":342,"y":100}]')
+dbdir = home/'.local/share/com.follow.clash'
+dbdir.mkdir(parents=True)
+with sqlite3.connect(dbdir/'usage.sqlite') as db:
+    db.execute('CREATE TABLE usage_hours(day,direct,up,down)')
+    db.execute('INSERT INTO usage_hours VALUES(?,0,42000000,1500000000)', (int(time.strftime('%Y%m%d')),))
+driver = ['python3','cosmic-shell-kit/tests/overview.py']
+
+def click(x, y, ex=None, ey=None):
+    subprocess.run([*driver, *map(str, [x, y, ex or x, ey or y])], check=True)
+
+def snap(name):
+    time.sleep(.85)
+    im = ImageGrab.grab(xdisplay=os.environ['DISPLAY'])
+    im.save(log/f'island-{name}.png')
+    return ImageChops.difference(base, im).getbbox()
+
+wall = subprocess.Popen([*driver, 'wallpaper'], env=dict(os.environ, NO_AT_BRIDGE='1'))
+player = subprocess.Popen([sys.executable, __file__, 'player'])
+try:
+    time.sleep(1)
+    base = ImageGrab.grab(xdisplay=os.environ['DISPLAY'])
+    with subprocess.Popen(['cosmic-desktop-widgets/target/release/cosmic-desktop-widgets'],
+                          env=dict(os.environ, DBUS_SYSTEM_BUS_ADDRESS='unix:path=/nonexistent'),
+                          stderr=open(log/'island.log','w')) as app:
+        try:
+            time.sleep(1)
+            first = snap('clock')
+            assert first == (342, 100, 618, 156), first
+            click(470,128)
+            frames = set()
+            for n in range(15):
+                im = ImageGrab.grab(xdisplay=os.environ['DISPLAY'])
+                frames.add(ImageChops.difference(base, im).getbbox())
+                time.sleep(.018)
+            print('Animation frames', len(frames))
+            assert len(frames) > 1
+            time.sleep(1)
+            expanded = snap('device')
+            assert expanded == (260,100,700,454), expanded
+            for x, tab in [(625, 'apps'), (421, 'media'), (530, 'clips')]:
+                click(x,174)
+                if tab == 'apps':
+                    time.sleep(2)
+                assert snap(tab) == expanded
+                if tab == 'media':
+                    for button, y in [(410,350), (480,350), (550,350)]:
+                        click(button, y)
+                    snap('playing')
+                    assert all((home/m).exists() for m in ('previous','toggle','next'))
+            click(470,385)
+            snap('enabled')
+            for entry in ['星光测试  ·  sample', 'second entry']:
+                subprocess.run(['wl-copy', entry], timeout=3, check=True)
+                time.sleep(.3)
+            snap('text')
+            click(431,316)
+            time.sleep(.5)
+            assert subprocess.check_output(['wl-paste','-n'],timeout=3).decode()=='星光测试  ·  sample'
+            # A second selection forces a real recall instead of checking the original owner.
+            png = next(Path('/usr/share/icons/hicolor/48x48/apps').glob('*.png')).read_bytes()
+            for mime, payload in [('image/png', png), ('text/uri-list', b'file:///tmp/notes.pdf\r\nfile:///tmp/folder\r\n')]:
+                subprocess.run(['wl-copy','--type',mime],input=payload,timeout=3,check=True)
+                time.sleep(.45)
+                subprocess.run(['wl-copy','another'],timeout=3,check=True)
+                time.sleep(.45)
+                click(431,316)
+                time.sleep(.6)
+                assert subprocess.check_output(['wl-paste','-n','--type',mime],timeout=3)==payload, mime
+            snap('mixed')
+            click(470,128)
+            assert snap('closed') == first
+            click(470,128,610,200)
+            assert snap('moved') == (482,172,758,228)
+            assert app.poll() is None
+            print('PASS tabs, media commands, clipboard, collapse and drag')
+        finally:
+            app.terminate()
+finally:
+    wall.terminate()
+    player.terminate()

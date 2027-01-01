@@ -196,6 +196,7 @@ fn add_widgets(anchor: &gtk::ScrolledWindow, point: Point) {
         ("日历", "calendar"),
         ("CPU 和内存", "monitor"),
         ("设备状态", "status"),
+        ("灵动岛", "island"),
     ] {
         menu.row(label, move || {
             let mut cmd = Command::new(glib::home_dir().join(".local/bin/cosmic-desktop-widgets"));

@@ -46,7 +46,7 @@ def build(project, name, local, stage):
     if folder in ('cosmic-app-control','cosmic-weather','cosmic-status-hub','cosmic-tabler-icons'):
         check.extend(['cosmic-shell-kit/src/popup.rs', 'cosmic-shell-kit/src/glass.rs'])
     if folder == 'cosmic-desktop-widgets':
-        check.append('cosmic-shell-kit/src/glass.rs')
+        check.extend(['cosmic-shell-kit/src/glass.rs', 'cosmic-icon-fix/resolver.rs'])
     if folder == 'cosmic-panel-frost':
         check.append('blur-app-shell/native/src/wire.rs')
     if folder == 'cosmic-shell-kit':

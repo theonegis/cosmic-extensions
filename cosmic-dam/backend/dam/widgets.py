@@ -13,6 +13,7 @@ CARDS = {
     'calendar': ('月历', '按月浏览，快速返回今天', 'x-office-calendar-symbolic'),
     'monitor': ('系统监控', 'CPU 与内存使用率', 'utilities-system-monitor-symbolic'),
     'status': ('设备状态', '电池、音量、麦克风与实时网速', 'audio-volume-high-symbolic'),
+    'island': ('灵动岛', '时钟、设备与代理流量、媒体控制、剪贴板和应用排行', 'preferences-system-time-symbolic'),
 }
 ZONES = ('左侧', '中间', '右侧')
 TAB = 'local.Tabler.Topbar'

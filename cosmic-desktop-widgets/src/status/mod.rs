@@ -142,6 +142,15 @@ impl Status {
         self.previous = Some((now, net));
     }
 }
+impl Stats {
+    pub fn speeds(&self) -> [String; 2] {
+        self.network
+            .speed
+            .map(|rates| rates.map(draw::speed_text))
+            .unwrap_or_else(|| ["—".into(), "—".into()])
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

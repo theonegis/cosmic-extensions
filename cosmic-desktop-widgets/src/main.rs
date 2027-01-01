@@ -1,5 +1,6 @@
 #[path = "../../cosmic-shell-kit/src/glass.rs"]
 mod glass;
+mod island;
 mod kind;
 mod monitor;
 mod refresh;
@@ -90,6 +91,7 @@ impl CosmicFlags for Flags {
 }
 #[derive(Clone, Debug)]
 enum Msg {
+    Island(island::Action),
     Output(OutputEvent, WlOutput),
     Move(Id, Point),
     Press(Id),
@@ -131,6 +133,7 @@ struct App {
     visible: [bool; KINDS.len()],
     sizes: [Size; KINDS.len()],
     outputs: Vec<(WlOutput, (i32, i32))>,
+    island: island::Island,
     monitor: Monitor,
     status: status::Readings,
     frost_pending: Option<Id>,
@@ -155,13 +158,21 @@ impl App {
                 .unwrap_or(default)
                 .clamp(screen, self.sizes[i]);
         }
-        for i in 2..KINDS.len() {
+        for i in 2..island::INDEX {
             self.pos[i] = saved
                 .get(i)
                 .copied()
                 .unwrap_or_else(|| self.next_position(screen, i))
                 .clamp(screen, self.sizes[i]);
         }
+        self.pos[island::INDEX] = island::clamp(
+            saved
+                .get(island::INDEX)
+                .copied()
+                .unwrap_or_else(|| self.island_position(screen)),
+            screen,
+            island::SMALL,
+        );
         Task::batch((0..KINDS.len()).map(|i| self.create(i)))
     }
     fn next_position(&self, screen: (i32, i32), index: usize) -> Pos {
@@ -222,17 +233,25 @@ impl App {
         if shaped {
             self.frost_pending = Some(id)
         }
-        let p = self.pos[i].clamp(*screen, size);
-        self.pos[i] = p;
+        let (p, (width, height), radius) = if i == island::INDEX {
+            (
+                self.island.origin(self.pos[i], *screen),
+                self.island.dims(),
+                island::RADIUS,
+            )
+        } else {
+            self.pos[i] = self.pos[i].clamp(*screen, size);
+            (self.pos[i], (size.width(), size.height()), size.radius())
+        };
         surface::surface_task::<Msg>(simple_layer_shell::<Msg>(
             move || LiveSettings {
                 padding: Some(Default::default()),
                 blur: (!shaped).then_some(true),
                 corners: (!shaped).then_some(CornerRadius {
-                    top_left: size.radius(),
-                    top_right: size.radius(),
-                    bottom_left: size.radius(),
-                    bottom_right: size.radius(),
+                    top_left: radius,
+                    top_right: radius,
+                    bottom_left: radius,
+                    bottom_right: radius,
                 }),
             },
             move || SctkLayerSurfaceSettings {
@@ -244,7 +263,7 @@ impl App {
                 keyboard_interactivity: KeyboardInteractivity::None,
                 output: IcedOutput::Output(output.clone()),
                 exclusive_zone: -1,
-                size: Some((Some(size.width() as u32), Some(size.height() as u32))),
+                size: Some((Some(width as u32), Some(height as u32))),
                 margin: IcedMargin {
                     left: p.x,
                     top: p.y,
@@ -284,6 +303,9 @@ impl App {
     }
     fn show(&mut self, i: usize, enabled: bool) -> Task<Msg> {
         let was_visible = self.visible[i];
+        if i == island::INDEX && !enabled {
+            self.island = Default::default()
+        }
         if KINDS[i] == kind::Kind::Monitor && enabled && !was_visible {
             self.monitor.usage = monitor::Usage::default();
         }
@@ -309,6 +331,10 @@ impl App {
         Task::batch([finish, close, open, update])
     }
     fn place(&mut self, i: usize, p: Pos) -> Task<Msg> {
+        if i == island::INDEX && self.visible[i] {
+            self.pos[i] = island::clamp(p, self.outputs[0].1, island::SMALL);
+            return self.island_layout();
+        }
         let p = p.clamp(self.outputs[0].1, self.sizes[i]);
         if !self.visible[i] || p == self.pos[i] {
             return Task::none();
@@ -317,10 +343,10 @@ impl App {
         set_margin(self.ids[i], p.y, 0, 0, p.x)
     }
     fn end_drag(&mut self) -> Task<Msg> {
-        self.cursor = None;
         if let Some(d) = self.drag.take()
             && d.source != self.ids[d.index]
         {
+            self.cursor = None;
             return destroy_layer_surface(d.source);
         }
         Task::none()
@@ -333,9 +359,20 @@ impl App {
             && let Some(pos) = d.next_position()
         {
             let i = d.index;
+            let pos = if i == island::INDEX {
+                if self.ids[i] == d.source
+                    && pos.x.abs_diff(d.origin.x) < 5
+                    && pos.y.abs_diff(d.origin.y) < 5
+                {
+                    return Task::none();
+                }
+                island::clamp(pos, self.outputs[0].1, island::SMALL)
+            } else {
+                pos
+            };
             let mut aligned = pos;
             for j in 0..KINDS.len() {
-                if i == j || !self.visible[j] {
+                if i == j || !self.visible[j] || i == island::INDEX || j == island::INDEX {
                     continue;
                 }
                 let q = size::snap(
@@ -422,6 +459,7 @@ impl cosmic::Application for App {
             ids: std::array::from_fn(|_| Id::unique()),
             visible: visibility(),
             sizes: sizes(),
+            island: Default::default(),
             monitor: Monitor::default(),
             status: status::Readings::default(),
             frost_pending: None,
@@ -465,10 +503,14 @@ impl cosmic::Application for App {
             events,
             iced::time::every(Duration::from_secs(30)).map(|_| Msg::Tick),
         ];
-        if self.visible[2] {
+        let hardware = self.visible[island::INDEX] && self.island.active(island::Tab::Device);
+        if self.visible[island::INDEX] && !self.outputs.is_empty() {
+            self.island.subscriptions(&mut streams)
+        }
+        if self.visible[2] || hardware {
             streams.push(Subscription::run(monitor::watch).map(Msg::Sample))
         }
-        if self.visible[3] {
+        if self.visible[3] || hardware {
             streams.push(Subscription::run(status::watch).map(|s| Msg::Status(Box::new(s))));
             streams.push(Subscription::run(status::audio::watch).map(Msg::Audio));
         }
@@ -490,6 +532,7 @@ impl cosmic::Application for App {
     }
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
+            Msg::Island(event) => return self.island_event(event),
             Msg::Frost(id) => {
                 if self.frost_pending == Some(id) {
                     self.frost_pending = None;
@@ -580,7 +623,15 @@ impl cosmic::Application for App {
             Msg::Frame => return self.move_card(),
             Msg::Release if self.drag.is_some() => {
                 let task = self.move_card();
+                let toggle = self.drag.as_ref().is_some_and(|d| {
+                    d.index == island::INDEX
+                        && d.source == self.ids[d.index]
+                        && (!self.island.open || d.grab.y <= 56.)
+                });
                 let finish = self.end_drag();
+                if toggle {
+                    return self.island_event(island::Action::Toggle);
+                }
                 if let Err(e) = save("layout.json", &self.pos) {
                     eprintln!("布局保存失败 {e}")
                 }
@@ -646,7 +697,9 @@ fn main() -> iced::Result {
             Some(format!("{}-{kind}", &op[2..]))
         }
         _ => {
-            eprintln!("cosmic-desktop-widgets [--add|--remove weather|calendar|monitor|status]");
+            eprintln!(
+                "cosmic-desktop-widgets [--add|--remove weather|calendar|monitor|status|island]"
+            );
             std::process::exit(2)
         }
     };
