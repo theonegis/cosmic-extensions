@@ -230,7 +230,7 @@ Super+E 使用 `bennu --show`，未运行时启动，已有窗口时将其带到
 
 维护页的「Caps 输入法切换」独立于 COSMIC 系统快捷键。沿用本机 input-remapper 2 的 Caps-WowType 预设，内置 AT Translated Set 2 keyboard 短按 Caps 发送 Ctrl+Space，长按达到 300 毫秒触发 Caps Lock。安装程序在已配置此预设的设备上启用维护。
 
-- 登录后、配置或相关程序变更时，以及每 5 分钟检查。只在本账户的活动 COSMIC 桌面执行修复。维护 Caps 和两组窗口切换映射、该键盘的自动加载条目和 Fcitx 的 Ctrl+Space 触发键，保留其他映射。遇到重复 Caps 条目或无法解析的配置会停止写入。
+- 登录后检查，配置或相关程序变更时由路径监听触发。DAM 性能策略每 15 分钟复查一次。只在本账户的活动 COSMIC 桌面执行修复。维护 Caps 和两组窗口切换映射、该键盘的自动加载条目和 Fcitx 的 Ctrl+Space 触发键，保留其他映射。遇到重复 Caps 条目或无法解析的配置会停止写入。
 - 通过 input-remapper 的 D-Bus 状态接口确认内置键盘映射运行。仅在预设或自动加载配置修复、映射未运行时，通过 D-Bus 调用 set_config_dir 和 start_injecting 加载这一个键盘的预设。加载失败会标记待重试。已运行的映射不会因定时检查而重启。接口只能报告键盘映射进程状态，不能读取当前注入的预设名称。
 - `dam run caps` 立即检查，`dam logs caps` 查看日志。想改动阈值或换预设，先运行 `dam disable caps`，否则维护会恢复原设定。`dam enable caps` 恢复自动维护。暂停管理器的维护不关闭 input-remapper 本身。
 - 备份在 ~/.local/state/desktop-appearance-manager/backup/caps 下。依赖已安装并可用的 input-remapper 和 Fcitx。维护不修改设备访问权限，也不重装守护进程。
@@ -287,7 +287,7 @@ DAM 维护页的 `switcher` 管理已有的 `cosmic-switcher.service`，`window`
 
 ### 外接键盘映射
 
-维护页的「外接键盘映射」在登录、设备热插拔、快捷键或 input-remapper 更新时检查 USB 和蓝牙键盘，另每 15 分钟复查。左右 Super 键按实际设备能力启用，Tab 正向循环，Shift+Tab 反向循环，松开 Super 确认，Esc 取消。沿用内置键盘的 F18 和 F16 信号，按键盘和左右键分别保存状态。
+维护页的「外接键盘映射」在登录、设备热插拔、快捷键或 input-remapper 更新时检查 USB 和蓝牙键盘，DAM 性能策略每 30 分钟复查一次。左右 Super 键按实际设备能力启用，Tab 正向循环，Shift+Tab 反向循环，松开 Super 确认，Esc 取消。沿用内置键盘的 F18 和 F16 信号，按键盘和左右键分别保存状态。
 
 外接键盘与内置键盘共用以下规则。短按 Caps 发送 Ctrl+Space 切换输入法，按住达到 300 毫秒触发 Caps Lock。左 Alt+Tab 用 F17 直接循环所有窗口。右 Alt 保留原有用途，方便使用 AltGr。按实际支持的按键生成映射，没有 Super 键的键盘也可以使用 Caps 和左 Alt+Tab。
 
@@ -312,7 +312,7 @@ DAM 维护页的 `switcher` 管理已有的 `cosmic-switcher.service`，`window`
 - 使用 `dam inspect-performance` 只读检查同步目录中常见的构建缓存、内核传感器日志、前台调度、启动、ChatGPT 渲染和电源。记录目录类型与计数，不记录文件名、账户或服务器信息。
 - `dam run performance` 会核对用户级 systemd 配置并记录检测结果。`dam logs performance` 查看日志。登录后、每六小时及调度文件或相关包变更后自动运行。暂停此任务会停止修复调度配置，已安装的调度规则继续有效。
 - 编译任务通过 flock 串行化。启动时在三个逻辑 CPU 上调度，CPU 配额合计 250%，后台 I/O 优先级设为 idle。保留原构建签名及各自校验逻辑，部分构建脚本可以创建更多等待运行的线程。未安装共享锁时用户任务共用当前会话的锁。
-- 七项策略共享三组定时和文件任务。定时与文件事件按单项去重，仅跳过两分钟内已成功检查且输入未变的项目。失败后仍会重试，暂停和手动运行保持独立。查看分组日志可运行 `journalctl --user -u 'dam-batch@*' -u 'dam-events@*'`。键盘依靠 /dev/input 变化触发，并每 15 分钟核对。维护脚本不会修改同步过滤、BIOS、图形驱动或电源模式。
+- 七项策略共享三组定时和文件任务。定时与文件事件按单项去重，仅跳过两分钟内已成功检查且输入未变的项目。失败后仍会重试，暂停和手动运行保持独立。查看分组日志可运行 `journalctl --user -u 'dam-batch@*' -u 'dam-events@*'`。外接键盘依靠 /dev/input 变化触发，每 30 分钟核对一次。维护脚本不会修改同步过滤、BIOS、图形驱动或电源模式。
 - 应用目录和 Flatpak 变更由 dam-events@scan 等待文件与包管理器稳定后启动 dam-scan，保留 unite-app-icons 的安装后步骤。运行期间再次变化会补扫。定时保底只在两分钟内已成功扫描且输入未变时跳过，手动扫描始终可执行。Colloid 维护器集中补缺和重建缓存，主题策略只在没有该维护器时补缺。
 - QQ、腾讯会议和微信由 dam/app_fonts.py 生成各自的字体配置。安装时渲染模板，保留微信独立的数字与 Emoji 规则。Fcitx 行为和 Caps 热键共享文件锁，各自暂停时保留对应设置。
 - 网络组件通过 NetworkManager 订阅状态。只合并连续的接入点变化事件，保留连接事件及独立认证路径。

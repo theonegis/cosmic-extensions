@@ -20,8 +20,8 @@ BATCH = {
     'apps': ('app-profiles','flatpak'),
 }
 TIMER = {
-    'dam-keyboards': (15,'15min'),
-    'dam-caps': (50,'5min'),
+    'dam-keyboards': (15,'30min'),
+    'dam-caps': (50,'15min'),
     'dam-scan': (115,'30min'),
     **{'dam-audit@'+k:(310+20*i,'6h') for i,k in enumerate(('boot','shell','mirrors'))},
     **{k:(125+i*15,'30min' if k.startswith('dam-policy') else '6h') for i,k in enumerate(BUILD)},

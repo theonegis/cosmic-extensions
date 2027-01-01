@@ -17,7 +17,8 @@ class TestPerf(TestCase):
             fn.assert_called_once_with('fonts')
     def test_stagger(self):
         files=dict(p.configs())
-        self.assertIn('15min',files['dam-keyboards.timer'])
+        self.assertEqual(files['dam-keyboards.timer'],p.timer(15,'30min'))
+        self.assertEqual(files['dam-caps.timer'],p.timer(50,'15min'))
         self.assertIn('dam-batch@theme.service',files['dam-policy@theme.timer'])
         self.assertEqual(files['dam-policy@fonts.timer'],files['dam-policy@theme.timer'])
         self.assertNotIn('dam-window.service',files)
