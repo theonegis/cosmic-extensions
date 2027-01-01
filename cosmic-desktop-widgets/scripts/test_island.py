@@ -189,8 +189,11 @@ try:
                         click(button, y)
                     snap('playing')
                     assert all((home/m).exists() for m in ('previous','toggle','next'))
+            pref = config/'clipboard-recording.json'
+            assert not pref.exists()
             click(470,385)
             snap('enabled')
+            assert pref.read_text() == 'true'
             for entry in ['星光测试  ·  sample', 'second entry']:
                 subprocess.run(['wl-copy', entry], timeout=3, check=True)
                 time.sleep(.3)
@@ -256,6 +259,41 @@ try:
             print('PASS hover, tabs, media, clipboard, rounded drag and collapse')
         finally:
             app.terminate()
+
+    # Restart the real widget with the same isolated XDG config. Only the
+    # preference survives. Compare the body without the clock/player header.
+    def clipboard_panel(name):
+        snap(name)
+        with Image.open(log/f'island-{name}.png') as im:
+            return im.crop((280,210,680,430))
+
+    for expected in ('enabled', 'clips'):
+        with subprocess.Popen(app.args, stderr=open(log/'island.log','a')) as restarted:
+            try:
+                time.sleep(1)
+                frames('hover',470,128)
+                click(530,174)
+                panel = clipboard_panel('restored-'+expected)
+                with Image.open(log/f'island-{expected}.png') as reference:
+                    diff = ImageChops.difference(reference.crop((280,210,680,430)), panel)
+                assert max(ImageStat.Stat(diff).mean) < 1, expected
+                if expected == 'enabled':
+                    for value in ('after restart', 'latest'):
+                        subprocess.run(['wl-copy',value],timeout=3,check=True)
+                        time.sleep(.4)
+                    click(431,316)
+                    time.sleep(.5)
+                    assert subprocess.check_output(['wl-paste','-n'],timeout=3)==b'after restart'
+                    click(550,232)
+                    time.sleep(.3)
+                    assert pref.read_text() == 'true'
+                    click(625,232)
+                    time.sleep(.3)
+                assert pref.read_text() == 'false'
+                frames('hover',895,610)
+            finally:
+                restarted.terminate()
+    print('PASS clipboard preference on/off across restarts, fresh history and capture')
 finally:
     icons.terminate()
     wall.terminate()

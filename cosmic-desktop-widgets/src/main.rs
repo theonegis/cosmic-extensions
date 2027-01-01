@@ -343,8 +343,12 @@ impl App {
     }
     fn show(&mut self, i: usize, enabled: bool) -> Task<Msg> {
         let was_visible = self.visible[i];
-        if i == island::INDEX && !enabled {
-            self.island = Default::default()
+        if i == island::INDEX && enabled != was_visible {
+            self.island = if enabled {
+                island::Island::restore()
+            } else {
+                Default::default()
+            }
         }
         if KINDS[i] == kind::Kind::Monitor && enabled && !was_visible {
             self.monitor.usage = monitor::Usage::default();
@@ -501,7 +505,7 @@ impl cosmic::Application for App {
             ids: std::array::from_fn(|_| Id::unique()),
             visible: visibility(),
             sizes: sizes(),
-            island: Default::default(),
+            island: island::Island::restore(),
             island_handle: Id::unique(),
             island_inside: [false; 2],
             monitor: Monitor::default(),

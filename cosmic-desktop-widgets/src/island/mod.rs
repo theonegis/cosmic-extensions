@@ -140,7 +140,14 @@ pub struct Island {
     history: Vec<clips::Clip>,
     feedback: &'static str,
 }
+const RECORDING_PREF: &str = "clipboard-recording.json";
 impl Island {
+    pub fn restore() -> Self {
+        Self {
+            recording: crate::read::<bool>(RECORDING_PREF).unwrap_or(false),
+            ..Self::default()
+        }
+    }
     pub fn hover(&mut self, inside: bool) -> Task<Msg> {
         // Invalidate delayed events on re-entry, quick passes and pointer grabs.
         self.hover = None;
@@ -465,9 +472,21 @@ impl App {
                 }
             }
             Action::Record => {
-                i.recording = !i.recording;
+                let enabled = !i.recording;
                 i.history.clear();
-                i.feedback = "";
+                // Only explicit user actions change the saved preference.
+                // In particular, a missing Wayland protocol is session-local.
+                match crate::save(RECORDING_PREF, &enabled) {
+                    Ok(()) => {
+                        i.recording = enabled;
+                        i.feedback = "";
+                    }
+                    Err(error) => {
+                        i.recording = false;
+                        eprintln!("无法保存剪贴板开关 {error}");
+                        i.feedback = "开关保存失败，本次已停用。请检查配置目录权限。";
+                    }
+                }
             }
             Action::Unavailable => {
                 i.recording = false;

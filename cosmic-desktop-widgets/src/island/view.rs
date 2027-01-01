@@ -674,7 +674,7 @@ fn apps(i: &Island) -> El {
 fn clips(i: &Island) -> El {
     if !i.recording {
         let label = if i.feedback.is_empty() {
-            "仅在内存保留 20 条，关闭记录后清空。\n请避免复制未标记的密码等敏感信息。"
+            "记住开关，重启后自动恢复记录。\n仅在内存保留 20 条，请避免复制密码。"
         } else {
             i.feedback
         };
