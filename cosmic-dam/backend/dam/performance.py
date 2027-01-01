@@ -12,7 +12,7 @@ from .recipes import BUILD
 HOME = Path.home()
 UNITS = HOME/'.config/systemd/user'
 LOCK = Path('/usr/local/lib/desktop-appearance-manager/build.lock')
-ROOT_POLICY = Path('/etc/systemd/system/dam-greeter-us.service.d/70-dam-performance.conf')
+GREETER = Path('/usr/local/lib/dam-greeter')
 # One process per periodic batch. Each policy retains its own path and manual service.
 BATCH = {
     'session': ('session','fcitx','cursor'),
@@ -119,8 +119,23 @@ def maintain():
         if timers:
             ctl('try-restart',*timers)
     print(f'后台维护调度更新 {len(changed)} 项')
-    if not LOCK.is_file() or not ROOT_POLICY.is_file():
-        print('登录界面编译锁缺失，需核对系统级配置')
+    if GREETER.is_dir():
+        check_login()
+
+
+def check_login():
+    import tomllib
+    try:
+        command = tomllib.loads(Path('/etc/greetd/cosmic-greeter.toml').read_text())['default_session']['command']
+        if command != str(GREETER/'start'):
+            print('DAM 登录前端未启用，保留当前登录命令')
+            return
+        if not all((GREETER/name).is_file() for name in ('start','user','wallpaper.jpg')):
+            raise ValueError('登录资源缺失')
+        subprocess.run([GREETER/'dam-greeter','--check'], check=True, timeout=5)
+        print('DAM 登录前端与 COSMIC 会话检查通过')
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+        raise ValueError('请检查 DAM Greeter 安装，保留系统登录器和认证配置') from error
 
 def read(p,default='—'):
     try:return Path(p).read_text().strip()

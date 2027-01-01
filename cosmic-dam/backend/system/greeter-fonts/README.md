@@ -1,6 +1,6 @@
 # COSMIC 登录专用字体
 
-此处的字体配置配合 [greeter-us](../greeter-us/) 的系统登录入口使用。只对用户名为 `cosmic-greeter` 的进程生效。锁屏、用户桌面和应用继续读取各自原来的字体配置。保留主题、图标、壁纸和源字体权限。
+此处的字体配置配合 [DAM Greeter](../../../../dam-greeter/) 的系统登录入口使用。只对用户名为 `cosmic-greeter` 的进程生效。锁屏、用户桌面和应用继续读取各自原来的字体配置。保留主题、图标、壁纸和源字体权限。
 
 COSMIC 的 Rust 字体加载器 fontdb 会按配置目录扫描文件。在本机限定目录后，登录界面只读 30 个字体文件。目录里只放链接，包含 OPPO Sans、Inter、Fira Sans、Noto CJK、Noto Color Emoji、常见符号、数学符号、图标字体及部分其他文字的后备字体。语言覆盖范围针对本机的中英文登录界面，特殊文字的用户名可能需要其他字体。
 
@@ -17,7 +17,7 @@ sudo /usr/bin/python3 -I -B install.py install
 
 预检会核对每个源字体路径的属主和权限，并通过 fc-list 核验实际字体清单。本机系统 OPPO Sans 目录由个人账户持有，使用 `/var/lib/dam-appearance/fonts/OPPOSans` 的管理员备份。没有给登录用户开放私人字体。安装只创建 `/usr/local/lib/dam-greeter-fonts/`，包含 `select.sh`、`fonts.conf` 和 `fonts/`。
 
-需要同步启用 greeter-us 的新版登录入口。它在调用登录程序前加载 `select.sh`。脚本确认身份、清单中所有文件都可读且未另设 FONTCONFIG_FILE 时才选用专用配置。缺少字体时沿用原来的字体搜索行为。下次进入登录界面时生效，勿在工作中重启登录服务。
+DAM Greeter 在调用登录程序前按需加载 `select.sh`。脚本确认身份、清单中所有文件都可读且未另设 FONTCONFIG_FILE 时才选用专用配置。缺少字体时沿用原来的字体搜索行为。下次进入登录界面时生效，勿在工作中重启登录服务。
 
 ## 验证和回退
 

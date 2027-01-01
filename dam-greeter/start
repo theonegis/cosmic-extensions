@@ -1,0 +1,15 @@
+#!/bin/sh
+# Greetd invokes this as cosmic-greeter. Keep the distro login as a fallback.
+export PATH=/usr/bin:/bin
+base=/usr/local/lib/dam-greeter
+if [ "${1:-}" = client ]; then
+    if [ -r /usr/local/lib/dam-greeter-fonts/select.sh ]; then
+        . /usr/local/lib/dam-greeter-fonts/select.sh
+    fi
+    GDK_BACKEND=wayland GTK_A11Y=none GIO_USE_VFS=local "$base/dam-greeter" && exit 0
+    exec /usr/bin/cosmic-greeter
+fi
+if [ -f "$base/user" ] && [ -f "$base/wallpaper.jpg" ] && "$base/dam-greeter" --check; then
+    /usr/bin/cosmic-comp --no-xwayland "$base/start" client && exit 0
+fi
+exec /usr/bin/cosmic-greeter-start

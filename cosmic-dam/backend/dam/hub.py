@@ -6,7 +6,7 @@ from . import system, policy, widgets, shortcuts, native_blur
 from .engine import Manager, FAMILIES, put
 
 PATCH_GROUPS = {
-    '其他 COSMIC 组件': ('panel','files','workspaces','notifications','greeter-us','tabler'),
+    '其他 COSMIC 组件': ('panel','files','workspaces','notifications','tabler'),
     '输入设备与输入法': ('drag','fcitx-wps'),
     '应用适配': ('wps-ui',),
 }

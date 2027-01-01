@@ -6,6 +6,8 @@
 
 搜索「DAM」或运行 `dam gui` 打开[桌面外观管理器](cosmic-dam/)。同仓库提供 [DAM 配置与命令行](cosmic-dam/backend/) 和 [Kvantum 启动修复](cosmic-kvantum/)。
 
+[DAM Greeter](dam-greeter/) 是可选的独立 Rust + GTK 4 登录前端。沿用 greetd 和系统认证，显示磨砂壁纸、时间与默认用户，右下角选择 Wayland 桌面。锁屏保留原版。
+
 DAM 通过 input-remapper 将 `Super+C`、`Super+V` 分别映射为 `Ctrl+Shift+C`、`Ctrl+Shift+V`，具体操作取决于当前应用。
 
 `Super+F` 切换当前窗口全屏。DAM 把进入全屏的窗口送到同屏独立工作区，应用自行全屏也适用。退出后优先返回仍可用的原工作区。

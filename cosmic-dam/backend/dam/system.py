@@ -8,7 +8,7 @@ import time
 
 from . import touchpad, shortcuts, caps, keyboards, audit, policy
 
-ROOT_TASKS = ('goodixtp','greeter','greeter-us')
+ROOT_TASKS = ('goodixtp','greeter')
 RESIDENT = ('grid','light','switcher','window','memory','cards','monitor','power-mode')
 TASKS = {
     'cards': ('桌面小组件服务', 'cosmic-desktop-widgets', '登录后显示所选卡片，停用时保留布局和选择'),
@@ -17,7 +17,7 @@ TASKS = {
     'performance': ('后台效率与性能巡检','dam-performance','编译排队、维护错峰和键盘热插拔。同步目录、ACPI、启动、图形与电源只读检查'),
     **{k:(v[0],'dam-policy@'+k,v[1]) for k,v in policy.USER.items()},
     'greeter': ('登录外观与头像','dam-greeter','系统级 · 登录主题、账户头像、共享字体和光标资源'),
-    'greeter-us': ('登录和锁屏 US 标签','dam-greeter-us','系统级 · COSMIC 更新后重建 US 标签，版本不匹配时使用系统原版'),
+
     **{k:(v[0],'dam-audit@'+k,'只读 · '+v[1]) for k,v in policy.P2.items()},
     'grid': ('应用网格','cosmic-app-grid','Super+Space 打开网格，停用常驻后仍可按快捷键唤起'),
     'light': ('Search Light','cosmic-search-light','Alt+Space 打开搜索，停用常驻后仍可按快捷键唤起'),
@@ -87,10 +87,7 @@ def status(faults=None,keys=None):
             value = '未安装'
         elif service.get('ActiveState')=='activating':
             value = '运行中'
-        elif service.get('Result') not in ('success',None,'') and not (
-                key=='greeter-us' and service.get('Result')=='exec-condition'
-                and service.get('ActiveState')=='inactive'):
-            # The greeter's needs-build exits 1 when its package and recipe already match.
+        elif service.get('Result') not in ('success',None,''):
             value = '失败'
         else:
             flags = [states.get(x,{}).get('ActiveState')=='active' for x in triggers(key)]

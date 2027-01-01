@@ -21,14 +21,16 @@ class TestPerf(TestCase):
         self.assertIn('dam-batch@theme.service',files['dam-policy@theme.timer'])
         self.assertEqual(files['dam-policy@fonts.timer'],files['dam-policy@theme.timer'])
         self.assertNotIn('dam-window.service',files)
-    def test_skipped_current_greeter(self):
+    def test_independent_greeter(self):
         from dam import system
-        root='Id=dam-greeter-us.service\nLoadState=loaded\nActiveState=inactive\nResult=exec-condition\n\n'
-        root+='Id=dam-greeter-us.timer\nActiveState=active\n\nId=dam-greeter-us.path\nActiveState=active'
-        with mock.patch.object(system,'output',side_effect=['',root]):
-            self.assertEqual(system.status()['greeter-us'],'已启用')
-        with mock.patch.object(system,'output',side_effect=['',root.replace('exec-condition','exit-code')]):
-            self.assertEqual(system.status()['greeter-us'],'失败')
+        self.assertNotIn('greeter-us',system.TASKS)
+        with mock.patch.object(Path,'read_text',return_value='[default_session]\ncommand="cosmic-greeter-start"'), mock.patch.object(p.subprocess,'run') as run:
+            p.check_login()
+            run.assert_not_called()
+        with mock.patch.object(Path,'read_text',return_value=f'[default_session]\ncommand="{p.GREETER}/start"'), mock.patch.object(Path,'is_file',return_value=True), mock.patch.object(p.subprocess,'run') as run:
+            p.check_login()
+            run.assert_called_once_with([p.GREETER/'dam-greeter','--check'],check=True,timeout=5)
+
     def test_panel_maintenance(self):
         from dam import system
         unit = 'cosmic-local-build@panel'

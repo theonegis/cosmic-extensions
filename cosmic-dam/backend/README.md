@@ -230,7 +230,7 @@ Super+E 使用 `bennu --show`，未运行时启动，已有窗口时将其带到
 | memory | 新应用默认英文，同一应用的多个窗口共享状态。匿名 Wayland 输入框按 COSMIC 应用标识记忆，输入框稍晚获得焦点也会重试。关闭应用最后一个窗口或重启服务会清空相应记忆。可用 `dam logs memory` 查看应用标识和输入法变化 |
 | session | COSMIC 中文优先、个人账户语言、Zsh 英文消息和关机终端日志转发。不会自动修改默认 Shell 或插件 |
 | greeter | 本机登录主题、头像文件、系统 Fontconfig、缺失的字体与光标文件。开机和软件包变化后检查，每 6 小时复查 |
-| greeter-us | [登录及锁屏 US 标签](system/greeter-us/README.md)。单独安装系统组件后，在软件包更新、开机和每 6 小时检查，校验不匹配时自动使用发行版程序 |
+
 
 用户资源快照位于 ~/.local/state/desktop-appearance-manager/resources，写入前的旧文件位于同目录上一级的 backup/policy 下。头像和系统资源单独保存在 /var/lib/dam-appearance。不要把私人备份或二进制缓存提交到仓库。安装系统外观和手动修复组件使用 `sudo ./system/install-appearance.sh`，仅针对这台机器的账户和目录。更换设备前需调整账户、设备及源的基线，重新核对主题资源。
 
@@ -287,13 +287,13 @@ DAM 维护页的 `switcher` 管理已有的 `cosmic-switcher.service`，`window`
 
 ## 登录界面启动优化
 
-安装过系统级 DAM 登录外观和 US 标签补丁时，可用[登录优化升级流程](system/greeter-us/README.md#已安装-dam-时升级登录性能)更新编译参数、启用登录专用字体、合并早期外观检查并并行校验程序。登录壁纸和认证配置保持不变。用 `system/greeter-us/boot-times.py` 查看启动阶段计时，最终以冷启动时密码框首次出现为准。
+[DAM Greeter](../../dam-greeter/) 是独立的 Rust + GTK 4 登录前端。DAM 的性能维护任务检查已部署的前端资源和 COSMIC 会话，保留其他登录命令。旧 US 标签补丁和编译任务已退役。登录专用字体继续可用。系统自带登录器启动记录分析见 `system/login-tools/boot-times.py`。
 
 ## 后台效率与性能巡检
 
 - 使用 `dam inspect-performance` 只读检查同步目录中常见的构建缓存、内核传感器日志、前台调度、启动、ChatGPT 渲染和电源。记录目录类型与计数，不记录文件名、账户或服务器信息。
 - `dam run performance` 会核对用户级 systemd 配置并记录检测结果。`dam logs performance` 查看日志。登录后、每六小时及调度文件或相关包变更后自动运行。暂停此任务会停止修复调度配置，已安装的调度规则继续有效。
-- 编译任务通过 flock 串行化。启动时在三个逻辑 CPU 上调度，CPU 配额合计 250%，后台 I/O 优先级设为 idle。保留原构建签名及各自校验逻辑，部分构建脚本可以创建更多等待运行的线程。登录界面使用 system/greeter-us/70-dam-performance.conf 和只读锁文件 /usr/local/lib/desktop-appearance-manager/build.lock，由管理员安装。未安装共享锁时用户任务共用当前会话的锁。
+- 编译任务通过 flock 串行化。启动时在三个逻辑 CPU 上调度，CPU 配额合计 250%，后台 I/O 优先级设为 idle。保留原构建签名及各自校验逻辑，部分构建脚本可以创建更多等待运行的线程。未安装共享锁时用户任务共用当前会话的锁。
 - 七项策略共享三组定时和文件任务。定时与文件事件按单项去重，仅跳过两分钟内已成功检查且输入未变的项目。失败后仍会重试，暂停和手动运行保持独立。查看分组日志可运行 `journalctl --user -u 'dam-batch@*' -u 'dam-events@*'`。键盘依靠 /dev/input 变化触发，并每 15 分钟核对。维护脚本不会修改同步过滤、BIOS、图形驱动或电源模式。
 - 应用目录和 Flatpak 变更由 dam-events@scan 等待文件与包管理器稳定后启动 dam-scan，保留 unite-app-icons 的安装后步骤。运行期间再次变化会补扫。定时保底只在两分钟内已成功扫描且输入未变时跳过，手动扫描始终可执行。Colloid 维护器集中补缺和重建缓存，主题策略只在没有该维护器时补缺。
 - QQ、腾讯会议和微信由 dam/app_fonts.py 生成各自的字体配置。安装时渲染模板，保留微信独立的数字与 Emoji 规则。Fcitx 行为和 Caps 热键共享文件锁，各自暂停时保留对应设置。
@@ -325,7 +325,7 @@ DAM 维护页的 `switcher` 管理已有的 `cosmic-switcher.service`，`window`
 | 微信 | HarfBuzz 验证独立数字、十个键帽和 Emoji 组合。只有官方字体满足要求且 Fontconfig 匹配通过，才停止引用私有 Emoji 字体。保留中文、英文和输入法配置。此项不推测闭源编辑器内部行为 |
 | 通知和通知历史 | 对照同版本源码逐项处理正文、富文本、中文字体与圆角。所有目标已满足时独立组件直接使用发行版。Tabler 仍构建其他图标。遇到无法匹配的结构停止发布 |
 | 触控板手势 | `drag` 分别验证三指拖动和五指捏合，仅应用仍需要的补丁。四指横滑切换工作区，上滑打开总览，下滑最小化当前窗口 |
-| 登录及锁屏 | 系统维护器独立安装。重建前检查两个界面的调用位置，编译测试 US、美式变体和其他布局。详见 [登录组件说明](system/greeter-us/README.md) |
+
 
 主题、图标、字体偏好、快捷键等继续按用户选择维护。缺少可验证的等效行为时不自动撤销。仅升级已识别的 desktop-repair 脚本，发现本地编辑会保留并提示。单独关闭的任务保持关闭。
 

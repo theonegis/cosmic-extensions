@@ -35,8 +35,7 @@ TREES = [
     'cosmic-local-build','cosmic-native-drag','cosmic-notification-style','cosmic-panel-ime',
     'cosmic-quicklook','cosmic-quickshot','cosmic-app-grid','cosmic-search-light','cosmic-show-desktop',
     'cosmic-tabler-icons','cosmic-wowtype-settings','desktop-appearance-manager',
-    'desktop-repair','unite-app-icons','wps-fcitx5','wps-xwayland',
-    'dam-greeter-us')]
+    'desktop-repair','unite-app-icons','wps-fcitx5','wps-xwayland')]
 PATTERNS = [
     '.config/cosmic/com.system76.CosmicSettings/v1/system_locales',
     '.config/cosmic-search-light/frequent-count','.local/state/blur-app-shell/settings.sha256',
@@ -61,8 +60,7 @@ PATTERNS += [UNITS+'/'+prefix+suffix for prefix in ('dam-','cosmic-','desktop-re
              for suffix in ('*.path','*.timer','*.service','*.d/*.conf')]
 EXCLUDE = {'__pycache__','previous','backup','backup.old','.git','build.lock','.lock','target'}
 SYSTEM = ['/etc/greetd/cosmic-greeter.toml','/etc/cosmic/com.system76.CosmicComp/v1/xkb_config',
-          '/usr/local/bin/cosmic-greeter','/usr/local/lib/dam-greeter-us/layout.patch',
-          '/usr/local/lib/dam-greeter-us/build','/usr/local/lib/dam-greeter-us/greeter-us',
+          '/usr/local/lib/dam-greeter/start',
           '/etc/systemd/system/dam-*','/etc/fonts/conf.d/*oppo*','/etc/modprobe.d/*goodix*']
 RECEIPTS = {f'{LIB}/cosmic-auto-build/{key}.json':f'{LIB}/{folder}/cosmic-{key}' for key,folder in
             [('comp','blur-app-shell'),('panel','cosmic-panel-ime'),

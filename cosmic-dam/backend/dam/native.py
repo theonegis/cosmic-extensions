@@ -103,15 +103,4 @@ def summary(home):
                 rows['触控板手势'] = ('使用原版 libinput' if use_stock else '使用本地 libinput 手势补丁')+'，保留手势配置'
         except (OSError,sp.SubprocessError):
             pass
-    greeter = Path('/usr/local/lib/dam-greeter-us')
-    if greeter.exists():
-        try:
-            if 'probe_layout()' not in (greeter/'build').read_text():
-                rows['登录键盘标签'] = '旧维护器，原生检测待管理员安装'
-            elif (greeter/'greeter-us').stat().st_size==7 and (greeter/'greeter-us').read_bytes()==b'native\n':
-                rows['登录键盘标签'] = '已记录原生支持'
-            else:
-                rows['登录键盘标签'] = '重建前测试 US 标签'
-        except OSError:
-            rows['登录键盘标签'] = pending
     return rows
