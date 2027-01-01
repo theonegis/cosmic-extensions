@@ -8,6 +8,9 @@ use iced::platform_specific::shell::subsurface_widget::Subsurface;
 use iced::widget::{column, row};
 use iced::{Alignment, Border, Length, Rectangle, Size};
 
+#[cfg(not(feature = "no-subsurfaces"))]
+mod scrolled;
+
 const RADIUS: f32 = 20.;
 const PREVIEW_INSET: f32 = 8.;
 
@@ -84,9 +87,16 @@ pub(crate) fn preview(app: &App, w: &Window, frame: Size) -> Element<'static, Ms
     let Some(img) = w.image.as_ref().filter(|i| i.width > 0 && i.height > 0) else {
         return icon(app, w, (frame.height - 2. * PREVIEW_INSET).min(48.) as u16);
     };
-    image(img, frame)
+    render_image(img, frame, app.overview.is_some())
 }
 pub(crate) fn image(img: &crate::backend::CaptureImage, frame: Size) -> Element<'static, Msg> {
+    render_image(img, frame, false)
+}
+fn render_image(
+    img: &crate::backend::CaptureImage,
+    frame: Size,
+    _scrolling: bool,
+) -> Element<'static, Msg> {
     let source = Size::new(img.width as f32, img.height as f32);
     #[cfg(feature = "no-subsurfaces")]
     {
@@ -101,11 +111,15 @@ pub(crate) fn image(img: &crate::backend::CaptureImage, frame: Size) -> Element<
     #[cfg(not(feature = "no-subsurfaces"))]
     {
         let size = preview_size(frame, source, img.transform);
-        Subsurface::new(img.wl_buffer.clone())
+        let surface = Subsurface::new(img.wl_buffer.clone())
             .width(Length::Fixed(size.width))
             .height(Length::Fixed(size.height))
-            .transform(img.transform)
-            .into()
+            .transform(img.transform);
+        if _scrolling {
+            Element::new(scrolled::Scrolled(surface))
+        } else {
+            surface.into()
+        }
     }
 }
 

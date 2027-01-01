@@ -38,8 +38,15 @@ snap(){
     sleep 1
     python3 - "$log/$1.png" <<'PY'
 from PIL import ImageGrab
-import os,sys
+import os,sys,time
 im=ImageGrab.grab(xdisplay=os.environ["DISPLAY"])
+# Software rendering may still be showing placeholder icons during startup.
+if sys.argv[1].endswith('/overview.png'):
+    for _ in range(15):
+        if im.getpixel((300,450)) == (255,255,255):
+            break
+        time.sleep(.2)
+        im=ImageGrab.grab(xdisplay=os.environ["DISPLAY"])
 im.save(sys.argv[1])
 im.thumbnail((560,350))
 im.save(sys.argv[1].replace('.png','-mini.png'))
@@ -147,6 +154,7 @@ for scene,box in [(overview,(280,261,520,278)),(overview,(490,80,600,87)),
     assert (glass.mean[0] > 128) == (os.environ.get('OVERVIEW_LIGHT') == '1')
 im=overview.convert('L')
 box=im.crop((0,290,606,704)).point(lambda x:255 if x>244 else 0).getbbox()
+assert box, "Foreground preview never arrived"
 x,y,right,bottom=box
 y+=290
 bottom+=290
