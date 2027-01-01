@@ -25,6 +25,7 @@ LEGACY_SUPER_HOLD = 'set(dampicker,0).hold(KEY_LEFTMETA).if_eq($dampicker,1,key(
 # 0 = held, 1 = picker active, 2 = released. Never restore a released Super.
 SUPER_HOLD = LEGACY_SUPER_HOLD + '.set(dampicker,2)'
 PLAIN_HOLD = 'set(dampicker,0).hold(KEY_LEFTMETA).set(dampicker,2)'
+CAPS_LOCK = 58
 SUPERS = {125: 'KEY_LEFTMETA', 126: 'KEY_RIGHTMETA'}
 BUILTIN_VARS = {125: 'dampicker', 126: 'damright'}
 CLIPBOARD = {46: 'C', 47: 'V'}
@@ -67,7 +68,7 @@ def is_caps(item):
     combo = item.get('input_combination')
     if not isinstance(combo, list) or not all(isinstance(x, dict) for x in combo):
         raise ValueError('无法识别 input-remapper 组合键')
-    return len(combo) == 1 and combo[0].get('type') == 1 and combo[0].get('code') == 58
+    return len(combo) == 1 and combo[0].get('type') == 1 and combo[0].get('code') == CAPS_LOCK
 
 
 def clipboard_macro(meta, var, letter):
@@ -77,37 +78,49 @@ def clipboard_macro(meta, var, letter):
             f'if_eq(${var},0,key_down({meta}))')
 
 
+def macro_rule(origin, codes, macro):
+    rule = dict(input_combination=[dict(type=1, code=c, origin_hash=origin) for c in codes],
+                target_uinput='keyboard', mapping_type='key_macro', output_symbol=macro)
+    if codes != (CAPS_LOCK,):  # Caps tap/hold uses input-remapper's default release handling.
+        rule['release_combination_keys'] = False
+    return rule
+
+
+def bind(preset, origin, codes, macro, conflict, *, allowed=None, keep=None):
+    """Match the chord in either order without replacing unrelated rule fields."""
+    chord = {(1, code) for code in codes}
+    found = [r for r in preset if len(r['input_combination']) == len(codes) and
+             {(k.get('type'), k.get('code')) for k in r['input_combination']} == chord]
+    if len(found) > 1:
+        raise ValueError(conflict)
+    if not found:
+        preset.append(macro_rule(origin, codes, macro))
+        return
+    previous = found[0].get('output_symbol')
+    if keep is not None and previous == keep:
+        return
+    if allowed is not None and previous not in allowed:
+        raise ValueError(conflict)
+    found[0].update(macro_rule(origin, codes, macro))
+
+
 def add_clipboard(preset, origin, code, var):
     meta = SUPERS[code]
-    for key in (None, *CLIPBOARD):
-        codes = (code,) if key is None else (code, key)
-        found = [r for r in preset if len(r['input_combination']) == len(codes) and
-                 {(k.get('type'), k.get('code')) for k in r['input_combination']}
-                 == {(1, c) for c in codes}]
-        if key is None:
-            macro = PLAIN_HOLD.replace('KEY_LEFTMETA', meta).replace('dampicker', var)
-            picker = SUPER_HOLD.replace('KEY_LEFTMETA', meta).replace('dampicker', var)
-            if len(found) == 1 and found[0].get('output_symbol') == picker:
-                continue
-        else:
-            macro = clipboard_macro(meta, var, CLIPBOARD[key])
-        if len(found) > 1 or (found and found[0].get('output_symbol') != macro):
-            raise ValueError('Super 组合键已有其他映射，保留原预设')
-        rule = dict(input_combination=[dict(type=1, code=c, origin_hash=origin) for c in codes],
-                    target_uinput='keyboard', mapping_type='key_macro', output_symbol=macro,
-                    release_combination_keys=False)
-        if found:
-            found[0].update(rule)
-        else:
-            preset.append(rule)
+    plain = PLAIN_HOLD.replace('KEY_LEFTMETA', meta).replace('dampicker', var)
+    picker = SUPER_HOLD.replace('KEY_LEFTMETA', meta).replace('dampicker', var)
+    conflict = 'Super 组合键已有其他映射，保留原预设'
+    bind(preset, origin, (code,), plain, conflict, allowed=(plain,), keep=picker)
+    for key, letter in CLIPBOARD.items():
+        macro = clipboard_macro(meta, var, letter)
+        bind(preset, origin, (code, key), macro, conflict, allowed=(macro,))
 
 
 def window_keys(home, preset, origin):
-    """Consume Tab on the built-in keyboard only after COSMIC has its aliases."""
+    """Apply verified Tab routes and report whether both shortcut files exist."""
     profile = home / shortcuts.PROFILE
     desktop = home / '.config/cosmic' / shortcuts.ENTRY
     if not profile.is_file() or not desktop.is_file():
-        return
+        return False
     policy, live = (shortcuts.parse(p.read_text().replace("@HOME@", str(home))) for p in (profile, desktop))
     def picker_bound(mods, symbol, arg):
         combo = (frozenset(mods), symbol)
@@ -138,31 +151,12 @@ def window_keys(home, preset, origin):
             # Only remove our own single-key macro when restoring legacy Alt+Tab.
             preset[:] = [r for r in preset if not (r.get('output_symbol') == ALT_HOLD and
                          [k.get('code') for k in r['input_combination']] == [56])]
-        combo = [{'type': 1, 'code': c, 'origin_hash': origin} for c in (code, 15)]
-        expected = dict(input_combination=combo, mapping_type='key_macro',
-                        target_uinput='keyboard', output_symbol=key,
-                        release_combination_keys=False)
-        found = [p for p in preset if len(p['input_combination']) == 2 and
-                 {(x.get('type'), x.get('code')) for x in p['input_combination']}
-                 == {(1, code), (1, 15)}]
-        if len(found) > 1:
-            raise ValueError('窗口切换组合键重复，保留原配置')
-        if found:
-            found[0].update(expected)
-        else:
-            preset.append(expected)
+        bind(preset, origin, (code, 15), key, '窗口切换组合键重复，保留原配置')
         if hold_macro:
-            single = [p for p in preset if len(p['input_combination']) == 1 and
-                      p['input_combination'][0].get('type') == 1 and
-                      p['input_combination'][0].get('code') == code]
             allowed = (hold_macro, LEGACY_SUPER_HOLD, PLAIN_HOLD) if mod == 'Super' else (hold_macro,)
-            if len(single) > 1 or (single and single[0].get('output_symbol') not in allowed):
-                raise ValueError(f'左 {mod} 已有其他映射，保留现有预设')
-            hold = dict(expected, input_combination=combo[:1], output_symbol=hold_macro)
-            if single:
-                single[0].update(hold)
-            else:
-                preset.append(hold)
+            bind(preset, origin, (code,), hold_macro, f'左 {mod} 已有其他映射，保留现有预设',
+                 allowed=allowed)
+    return True
 
 
 def changes(home):
@@ -177,14 +171,13 @@ def changes(home):
     if len(matches) > 1:
         raise ValueError('多个 Caps 映射冲突，保留现有预设')
     if not matches:
-        preset.append({'input_combination': [{'type': 1, 'code': 58, 'origin_hash': ORIGIN}]})
+        preset.append({'input_combination': [{'type': 1, 'code': CAPS_LOCK, 'origin_hash': ORIGIN}]})
     rule = matches[0] if matches else preset[-1]
     if not rule['input_combination'][0].get('origin_hash'):
         rule['input_combination'][0]['origin_hash'] = ORIGIN
     rule.update(mapping_type='key_macro', target_uinput='keyboard', output_symbol=MACRO)
     origin = rule['input_combination'][0]['origin_hash']
-    window_keys(home, preset, origin)
-    if (home / shortcuts.PROFILE).is_file() and (home / '.config/cosmic' / shortcuts.ENTRY).is_file():
+    if window_keys(home, preset, origin):
         for code, var in BUILTIN_VARS.items():
             add_clipboard(preset, origin, code, var)
     config['autoload'][DEVICE] = NAME

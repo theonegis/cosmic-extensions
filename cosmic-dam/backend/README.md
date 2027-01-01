@@ -193,7 +193,7 @@ dam enable scan
 
 「窗口位置」独立于 22 键组合方案。用 `dam hub keys arrange Move` 启用 Super+方向键排列，用 `dam hub keys nudge Move` 启用 Super+Shift+方向键排列。保留命令名称以兼容已有配置。在 DAM 里可以独立停用其中任意一组。
 
-设置会同时更新个人清单与 COSMIC 的用户快捷键。仅编辑选定的组合，遇到不属于可选动作的自定义命令时停止。更新不会改变自动维护开关。
+设置会同时更新个人清单与 COSMIC 的用户快捷键。两份文件都先检查冲突，只对有变化的内容重新解析校验并写入。仅编辑选定的组合，遇到不属于可选动作的自定义命令时停止。更新不会改变自动维护开关。
 
 在维护页选择「系统快捷键」，或使用 `dam run shortcuts` 和 `dam logs shortcuts`。总览按个人清单显示匹配数量。Super+Q、Super+M 和 Super+T 沿用系统默认值。检查不会模拟按键、截图或启动应用。
 

@@ -1,6 +1,5 @@
 """Merge managed key combinations into COSMIC's RON map without executing actions."""
 from pathlib import Path
-import os
 import re
 import stat
 
@@ -67,7 +66,7 @@ def parse(text):
     return result
 
 
-def merge(text, policy):
+def merge(text, policy, *, allowed=None):
     actual, wanted = parse(text), parse(policy)
     if not wanted:
         raise ValueError('托管快捷键清单为空')
@@ -75,8 +74,12 @@ def merge(text, policy):
     for ident, (action, begin, start, end) in wanted.items():
         if ident not in actual:
             missing.append('    ' + policy[begin:end] + ',\n')
+        elif allowed is not None and ''.join(actual[ident][0]) not in allowed[ident]:
+            raise ValueError(f'{ident[1]} 已有其他自定义动作，保留原快捷键')
         elif actual[ident][0] != action:
             edits.append((*actual[ident][2:], policy[start:end]))
+    if not edits and not missing:
+        return text, len(wanted), 0
     if missing:
         # Insert before existing entries so a missing trailing comma is harmless.
         pos = next(t.end() for t in TOKEN.finditer(text) if t[0] == '{')
@@ -189,18 +192,18 @@ GROUPS = {**SCREEN_GROUPS,
 def bindings(group, mode):
     if group not in GROUPS or mode not in GROUPS[group][2]:
         raise ValueError('不支持的快捷键组合或动作')
-    mods = GROUPS[group][0]
+    mods = frozenset(GROUPS[group][0])
     if group == 'fullscreen':
-        yield (frozenset(mods), 'f'), mode
+        yield (mods, 'f'), mode
         return
     if group in SHOT_KEYS:
         action = {'interactive': 'System(Screenshot)', 'Disable': 'Disable'}.get(
             mode, f'Spawn("@HOME@/.local/bin/cosmic-quickshot {mode}")')
-        yield (frozenset(mods), 's'), action
+        yield (mods, 's'), action
         return
     if group in APP_KEYS:
         action = 'Disable' if mode == 'Disable' else f'Spawn("{LAUNCHERS[mode][1]}")'
-        yield (frozenset(mods), APP_KEYS[group][1]), action
+        yield (mods, APP_KEYS[group][1]), action
         return
     for key in ('0123456789' if group == 'digits' else ARROWS):
         if mode == 'Disable':
@@ -213,7 +216,7 @@ def bindings(group, mode):
             action = 'PreviousWorkspace' if key in ('Left', 'Up') else 'NextWorkspace'
         else:
             action = f'{mode}({key})'
-        yield (frozenset(mods), key), action
+        yield (mods, key), action
 
 
 def with_blur(text, home=Path('@HOME@')):
@@ -259,8 +262,8 @@ def configure(home, group, mode):
         (frozenset(['Super']), 'space'): {'System(AppLibrary)'},
         (frozenset(['Alt']), 'space'): {'System(Launcher)'},
     }
-    for name, (_, _, options) in GROUPS.items():
-        for choice in options:
+    for name in SCREEN_GROUPS if group == 'all' else (group,):
+        for choice in GROUPS[name][2]:
             for ident, action in bindings(name, choice):
                 for command in (action, with_blur(action)):
                     allowed.setdefault(ident, set()).update((command, command.replace('@HOME@', str(home))))
@@ -270,12 +273,8 @@ def configure(home, group, mode):
             raise ValueError('仅处理普通快捷键文件')
         old = path.read_bytes() if path.exists() else None
         text = old.decode() if old is not None else '{}\n'
-        current = parse(text)
-        for ident in parse(wanted).keys() & current.keys():
-            if ''.join(current[ident][0]) not in allowed[ident]:
-                raise ValueError(f'{ident[1]} 已有其他自定义动作，保留原快捷键')
         policy = wanted if path == home / PROFILE else wanted.replace('@HOME@', str(home))
-        new, _, changed = merge(text, policy)
+        new, _, changed = merge(text, policy, allowed=allowed)
         if changed:
             writes.append((path, old, new.encode()))
     for path, old, new in writes:

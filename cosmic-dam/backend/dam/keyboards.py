@@ -12,7 +12,7 @@ from .engine import put
 STATE = Path('.local/state/desktop-appearance-manager/keyboards')
 PRESETS = caps.BASE / 'presets'
 CODES = {1:'key', 2:'rel', 3:'abs', 4:'msc', 5:'sw', 17:'led', 18:'snd', 21:'ff'}
-LEFT_ALT, CAPS_LOCK = 56, 58
+LEFT_ALT, CAPS_LOCK = 56, caps.CAPS_LOCK
 
 
 def bits(text):
@@ -121,12 +121,7 @@ def rules(board, original, *, explicit_alt=False):
         result.append(rule)
 
     def add(codes, macro):
-        item = dict(input_combination=[
-            dict(type=1, code=c, origin_hash=board.origin) for c in codes],
-            target_uinput='keyboard', mapping_type='key_macro', output_symbol=macro)
-        if codes != (CAPS_LOCK,):
-            item['release_combination_keys'] = False
-        result.append(item)
+        result.append(caps.macro_rule(board.origin, codes, macro))
 
     if CAPS_LOCK in board.extras:
         add((CAPS_LOCK,), caps.MACRO)

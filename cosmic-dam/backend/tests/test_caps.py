@@ -81,6 +81,21 @@ class CapsTests(TestCase):
         self.assertEqual(out,caps.trigger(out))
         self.assertTrue(out.endswith(b'[Other]\n0=Alt_L\n'))
 
+    def test_clipboard_recognizes_reversed_chords_and_preserves_custom_fields(self):
+        preset = []
+        caps.add_clipboard(preset, caps.ORIGIN, 125, 'dampicker')
+        copy = preset[1]
+        copy['input_combination'].reverse()
+        copy['custom'] = 42
+        caps.add_clipboard(preset, caps.ORIGIN, 125, 'dampicker')
+        self.assertEqual(len(preset), 3)
+        self.assertEqual(preset[1]['custom'], 42)
+        with self.assertRaises(ValueError):
+            caps.add_clipboard(preset + [copy], caps.ORIGIN, 125, 'dampicker')
+        copy['output_symbol'] = 'KEY_ESC'
+        with self.assertRaises(ValueError):
+            caps.add_clipboard(preset, caps.ORIGIN, 125, 'dampicker')
+
     def test_window_keys_only_when_bound(self):
         profile = self.home / caps.shortcuts.PROFILE
         profile.parent.mkdir(parents=True)

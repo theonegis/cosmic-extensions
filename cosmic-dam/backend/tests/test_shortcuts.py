@@ -30,6 +30,14 @@ class ShortcutTests(unittest.TestCase):
         maintain(self.home)
         self.assertEqual(self.dest.stat().st_mtime_ns, before)
 
+    def test_unchanged_configure_parses_each_input_once(self):
+        from unittest.mock import patch
+        maintain(self.home)
+        with patch('dam.shortcuts.parse', wraps=parse) as reads:
+            configure(self.home, 'fullscreen', 'Fullscreen')
+        # One existing file and one requested policy per location, no write.
+        self.assertEqual(reads.call_count,4)
+
     def test_launcher_bindings(self):
         bindings = parse(POLICY)
         for key in ('', 'slash'):
