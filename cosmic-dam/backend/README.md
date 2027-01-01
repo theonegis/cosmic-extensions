@@ -227,7 +227,7 @@ Super+E 使用 `bennu --show`，未运行时启动，已有窗口时将其带到
 
 | 任务 | 范围 |
 | --- | --- |
-| fonts、cursor、theme | COSMIC 和 GTK 字体、光标、Colloid 明暗主题、12 px 卡片圆角（普通窗口为 16 px）、旧版 CosmicTk 字体链接、三指拖动启动入口 |
+| fonts、cursor、theme | COSMIC 和 GTK 字体、光标、Colloid 明暗主题、12 px 卡片及菜单项圆角、13 px 弹窗外框（Dock 菜单内缩 1 px，同档主题控件也会变化）、旧版 CosmicTk 字体链接、三指拖动启动入口 |
 | flatpak | 全局 Fontconfig 和已有 GTK 只读共享 |
 | app-profiles | 保留桌面文件其他字段，修复 QQ、腾讯会议、ChatGPT、Aurora PDF 启动参数和 WordCraft 的 displayServer。腾讯会议优先使用原生 Wayland，保留会议链接参数，缺少 Wayland 环境或插件时回退到厂商脚本 |
 | fcitx | 开机启动、Qt 与 XMODIFIERS、英文及 WowType 顺序、按应用共享输入状态。保留额外输入法。若 WPS 已将 D-Bus 指向可执行的 fcitx5-wps，登录也使用相同入口。其他自定义登录命令保持原样 |

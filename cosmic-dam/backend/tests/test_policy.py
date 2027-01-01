@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 import tempfile
 import unittest
@@ -15,6 +16,15 @@ class TestPolicy(unittest.TestCase):
         cfg.mkdir(parents=True)
         (cfg/'profile.toml').write_bytes((DATA.parent/'profile.toml').read_bytes())
         self.p=Policy(self.home)
+
+    def test_dock_menu_inset(self):
+        # cosmic-app-list pads MenuItem by one logical pixel on all sides.
+        theme=(DATA/'corner_radii').read_text()
+        def radius(k):
+            values=re.search(r'radius_'+k+r': \(([^)]+)\)',theme)[1]
+            return [float(v) for v in values.split(',')]
+        self.assertEqual(radius('s'),[12.0]*4)
+        self.assertEqual(radius('m'),[v+1 for v in radius('s')])
 
     def test_wemeet_wayland(self):
         desktop=self.home/'.local/share/applications/wemeetapp.desktop'
