@@ -137,6 +137,26 @@ if [[ -d "$repair" && ! -L "$repair" && -f "$repair/maintain" && ! -L "$repair/m
     echo "保留本机维护脚本 $repair/maintain" >&2
   fi
 fi
+# Upgrade the known native backend and matching recovery copy together.
+# DAM's dependency repair rebuilds from the installed shot.c.
+shot_dir="$HOME/.local/lib/cosmic-quickshot"
+shot="$shot_dir/cosmic-quickshot"
+saved="$base/helpers/.local/lib/cosmic-quickshot/cosmic-quickshot"
+old_shot=3a4b327a4d99b46b27ec808b36711a54cdd3c6554d993e1b1fb85fbae9fd4460
+if [[ ! -L "$shot_dir" ]] && previous_copy "$shot" "$old_shot" &&
+   previous_copy "$shot_dir/shot.c" 452ad11f1dddd66aaadcf58175291d8cb697706ffe0d92eba5f58cf7070acf99; then
+ (
+   tmp=$(mktemp -d "$shot_dir/.upgrade-XXXXXXXX")
+   trap 'rm -rf -- "$tmp"' EXIT
+   ./switch/build "$tmp/cosmic-quickshot" "$PWD/switch/shot.c"
+   install -m644 switch/shot.c "$tmp/shot.c"
+   if previous_copy "$saved" "$old_shot"; then
+     install -m700 "$tmp/cosmic-quickshot" "$saved"
+   fi
+   mv -fT "$tmp/shot.c" "$shot_dir/shot.c"
+   mv -fT "$tmp/cosmic-quickshot" "$shot"
+ )
+fi
 # Save the installed wrapper and its local capture backend for recovery.
 for rel in .local/bin/cosmic-quickshot .local/lib/cosmic-quickshot/cosmic-quickshot; do
  if [[ -f "$HOME/$rel" && -x "$HOME/$rel" && ! -L "$HOME/$rel" && ! -e "$base/helpers/$rel" && ! -L "$base/helpers/$rel" ]]; then

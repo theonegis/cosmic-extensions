@@ -97,3 +97,23 @@ esac""")
     def test_hub_install_does_not_manage_units(self):
         self.install()
         self.assertEqual(self.install('--hub-only'),[])
+
+    def test_quickshot_upgrade_preserves_custom_recovery_copy(self):
+        directory = self.home/'.local/lib/cosmic-quickshot'
+        directory.mkdir(parents=True)
+        live = directory/'cosmic-quickshot'
+        source = directory/'shot.c'
+        saved = self.home/'.local/lib/desktop-appearance-manager/helpers/.local/lib/cosmic-quickshot/cosmic-quickshot'
+        saved.parent.mkdir(parents=True)
+        script = self.src/'install.sh'
+        text = script.read_text()
+        for path, digest in [(live,'3a4b327a4d99b46b27ec808b36711a54cdd3c6554d993e1b1fb85fbae9fd4460'),
+                             (source,'452ad11f1dddd66aaadcf58175291d8cb697706ffe0d92eba5f58cf7070acf99')]:
+            path.write_bytes(path.name.encode())
+            text = text.replace(digest,hashlib.sha256(path.read_bytes()).hexdigest())
+        script.write_text(text)
+        saved.write_bytes(b'personal')
+        self.install()
+        self.assertEqual(source.read_bytes(),(self.src/'switch/shot.c').read_bytes())
+        self.assertEqual(live.read_bytes(),b'')  # stub builder
+        self.assertEqual(saved.read_bytes(),b'personal')

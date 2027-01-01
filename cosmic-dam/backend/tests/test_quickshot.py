@@ -45,3 +45,9 @@ class QuickshotTests(unittest.TestCase):
         self.env['COPY_FAIL'] = '1'
         self.run_shot('window')
         self.assertIn('复制失败', (self.home / 'notice').read_text())
+
+    def test_active_workspace_selection(self):
+        root = Path(__file__).resolve().parents[1]
+        probe = self.home/'test-focus'
+        subprocess.run([root/'switch/build', probe, root/'tests/quickshot/shot.c'], check=True)
+        subprocess.run([probe], check=True)
