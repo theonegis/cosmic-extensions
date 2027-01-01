@@ -78,7 +78,7 @@ dam tasks
 
 重复安装会刷新程序副本并启用扫描，保留个人配置。运行中的 TUI 需重新打开。调整通用规则请编辑 `~/.config/desktop-appearance-manager/profile.toml`，再执行 `dam scan`。仓库中的 profile.toml 是初始模板。此配置不会安装字体或改写整个桌面主题。
 
-维护页直接管理本机已有的 Colloid、WowType、Warp、微信、通知弹窗、Tabler 顶栏图标（含 Wi-Fi 和通知历史）、COSMIC 面板、触控板手势和输入法状态记忆服务。它们沿用各自的触发器和日志。启用状态不代表上次编译成功。可用 `dam run warp` 触发检查，用 `dam logs warp` 查看结果。
+维护页直接管理本机已有的 Colloid、WowType、微信、通知弹窗、Tabler 顶栏图标（含 Wi-Fi 和通知历史）、COSMIC 面板、触控板手势和输入法状态记忆服务。它们沿用各自的触发器和日志。启用状态不代表上次编译成功。可用 `dam run clients` 触发检查，用 `dam logs clients` 查看结果。
 
 `maintenance/scripts` 与 `maintenance/systemd` 保存本机维护源码和服务快照，部分路径以 `@HOME@` 表示。用户安装脚本会部署管理器、用户策略、巡检、快捷键与窗口切换，不覆盖这些独立构建任务。迁移到新机器还需另行准备原服务、补丁构建环境、字体、主题资源及依赖。
 
@@ -196,7 +196,7 @@ dam enable scan
 | Super + Q / H / M | 关闭当前窗口 / 最小化 / 最大化或恢复 |
 | Ctrl + Space | Fcitx 5 切换输入法，保留 Caps 短按映射 |
 | Super + E / A / B | Bennu 文件管理器 / 工作区概览 / Google Chrome |
-| Super + Enter | Warp（沿用 Wayland 与动态圆角脚本） |
+| Super + Enter | Warp（独立磨砂扩展同时修复 Wayland 窗口四角） |
 | Super + I / Tab | 系统设置 / 打开应用切换器 |
 | Alt + Tab | 安装 Switcher 后显示窗口预览，否则按固定顺序切换 |
 | Super + S | 交互式截图 |
@@ -331,7 +331,7 @@ DAM 维护页的 `switcher` 管理已有的 `cosmic-switcher.service`，`window`
 | 触控板手势 | `drag` 分别验证三指拖动和五指捏合，仅应用仍需要的补丁。四指横滑切换工作区，上滑打开总览，下滑最小化当前窗口 |
 | 登录及锁屏 | 系统维护器独立安装。重建前检查两个界面的调用位置，编译测试 US、美式变体和其他布局。详见 [登录组件说明](system/greeter-us/README.md) |
 
-Warp 圆角、主题、图标、字体偏好、快捷键等继续按用户选择维护。缺少可验证的等效行为时不自动撤销。仅升级已识别的 desktop-repair 脚本，发现本地编辑会保留并提示。单独关闭的任务保持关闭。
+主题、图标、字体偏好、快捷键等继续按用户选择维护。缺少可验证的等效行为时不自动撤销。仅升级已识别的 desktop-repair 脚本，发现本地编辑会保留并提示。单独关闭的任务保持关闭。
 
 ### 电源插拔提示音
 

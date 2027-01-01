@@ -75,6 +75,25 @@ def shortcuts_plan():
             yield file,updated.encode(),stat.S_IMODE(file.stat().st_mode)
 
 
+def warp_launcher():
+    path = LOCAL/'bin/warp-terminal'
+    data = (ROOT/'warp-terminal').read_bytes()
+    if not Path('/usr/bin/warp-terminal').is_file():
+        return []
+    if path.exists() and path.read_bytes()!=data:
+        legacy = LIB/'desktop-repair/warp-entry'
+        if not legacy.is_file() or not is_managed_warp(path,legacy):
+            print('保留自定义 Warp 启动器')
+            return []
+    return [(path,data,0o755)]
+
+
+def is_managed_warp(path, template):
+    import re
+    pattern = re.escape(template.read_bytes()).replace(b'@FILE@',b'[^"\\n]+').replace(b'@STAMP@',b'[0-9:\\n]+')
+    return bool(re.fullmatch(pattern,path.read_bytes()))
+
+
 def install():
     if not (DAM/'dam/engine.py').is_file() or not (LOCAL/'bin/dam').is_file():
         raise ValueError('请先安装 DAM')
@@ -98,6 +117,7 @@ def install():
         files.append((LIB/'desktop-repair/maintain',(BACKEND/'maintenance/scripts/desktop-repair/maintain').read_bytes(),0o755))
     if (RECIPES/'visual.py').is_file():
         files.append((RECIPES/'visual.py',(AUTO/'visual.py').read_bytes(),0o600))
+    files.extend(warp_launcher())
     files.extend(shortcuts_plan())
     if any(p.is_symlink() for p,_,_ in files):
         raise ValueError('不替换符号链接')

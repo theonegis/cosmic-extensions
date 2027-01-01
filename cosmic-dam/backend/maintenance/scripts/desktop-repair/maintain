@@ -9,7 +9,6 @@ bin=home/'.local/bin'
 apps=home/'.local/share/applications'
 kind=sys.argv[1]
 spec={
- 'warp':('warp-terminal libwayland-client0:amd64','/usr/bin/warp-terminal /usr/lib/x86_64-linux-gnu/libwayland-client.so.0','corners.inc warp-build fetch','libwayland-client.so.0'),
  'wechat':('wechat fonts-noto-color-emoji libfontconfig1','/usr/bin/wechat','digits.py hb.c wechat.conf','ChatColorEmoji.ttf'),
  'notifications':('cosmic-notifications','/usr/bin/cosmic-notifications','notify-build customize.py fetch','cosmic-notifications')}
 packages,paths,recipes,product=spec[kind]
@@ -90,20 +89,7 @@ def native():
 def verified():
  try:return (release/'ready').read_text()==sha(release/product) and (kind=='wechat' or os.access(release/product,os.X_OK))
  except OSError:return False
-def symbols(p):
- return {l.split()[2].split('@')[0] for l in read('nm','-D','--defined-only',p).splitlines() if len(l.split())>=3 and l.split()[2].startswith('wl_')}
 def build(tmp):
- if kind=='warp':
-  run(root/'fetch','libwayland-client0:amd64',cwd=tmp)
-  shutil.copy(root/'warp-build',tmp/'build')
-  exe=str(Path('/usr/bin/warp-terminal').resolve(strict=True))
-  if not re.fullmatch(r'/[A-Za-z0-9./_+-]+',exe):raise RuntimeError('Unexpected Warp executable path')
-  (tmp/'corners.inc').write_text((root/'corners.inc').read_text().replace('/opt/warpdotdev/warp-terminal/warp',exe))
-  run('bash',tmp/'build',cwd=tmp)
-  built=tmp/'lib'/product
-  expected=symbols(paths.split()[1])
-  if not expected or expected-symbols(built):raise RuntimeError('Wayland ABI mismatch')
-  return built
  if kind=='wechat':
   out=tmp/product
   run('python3','-B',root/'digits.py',sourcefont(),out)
@@ -191,13 +177,12 @@ if kind=='wechat':
  atomic(folder/'fonts.conf',conf.encode())
  desktop('wechat.desktop')
 else:
- template=(root/('warp-entry' if kind=='warp' else 'notify-entry')).read_text()
+ template=(root/'notify-entry').read_text()
  script=template.replace('@FILE@',str(release/product)).replace('@STAMP@',stamp)
  if native():script='#!/bin/sh\nexec '+paths.split()[0]+' "$@"\n'
  run('sh','-n',input=script,text=True)
  unchanged()
  atomic(bin/Path(paths.split()[0]).name,script.encode(),0o755)
- if kind=='warp':desktop('dev.warp.Warp.desktop')
 if features:
  target=folder/'fonts.conf' if kind=='wechat' else bin/Path(paths.split()[0]).name
  report=dict(key=key,packages=version,features=features,sha256=sha(target))

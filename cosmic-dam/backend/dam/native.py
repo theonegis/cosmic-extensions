@@ -114,6 +114,4 @@ def summary(home):
                 rows['登录键盘标签'] = '重建前测试 US 标签'
         except OSError:
             rows['登录键盘标签'] = pending
-    if (lib/'desktop-repair/warp-build').exists():
-        rows['Warp 圆角'] = '保留外观定制，暂不自动停用'
     return rows

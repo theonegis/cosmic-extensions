@@ -1,0 +1,8 @@
+#!/bin/sh
+if [ -n "${WAYLAND_DISPLAY:-}" ]; then
+    export WARP_ENABLE_WAYLAND=1
+    if [ -x "$HOME/.local/bin/cosmic-native-blur" ]; then
+        exec "$HOME/.local/bin/cosmic-native-blur" --app dev.warp.Warp -- /usr/bin/warp-terminal "$@"
+    fi
+fi
+exec /usr/bin/warp-terminal "$@"

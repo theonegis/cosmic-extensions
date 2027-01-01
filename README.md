@@ -23,7 +23,7 @@ Super+E 调用官方 Bennu 文件管理器。DAM 不再构建 Bennu，COSMIC Fil
 | 项目 | 功能 |
 | --- | --- |
 | [DAM 桌面外观管理器](cosmic-dam/) | 用一个入口管理按需工具、常驻功能、自动维护、源码补丁、桌面组件、顶栏组件、应用适配和快捷键。采用 Rust 和 GTK 4，按页读取，关闭后不常驻。 |
-| [Blur App Shell](blur-app-shell/) | 为 Wayland 应用设置背景磨砂，自动跳过可识别的启动闪屏。分别调整应用网格、Search Light 和 Switcher 的磨砂开关及底板不透明度。 |
+| [Blur App Shell](blur-app-shell/) | 为 Wayland 应用设置背景磨砂，自动跳过可识别的启动闪屏，独立处理 Warp 最大化和全屏四角。分别调整应用网格、Search Light 和 Switcher 的磨砂开关及底板不透明度。 |
 | [COSMIC Auto Build](cosmic-auto-build/) | 升级后逐项检查补丁，按需重建合成器、文件管理器、桌面图标和已接入的面板。支持原版回退与视觉回归测试。 |
 | [COSMIC App Grid](cosmic-app-grid/) | 按 `Super + Space` 或点击顶栏「应用程序」唤醒常驻的磨砂网格。每行 10 个应用，按行调整高度，最高占屏幕 80%。顶部可直接搜索，长名称悬停时原位展开。右键可立即隐藏图标，或勾选「固定到应用托盘」将应用加入 Dock。 |
 | [COSMIC Search Light](cosmic-search-light/) | 按 `Alt + Space` 唤醒常驻搜索面板。根据近期搜索频率动态推荐应用，默认最多显示 7 个，单击即可启动，按 Tab 可调整数量。支持搜索应用、设置和文件，计算或运行命令。单按 Super 和 Super+/ 已禁用。 |

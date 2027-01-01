@@ -8,16 +8,16 @@ from .engine import Manager, FAMILIES, put
 PATCH_GROUPS = {
     '其他 COSMIC 组件': ('panel','files','workspaces','notifications','greeter-us','tabler'),
     '输入设备与输入法': ('drag','fcitx-tray','fcitx-wps'),
-    '应用适配': ('warp','wps-ui'),
+    '应用适配': ('wps-ui',),
 }
 PATCHES = {key: group for group, keys in PATCH_GROUPS.items() for key in keys}
 PROFILES = {'qq':'qq','chatgpt':'chatgpt','wemeetapp':'wemeetapp',
             'aurora-pdf':'aurora-pdf','ai.storyteller.wordcraft':'wordcraft'}
-APP_TASKS = {'dev.warp.Warp':'warp','wechat':'wechat',
+APP_TASKS = {'wechat':'wechat',
              'com.system76.CosmicFiles':'files','com.system76.CosmicWorkspaces':'workspaces'}
 WPS = ('wps-office-wps','wps-office-et','wps-office-wpp','wps-office-pdf')
 FLAGS = {
-    'native-blur': ('.config/blur-app-shell/disable-native','独立磨砂','停用后新启动的应用直接连接系统，已有配置保留。'),
+    'native-blur': ('.config/blur-app-shell/disable-native','独立磨砂','停用后保留已有配置，Warp 仍使用独立扩展修复四角。'),
     'overview': ('.config/disable-cosmic-icon-fix','工作区预览修复','图标与圆角，重新打开总览生效'),
     'files-window': ('.config/disable-cosmic-files-window','文件管理器补丁','停用后不再构建窗口补丁，保留桌面图标维护'),
     'files-desktop': ('.config/disable-cosmic-desktop-icons','桌面图标补丁','图标排列和桌面菜单，重新登录生效'),

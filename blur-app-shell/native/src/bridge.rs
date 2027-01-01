@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! One private relay per Wayland connection. The app and the extension allocate
 //! IDs independently; only protocol-declared object references are translated.
+#[path = "warp.rs"]
+pub mod warp;
 use crate::{
     rules::{Rules, key},
     startup::{Startup, splash_marker},
@@ -33,6 +35,7 @@ const REG: u32 = 2;
 struct Effect {
     app: String,
     startup: Startup,
+    corners: warp::Corners,
     alpha: Option<u32>,
     blur: Option<u32>,
     applied: Option<u32>,
@@ -90,6 +93,10 @@ pub struct Relay {
     roles: HashMap<u32, u32>,
     windows: HashMap<u32, Effect>,
     compositor: u32,
+    subcompositor: u32,
+    shm: u32,
+    pixel: u32,
+    pub warp: bool,
     alpha: u32,
     blur: u32,
     capable: bool,
@@ -113,6 +120,10 @@ impl Relay {
             roles: HashMap::new(),
             windows: HashMap::new(),
             compositor: 0,
+            subcompositor: 0,
+            shm: 0,
+            pixel: 0,
+            warp: false,
             alpha: 0,
             blur: 0,
             capable: false,
@@ -125,6 +136,8 @@ impl Relay {
         let target = match name {
             ALPHA => &mut self.alpha,
             BLUR => &mut self.blur,
+            "wl_subcompositor" if self.warp => &mut self.subcompositor,
+            "wl_shm" if self.warp => &mut self.shm,
             "wl_compositor" => &mut self.compositor,
             _ => return Ok(()),
         };
@@ -210,6 +223,11 @@ impl Relay {
             ("xdg_wm_base", 2) => {
                 self.roles.insert(get(b, 8)?, get(b, 12)?);
             }
+            ("xdg_surface", 4) if self.warp => {
+                if let Some(w) = self.roles.get(&id).and_then(|s| self.windows.get_mut(s)) {
+                    w.corners.ack(get(b, 8)?);
+                }
+            }
             ("xdg_surface", 1) => {
                 if let Some(&s) = self.roles.get(&id) {
                     self.roles.insert(get(b, 8)?, s);
@@ -259,15 +277,22 @@ impl Relay {
                 if let Some(s) = self.roles.remove(&id)
                     && let Some(mut w) = self.windows.remove(&s)
                 {
+                    w.corners.hide(&mut self.up);
                     w.reset(&mut self.up)
                 }
             }
             ("wl_surface", 0) => {
                 if let Some(mut w) = self.windows.remove(&id) {
+                    w.corners.hide(&mut self.up);
                     w.reset(&mut self.up)
                 }
             }
-            ("wl_surface", 6) => self.apply(id)?,
+            ("wl_surface", 6) => {
+                if self.warp {
+                    self.corners(id)?;
+                }
+                self.apply(id)?;
+            }
             // Never create two effect objects on an app-managed surface.
             (ALPHA | BLUR, 1) => {
                 let w = self.windows.entry(get(b, 12)?).or_default();
@@ -303,6 +328,21 @@ impl Relay {
         if event && id == self.blur && op == 0 {
             self.capable = get(b, 8)? & 1 != 0;
             return Ok((false, 0));
+        }
+        if event && client.is_none() && matches!(iface.name, "wl_shm" | "wl_surface" | "wl_buffer")
+        {
+            return Ok((false, 0));
+        }
+        if event
+            && self.warp
+            && op == 0
+            && let Some(w) = self.roles.get(&id).and_then(|s| self.windows.get_mut(s))
+        {
+            match iface.name {
+                "xdg_toplevel" => w.corners.configure(b)?,
+                "xdg_surface" => w.corners.serial(get(b, 8)?),
+                _ => (),
+            }
         }
         if event && id == 1 && op == 1 {
             // wl_display.delete_id carries an integer, not an object argument.
