@@ -61,6 +61,9 @@ def task_buttons(key,state):
         return []
     resident=key in system.RESIDENT
     enabled=state in ('已启用','异常待确认')
+    if key=='memory':
+        return [action('暂停记忆' if enabled else '启用记忆','disable' if enabled else 'enable',key),
+                action('查看状态','logs',key,kind='view')]
     actions=[]
     if not resident:
         actions.append(action('立即检查','run',key))
@@ -100,7 +103,7 @@ def tasks(home,page):
         title,unit,desc=system.TASKS[key]
         state=states[key]
         if page=='live':
-            group='用户服务'
+            group='交互设置' if key=='memory' else '用户服务'
         else:
             group='巡检与提醒' if key in policy.P2 else '自动维护'
         yield row(group,title,desc,*task_buttons(key,state),key=key+' '+unit,status=state)

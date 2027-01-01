@@ -1,0 +1,27 @@
+#!/bin/bash
+set -euo pipefail
+src=$(dirname "$(realpath "$0")")
+out=${1:?output library}
+protocols=${2:-"$src/../../../switch"}
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+for xml in "$protocols"/cosmic-{toplevel-info,workspace}-unstable-v1.xml \
+    /usr/share/wayland-protocols/staging/{ext-foreign-toplevel-list,ext-workspace}/*.xml; do
+    name=$(basename "$xml" .xml)
+    wayland-scanner client-header "$xml" "$tmp/$name.h"
+    wayland-scanner private-code "$xml" "$tmp/$name.c"
+    cc -fPIC -O2 -fvisibility=hidden -c "$tmp/$name.c" -o "$tmp/$name.o"
+done
+arch=$(dpkg-architecture -qDEB_HOST_MULTIARCH)
+root=${FCITX_SDK:-}/usr
+lib="$root/lib/$arch"
+version=$(PKG_CONFIG_PATH="$lib/pkgconfig" pkg-config --modversion Fcitx5Core)
+libs=()
+for name in Core Config Utils; do
+    soname=$(readlink "$lib/libFcitx5$name.so")
+    libs+=("-l:${soname##*/}")
+done
+g++ -std=c++20 -O2 -DNDEBUG -Wall -Wextra -Werror -fvisibility=hidden -fPIC -shared -Wl,-z,defs \
+    -DDAM_FCITX_VERSION="\"$version\"" -I"$tmp" -I"$root/include/Fcitx5/"{Core,Config,Utils,Module} \
+    "$src/addon.cpp" "$tmp"/*.o "${libs[@]}" -lwayland-client -o "$out"
+nm -D --defined-only "$out" | grep ' T fcitx_addon_factory_instance_cosmicmemory$' >/dev/null

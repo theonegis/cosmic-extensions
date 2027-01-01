@@ -31,7 +31,7 @@ if [[ ${1:-} == --monitor-only ]]; then
 fi
 if [[ ${1:-} == --hub-only ]]; then
     [[ -x "$base/desktop-appearance-manager" && -f "$base/dam/engine.py" ]] || { echo "请先安装 DAM"; exit 1; }
-    install -m644 dam/{__main__,engine,ui,policy,system,widgets,hub,shortcuts}.py "$base/dam/"
+    install -m644 dam/{__main__,engine,ui,policy,system,input_memory,widgets,hub,shortcuts}.py "$base/dam/"
     install -m755 desktop-appearance-manager "$base/"
     "$bin/dam" hub tools >/dev/null
     exit
@@ -66,15 +66,6 @@ if [[ -d "$HOME/.zim" && ! -e "$state/resources/zim" ]]; then
 fi
 ./switch/build "$base/previous-window.new"
 mv "$base/previous-window.new" "$base/previous-window"
-memory="$HOME/.local/lib/cosmic-input-memory"
-new_memory=false
-if [[ ! -e "$units/cosmic-input-memory.service" && ! -L "$units/cosmic-input-memory.service" ]]; then
- new_memory=true
-fi
-./switch/build "$memory/focus.new" "$PWD/maintenance/scripts/cosmic-input-memory/focus.c"
-mv "$memory/focus.new" "$memory/focus"
-install -m755 maintenance/scripts/cosmic-input-memory/remember.py "$memory/"
-install -m644 maintenance/systemd/cosmic-input-memory.service "$units/"
 install -m644 units/dam-window.service units/dam-policy@*.{path,timer,service} units/dam-audit@* "$units/"
 if [[ ! -e "$cfg/profile.toml" ]]; then
     install -m600 profile.toml "$cfg/"
@@ -201,11 +192,7 @@ if "$new_wps"; then
  systemctl --user start --no-block "$wps_unit.service"
 fi
 systemctl --user enable --now dam-performance.path dam-performance.timer
-if "$new_memory"; then
- systemctl --user enable --now cosmic-input-memory.service
-else
- systemctl --user try-restart cosmic-input-memory.service
-fi
+python3 -B -m dam.input_memory
 systemctl --user enable --now dam-window.service
 # dam-scan.service runs discovery and icon adaptation together.
 # COSMIC persists touchpad and shortcut settings. Leave automatic repair opt-in.

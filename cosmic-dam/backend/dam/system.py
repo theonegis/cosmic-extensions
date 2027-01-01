@@ -38,7 +38,7 @@ TASKS = {
     'clients': ('桌面组件依赖检查', 'cosmic-local-build@clients', '刷新状态中心托盘图标，检查面板弹窗磨砂、顶栏网络、电池、通知横幅与通知中心、状态中心、网格、搜索、切换器、工作区预览和桌面图标。缺库时尝试修复，下次启动生效'),
     'wechat': ('微信数字与表情', 'desktop-repair@wechat', '修复 ASCII 数字，保留 Emoji 和键帽符号'),
     'drag': ('触控板手势', 'cosmic-local-build@drag', '三指拖动与抬手续拖，四指横滑换工作区、上滑总览、下滑最小化'),
-    'memory': ('输入法状态记忆', 'cosmic-input-memory', '新应用默认英文，切回时恢复上次输入法，同一应用的窗口共享状态'),
+    'memory': ('输入法状态记忆', 'cosmicmemory', 'Fcitx 5 插件，新应用默认英文，切回时恢复上次输入法，同一应用的窗口共享状态'),
 }
 
 
@@ -51,6 +51,8 @@ def output(*args):
 
 
 def triggers(k):
+    if k == 'memory':
+        return []
     base = TASKS[k][1]
     if k in ('shortcuts','dwt'):
         return [base+'.path']
@@ -59,7 +61,7 @@ def triggers(k):
 
 def status(faults=None,keys=None):
     tasks=TASKS if keys is None else {k:v for k,v in TASKS.items() if k in keys}
-    units = {unit for k,(_,base,_) in tasks.items() for unit in [*triggers(k),base+'.service']}
+    units = {unit for k,(_,base,_) in tasks.items() if k != 'memory' for unit in [*triggers(k),base+'.service']}
     props = ['show','-p','Id,ActiveState,LoadState,Result,UnitFileState']
     root = {u for k in ROOT_TASKS for u in triggers(k)+[TASKS[k][1]+'.service']}
     info = output('systemctl','--user',*props,*sorted(units-root)) if units-root else ''
@@ -71,6 +73,10 @@ def status(faults=None,keys=None):
             states[values['Id']] = values
     result = {}
     for key,(_,base,_) in tasks.items():
+        if key == 'memory':
+            from . import input_memory
+            result[key] = input_memory.status(Path.home())
+            continue
         service = states.get(base+'.service',{})
         if not (root_info if key in ROOT_TASKS else info):
             value = '无法连接'
@@ -119,6 +125,9 @@ def scan(manager):
 
 
 def control(action,k):
+    if k == 'memory':
+        from . import input_memory
+        return input_memory.control(Path.home(), action)
     scope = '--system' if k in ROOT_TASKS else '--user'
     if action=='logs':
         from .performance import BATCH
@@ -182,6 +191,8 @@ def backup(m):
     # Only original launchers referenced by DAM are needed for uninstall.
     files += sorted({m.state/item['backup'] for item in m.data['owned'].values()
                      if re.fullmatch(r'backup/[a-f0-9]{64}\.desktop',item.get('backup') or '')})
+    from . import input_memory
+    files += [m.home/input_memory.CONFIG, m.home/input_memory.DESCRIPTOR]
     files += [m.home/'.config/cosmic/com.system76.CosmicSettings/v1/system_locales',
               m.home/'.config/fcitx5/profile',m.home/'.config/autostart/org.fcitx.Fcitx5.desktop',
               m.home/'.config/environment.d/85-wowtype.conf',m.home/'.local/share/flatpak/overrides/global']

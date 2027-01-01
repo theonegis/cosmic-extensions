@@ -116,7 +116,7 @@ def install():
             raise ValueError('保留本地修改 '+name)
         files.extend([(dest,exe.read_bytes(),0o755),(mark,digest(exe.read_bytes()).encode(),0o600)])
     subprocess.run([ROOT/'build/native/release/cosmic-native-blur','--check'],check=True)
-    for mod in ['__main__','native_blur','clients','hub','health','system','recipes','policy','shortcuts']:
+    for mod in ['__main__','native_blur','clients','input_memory','hub','health','system','recipes','policy','shortcuts']:
         files.append((DAM/('dam/'+mod+'.py'),(BACKEND/('dam/'+mod+'.py')).read_bytes(),0o644))
     if (LIB/'desktop-repair/maintain').is_file():
         files.append((LIB/'desktop-repair/maintain',(BACKEND/'maintenance/scripts/desktop-repair/maintain').read_bytes(),0o755))

@@ -25,7 +25,6 @@ CLIENTS = {
     'lib/cosmic-search-light/cosmic-overlays': 'cosmic-overlays',
     'lib/desktop-appearance-manager/dam-gui': 'cosmic-dam',
     'lib/desktop-appearance-manager/previous-window': 'cosmic-dam',
-    'lib/cosmic-input-memory/focus': 'cosmic-dam',
     'lib/cosmic-quickshot/cosmic-quickshot': 'cosmic-dam',
     'bin/cosmic-show-desktop': 'cosmic-dam',
 }
@@ -59,7 +58,6 @@ def build(project, name, local, stage):
         subprocess.run(args, cwd=project, check=True)
     if folder == 'cosmic-dam' and name != 'dam-gui':
         sources = {'previous-window': project/'backend/switch/switch.c',
-                   'focus': project/'backend/maintenance/scripts/cosmic-input-memory/focus.c',
                    'cosmic-quickshot': local/'lib/cosmic-quickshot/shot.c',
                    'cosmic-show-desktop': local/'lib/cosmic-show-desktop/toggle.c'}
         run('./backend/switch/build', stage/name, sources[name])
@@ -183,6 +181,15 @@ def session_entry(local, project, name, marker, source):
 def maintain(local, root):
     checked = repaired = 0
     errors = []
+    if (local/'lib/cosmic-input-memory/ready.json').is_file():
+        from . import input_memory
+        try:
+            checked += 1
+            if input_memory.install(local.parent, root/'cosmic-dam/backend', automatic=True):
+                repaired += 1
+                print('已重建输入法记忆插件，下次启动 Fcitx 生效')
+        except (ValueError, OSError, KeyError, subprocess.SubprocessError) as exc:
+            errors.append(f'cosmicmemory {exc}')
     for rel, project in CLIENTS.items():
         dest = local/rel
         if not dest.is_file() or dest.is_symlink() or not dest.resolve().is_relative_to(local.resolve()):

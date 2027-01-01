@@ -78,9 +78,24 @@ dam tasks
 
 重复安装会刷新程序副本并启用扫描，保留个人配置。运行中的 TUI 需重新打开。调整通用规则请编辑 `~/.config/desktop-appearance-manager/profile.toml`，再执行 `dam scan`。仓库中的 profile.toml 是初始模板。此配置不会安装字体或改写整个桌面主题。
 
-维护页直接管理本机已有的 Colloid、WowType、微信、Shell Kit（网络、电池、通知横幅和通知中心）、COSMIC 面板、触控板手势和输入法状态记忆服务。它们沿用各自的触发器和日志。启用状态不代表上次编译成功。可用 `dam run clients` 触发检查，用 `dam logs clients` 查看结果。
+维护页直接管理本机已有的 Colloid、WowType、微信、Shell Kit（网络、电池、通知横幅和通知中心）、COSMIC 面板和触控板手势。它们沿用各自的触发器和日志。启用状态不代表上次编译成功。可用 `dam run clients` 触发检查，用 `dam logs clients` 查看结果。
 
 `maintenance/scripts` 与 `maintenance/systemd` 保存本机维护源码和服务快照，部分路径以 `@HOME@` 表示。用户安装脚本会部署管理器、用户策略、巡检、快捷键与窗口切换，不覆盖这些独立构建任务。迁移到新机器还需另行准备原服务、扩展构建环境、字体、主题资源及依赖。
+
+### 输入法状态记忆
+
+在 DAM「常驻功能 → 输入法状态记忆」切换，也可用 `dam disable memory` 暂停、`dam enable memory` 恢复、`dam logs memory` 查看实时状态。开关由 Fcitx 5 保存。插件只在内存中保存选择，不记录输入内容或应用切换日志。暂停会清空记忆。
+
+独立 C++ 插件复用 Fcitx 的 Wayland 连接和事件循环，监听 COSMIC 窗口、输入焦点、输入能力和输入法切换。只处理未提供程序名的 Wayland 输入框，跳过密码和敏感字段。保留 Ctrl+Space、原有应用级共享、托盘及 WPS 候选窗设置。热加载时保留当前已聚焦输入框的选择，其他应用从下次切换开始重新记忆。
+
+完整安装使用 C++20、pkg-config、Wayland 开发包和协议文件。缺少匹配的 Fcitx 5 开发包时会用 apt 下载同版 SDK 到临时目录。迁移已有服务还需 Xvfb、xauth、xwininfo、dbus-run-session、GTK 4 的 Python 绑定、libXtst、WowType 和原版 cosmic-comp。安装时先运行原生测试，迁移时再在隔离桌面验证热加载及切换，收到真实桌面窗口事件后才退役 `cosmic-input-memory.service`。保留已暂停状态。手动复测可在本目录运行以下命令。
+
+```sh
+bash tests/input-memory.sh ~/.local/lib/cosmic-input-memory/libcosmicmemory.so
+HOT=1 bash tests/input-memory.sh ~/.local/lib/cosmic-input-memory/libcosmicmemory.so
+```
+
+Fcitx 升级后复用 `clients` 任务检查版本和动态链接，必要时重建并在下次启动 Fcitx 时生效。版本不匹配时插件不接管输入。暂停期间跳过自动重建，可在恢复后执行 `dam run clients` 检查。
 
 ### 工作区总览
 
@@ -230,7 +245,7 @@ Super+E 使用 `bennu --show`，未运行时启动，已有窗口时将其带到
 | flatpak | 全局 Fontconfig 和已有 GTK 只读共享 |
 | app-profiles | 保留桌面文件其他字段，修复 QQ、腾讯会议、ChatGPT、Aurora PDF 启动参数和 WordCraft 的 displayServer。腾讯会议优先使用原生 Wayland，保留会议链接参数，缺少 Wayland 环境或插件时回退到厂商脚本 |
 | fcitx | 开机启动、Qt 与 XMODIFIERS、英文及 WowType 顺序、按应用共享输入状态。保留额外输入法。若 WPS 已将 D-Bus 指向可执行的 fcitx5-wps，登录也使用相同入口。其他自定义登录命令保持原样 |
-| memory | 新应用默认英文，同一应用的多个窗口共享状态。匿名 Wayland 输入框按 COSMIC 应用标识记忆，输入框稍晚获得焦点也会重试。关闭应用最后一个窗口或重启服务会清空相应记忆。可用 `dam logs memory` 查看应用标识和输入法变化 |
+| memory | 新应用默认英文，同一应用的多个窗口共享状态。匿名 Wayland 输入框按 COSMIC 应用标识记忆，输入框获得焦点时恢复。关闭最后一个窗口或重启 Fcitx 会清空相应记忆。详见[输入法状态记忆](#输入法状态记忆) |
 | session | COSMIC 中文优先、个人账户语言、Zsh 英文消息和关机终端日志转发。不会自动修改默认 Shell 或插件 |
 | greeter | 本机登录主题、头像文件、系统 Fontconfig、缺失的字体与光标文件。开机和软件包变化后检查，每 6 小时复查 |
 

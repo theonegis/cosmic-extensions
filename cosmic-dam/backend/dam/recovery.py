@@ -11,7 +11,7 @@ import stat
 import subprocess
 import tempfile
 
-from . import health, system
+from . import health, system, input_memory
 from .engine import put
 
 HOME = Path.home()
@@ -36,6 +36,7 @@ TREES = [
     'cosmic-tabler-icons','cosmic-wowtype-settings','desktop-appearance-manager',
     'desktop-repair','unite-app-icons','wps-fcitx5','wps-xwayland')]
 PATTERNS = [
+    str(input_memory.CONFIG), str(input_memory.DESCRIPTOR),
     '.config/cosmic/com.system76.CosmicSettings/v1/system_locales',
     '.config/cosmic-search-light/frequent-count','.local/state/blur-app-shell/settings.sha256',
     '.config/mimeapps.list','.config/cosmic-mimeapps.list',
@@ -67,7 +68,8 @@ RETIRED_BUILDS = tuple('cosmic-local-build@'+k+'.' for k in ('comp','panel','fil
 
 
 def retired(name):
-    return (name in {'.local/bin/cosmic-files', '.config/disable-cosmic-files-window',
+    return (Path(name) in input_memory.LEGACY or name.startswith(LIB+'/cosmic-input-memory/remember.py.')
+            or name in {'.local/bin/cosmic-files', '.config/disable-cosmic-files-window',
                      '.config/disable-cosmic-panel-ime', '.config/disable-blur-app-shell',
                      LIB+'/desktop-appearance-manager/maintain-files'}
             or name.startswith(tuple(UNITS+'/'+unit for unit in RETIRED_BUILDS))

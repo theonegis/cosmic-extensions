@@ -63,7 +63,7 @@ class WpsModuleTests(TestCase):
         rows['fcitx5-modules:amd64'] = 'unpacked\t5.1.20-1'
         self.assertEqual(packages.publish(rows, 2, self.home), [])
         rows['fcitx5-modules:amd64'] = 'installed\t5.1.20-1'
-        self.assertEqual(packages.publish(rows, 3, self.home), ['fcitx-wps'])
+        self.assertEqual(packages.publish(rows, 3, self.home), ['fcitx-wps', 'clients'])
         self.assertEqual(packages.publish(rows, 4, self.home), [])
         unit = 'cosmic-local-build@fcitx-wps'
         self.assertEqual(system.triggers('fcitx-wps'), [unit+'.timer', unit+'.path'])
