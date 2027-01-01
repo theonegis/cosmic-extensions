@@ -87,7 +87,7 @@ Super+E 调用官方 Bennu 文件管理器。DAM 不再构建 Bennu，桌面图�
 
 - **Dock 右键菜单** 使用 DAM 的 [主题圆角配置](cosmic-dam/backend/policy/corner_radii)。菜单项半径为 12，外框半径为 13，匹配 1 个逻辑像素的内缩。共享中号圆角的控件也会生效。
 - **网络与通知历史** 由 [Shell Kit](cosmic-shell-kit/) 提供。网络组件合并连续的无线扫描事件，保留 Wi-Fi、VPN 和飞行模式控制。通知中心保留分组、清除和勿扰设置。两者和电池组件共用一个 Rust 程序，分别占用原来的顶栏位置。
-- **[触控板手势](cosmic-dam/backend/maintenance/scripts/cosmic-local-build/)** 使用系统 libinput 三指拖动。水平布局下四指左右切换工作区，上滑打开总览，下滑最小化焦点窗口。DAM 只编译自研手势模块。
+- **[触控板手势](cosmic-dam/backend/maintenance/scripts/cosmic-local-build/)** 使用系统 libinput 三指拖动。快速起手被判为三指滑动时，用户模块将滑动转换为拖动。水平布局下四指左右切换工作区，上滑打开总览，下滑最小化焦点窗口。DAM 只编译自研手势模块。
 - **小程序弹窗** 等待首帧内容就绪后再显示背景和文字，避免先闪出空白磨砂面板。[面板补丁](cosmic-panel-ime/) 将这项修复与中文输入转发分开维护。
 - **天气** 支持多城市收藏。顶栏弹窗与桌面卡片统一显示所选城市当天的月日和星期，逐小时预报保留当地时刻。「管理城市」优先在面板内输入，原版面板缺少文字输入协议时按需打开独立窗口。两种方式均使用系统输入法，共用城市列表。中国大陆城市优先使用 UApi，失败时回退到 Open-Meteo，其他地区默认使用 Open-Meteo。
 

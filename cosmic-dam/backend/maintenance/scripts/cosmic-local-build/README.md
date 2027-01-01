@@ -2,9 +2,11 @@
 
 `drag` 只编译自研的 `drag.so`，使用系统的 libinput 和 cosmic-comp。依赖 C 编译器、pkg-config、libinput-dev 和发行版提供的三指拖动 API。安装入口 `switch/install-gestures` 还会验证窗口服务，需要 Wayland 开发包和已登录的 COSMIC 桌面。
 
-用户启动器通过 LD_PRELOAD 在合成器进程中加载模块。它为指定触控板调用三指拖动开关，原版 libinput 决定何时开始拖动。快速起手可能需要更长判定时间。模块不修改触点数据，所有原始事件继续交给合成器。创建 `~/.config/disable-cosmic-native-drag` 可停用整个模块。
+用户启动器通过 LD_PRELOAD 在合成器进程中加载模块，只处理 `GXTP7863:00 27C6:01E0 Touchpad`。保留系统 libinput 的原生三指拖动、轻点、双指滚动和捏合。创建 `~/.config/disable-cosmic-native-drag` 再登录可停用整个模块。
 
-DAM 在包或模块变动时验证手势方向和动态链接。仅在验证通过后发布。找不到对应版本时使用原版。注销并重新登录后生效。
+libinput 1.31.1 在三指滑动开始后留出 80 毫秒区分拖动和滑动。慢速起手时，系统取消试探滑动并发出原生拖动事件。快速起手时，系统会继续发送滑动。模块暂存判定期内的三指滑动位移，取消时丢弃，持续滑动或提前正常结束时将非零位移转成左键拖动。补偿路径只覆盖系统识别到的三指滑动，手势结束、取消或设备移除时松键，不延续到下一次落指。它使用公开事件接口，不写入原始触点，也不需要额外进程或输入设备权限。
+
+DAM 在包或模块变动时验证三指事件序列、四指方向和合成器动态链接。若 libinput 调整判定时长或合成器改变指针事件读取接口，需重新核对补偿逻辑。仅在验证通过后发布。找不到对应版本时使用原版。注销并重新登录后生效。
 
 ## 手势对照
 
@@ -14,7 +16,21 @@ DAM 在包或模块变动时验证手势方向和动态链接。仅在验证通�
 
 不再为五指捏合及张开编译触点和手势补丁。使用 Super+Space 打开应用网格、Super+D 显示桌面。升级前已启动的会话会继续运行旧手势库，重新登录后切换。
 
-已有 DAM 手势服务及启动入口的本机，在仓库根目录运行 `cosmic-dam/backend/switch/install-gestures` 单独升级。脚本仅在安装期间临时保留待替换文件，成功后清理，只重启切换窗口服务。注销再登录后合成器才会载入新手势库。执行 `dam run drag` 重新核验，`dam logs drag` 查看日志，`~/.local/lib/desktop-appearance-manager/previous-window --check` 只读查看最小化支持、焦点和工作区窗口数量。
+已有 DAM 手势服务及启动入口的本机，在仓库根目录运行 `cosmic-dam/backend/switch/install-gestures` 单独升级。安装时通过用户服务的桌面连接验证窗口操作，避免继承终端的应用磨砂代理。脚本仅在安装期间临时保留待替换文件，成功后清理。只有窗口服务程序变化时才重启该服务。注销再登录后合成器才会载入新手势库。执行 `dam run drag` 重新核验，`dam logs drag` 查看日志，`systemd-run --user --quiet --wait --pipe --collect ~/.local/lib/desktop-appearance-manager/previous-window --check` 只读查看最小化支持、焦点和工作区窗口数量。
+
+## 离线回归
+
+在本目录执行以下命令可用模拟输入验证原生拖动、快速起手、三指转四指、取消、无位移、设备移除及四指方向。测试只在临时目录中构建，使用 `cosmic-comp --help` 检查动态链接，不向桌面发送输入。
+
+```sh
+(
+    set -eu
+    tmp=$(mktemp -d)
+    trap 'rm -rf -- "$tmp"' EXIT
+    cp build key drag.c pointer.h swipe.h test.c testdrag.c "$tmp/"
+    "$tmp/build" drag
+)
+```
 
 ## 查看状态
 

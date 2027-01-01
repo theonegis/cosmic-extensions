@@ -18,13 +18,30 @@ cc -O2 -Wall -Wextra "$base/test.c" -lm -o swipes
 ./swipes
 cc -fPIC -shared -Wl,-z,defs -O2 -Wall -Wextra "$base/drag.c" \
     $(pkg-config --cflags --libs libinput) -pthread -ldl -o drag.so
+cc -O2 -Wall -Wextra -fPIC -shared -DSOURCE "$base/testdrag.c" \
+    $(pkg-config --cflags libinput) -o source.so
+cc -O2 -Wall -Wextra "$base/testdrag.c" "$stage/source.so" \
+    $(pkg-config --cflags --libs libinput) -o testdrag
+LD_PRELOAD="$stage/drag.so" ./testdrag
 ldd -r ./drag.so > dependencies
 if grep -E 'not found|undefined symbol' dependencies; then exit 1; fi
 env -u COSMIC_SESSION_SOCK LD_PRELOAD="$stage/drag.so" LD_DEBUG=bindings LD_BIND_NOW=1 \
     /usr/bin/cosmic-comp --help > help 2>bindings
 grep -E 'binding file /usr/bin/cosmic-comp .*drag.so .*libinput_get_event' bindings
 grep -E 'binding file .*drag.so .*/libinput.so.10 .*libinput_get_event' bindings
-rm swipes dependencies help bindings
+# Every accessor used for translated motion and button events must resolve
+# through the module. Refuse to publish if the consumer ABI has changed.
+for name in next_event_type event_{destroy,get_device,get_type,get_pointer_event} \
+    event_pointer_get_{base_event,time_usec,button,button_state,dx,dy,dx_unaccelerated,dy_unaccelerated}; do
+    grep -Eq "binding file /usr/bin/cosmic-comp .*drag.so .*libinput_$name'" bindings
+    grep -Eq "binding file .*drag.so .*/libinput.so.10 .*libinput_$name'" bindings
+done
+if grep -E 'binding file /usr/bin/cosmic-comp .*libinput_event_pointer_' bindings |
+    grep -Ev "/drag[.]so |libinput_event_pointer_(has_axis|get_absolute_[xy]_transformed|get_scroll_value(_v120)?)'"; then
+    echo "Unexpected libinput pointer accessor" >&2
+    exit 1
+fi
+rm swipes source.so testdrag dependencies help bindings
 sha256sum drag.so > ready
 [[ "$key" == "$("$base/key" "$kind")" ]]
 if [[ -e "$out" ]]; then mv "$out" "$out.bad.$(date +%s)"; fi

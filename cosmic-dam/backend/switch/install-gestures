@@ -23,8 +23,10 @@ tmp=$(mktemp -d "$base/.gestures.XXXXXXXX")
 trap 'rm -rf -- "$tmp"' EXIT
 ./switch/build "$tmp/previous-window"
 "$tmp/previous-window" --self-test
-"$tmp/previous-window" --check
-files=(drag.c swipe.h test.c build key README.md)
+# Use the same session environment as dam-window.service. A terminal
+# may inherit an app-only Wayland socket from the blur extension.
+systemd-run --user --quiet --wait --pipe --collect "$tmp/previous-window" --check
+files=(drag.c pointer.h swipe.h test.c testdrag.c build key README.md)
 for f in "${files[@]}"; do cp "$src/$f" "$tmp/"; done
 key=$("$tmp/key" drag)
 out="$base/releases/drag/$key"

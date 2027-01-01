@@ -268,7 +268,7 @@ Super+Tab 在屏幕中央显示应用图标。以 COSMIC 提供的应用名称�
 
 DAM 维护页的 `switcher` 管理已有的 `cosmic-switcher.service`，`window` 管理四指下滑最小化窗口的 `dam-window.service`，`drag` 负责独立手势模块的构建和核验。用 `dam tasks` 查看状态，用 `dam logs switcher`、`dam logs window` 或 `dam logs drag` 分别查看日志。暂停 Switcher 的登录自启后，按快捷键仍可按需启动该服务。
 
-本机触控板通过原版 libinput 启用三指拖动。快速起手遵循系统判定。用户入口只为合成器加载 `drag.so`，无需下载、修改或重编上游源码。在「设置 → 桌面 → 工作区 → 工作区方向」选择「水平」，总览缩略图位于顶部。四指左右滑动由 COSMIC 切换工作区，上滑打开总览，下滑通过 `dam-window.service` 最小化焦点窗口。使用 Super+Space 打开应用网格，Super+D 显示桌面。更新手势库后注销再登录生效。已有 DAM 安装可按[手势维护说明](maintenance/scripts/cosmic-local-build/README.md)单独升级。
+本机触控板通过原版 libinput 启用三指拖动。三指快速起手若被识别为滑动，独立模块会将它转成左键拖动。用户入口只为合成器加载 `drag.so`，无需下载、修改或重编上游源码。在「设置 → 桌面 → 工作区 → 工作区方向」选择「水平」，总览缩略图位于顶部。四指左右滑动由 COSMIC 切换工作区，上滑打开总览，下滑通过 `dam-window.service` 最小化焦点窗口。使用 Super+Space 打开应用网格，Super+D 显示桌面。更新手势库后注销再登录生效。已有 DAM 安装可按[手势维护说明](maintenance/scripts/cosmic-local-build/README.md)单独升级。
 
 在「快捷键 → 键盘映射」查看内置键盘的配置。左右 Super+C、Super+V 分别向前台应用发送 Ctrl+Shift+C、Ctrl+Shift+V。可以按住 Super 连续使用，原有 Ctrl+C、Ctrl+V 保持不变。映射对所有应用生效，例如终端通常用于复制和粘贴，浏览器可能打开元素检查器或粘贴纯文本。启用 DAM 键盘维护后，兼容的 USB 和蓝牙键盘也会使用同一规则。已有冲突映射时保留用户预设。
 
@@ -334,7 +334,7 @@ DAM 维护页的 `switcher` 管理已有的 `cosmic-switcher.service`，`window`
 | COSMIC 合成器、面板、文件管理器 | 由 cosmic-auto-build 逐个检查正反向补丁，文件默认打开方式另有行为测试。不同写法的等效修复不一定能识别 |
 | 微信 | HarfBuzz 验证独立数字、十个键帽和 Emoji 组合。只有官方字体满足要求且 Fontconfig 匹配通过，才停止引用私有 Emoji 字体。保留中文、英文和输入法配置。此项不推测闭源编辑器内部行为 |
 | 通知横幅 | 对照同版本源码逐项处理正文、富文本、中文字体与圆角。所有目标已满足时独立组件直接使用发行版。通知历史由独立客户端显示。遇到无法匹配的结构停止发布 |
-| 触控板手势 | `drag` 验证独立模块与系统 libinput 的链接和四指方向判定。四指横滑切换工作区，上滑打开总览，下滑最小化当前窗口 |
+| 触控板手势 | `drag` 验证独立模块与系统 libinput 的链接、三指拖动及四指方向判定。四指横滑切换工作区，上滑打开总览，下滑最小化当前窗口 |
 
 
 主题、图标、字体偏好、快捷键等继续按用户选择维护。缺少可验证的等效行为时不自动撤销。仅升级已识别的 desktop-repair 脚本，发现本地编辑会保留并提示。单独关闭的任务保持关闭。
