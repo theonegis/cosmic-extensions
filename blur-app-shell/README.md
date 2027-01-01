@@ -44,7 +44,7 @@ dam hub blur sync
 
 ## 启动入口与兼容性
 
-- 「独立磨砂 → 同步并检查」或 `dam hub blur sync` 只同步已开启规则的用户级 desktop 启动命令，保留参数、图标及操作。系统入口会在用户目录生成同名副本。浏览器和 Warp 的受管快捷键也可启动扩展。关闭单个规则或停用独立磨砂后，除 Warp 外，新启动的应用直接使用系统显示连接。遇到兼容问题可以运行 `touch ~/.config/blur-app-shell/disable-native` 后重新打开应用。
+- 「常驻功能 → 应用与面板磨砂 → 更多操作 → 同步并检查」或 `dam hub blur sync` 只同步已开启规则的用户级 desktop 启动命令，保留参数、图标及操作。系统入口会在用户目录生成同名副本。浏览器和 Warp 的受管快捷键也可启动扩展。关闭单个规则或停用独立磨砂后，除 Warp 外，新启动的应用直接使用系统显示连接。遇到兼容问题可以运行 `touch ~/.config/blur-app-shell/disable-native` 后重新打开应用。
 - 扩展为选中的应用提供私有 Wayland 连接，只对匹配规则的 xdg_toplevel 主表面请求 `wp_alpha_modifier_v1` 和 `ext_background_effect_manager_v1`，不读取屏幕像素。没有全桌面轮询。扩展随应用连接运行，子进程可能继承该连接。只转发编译时可识别的协议，依赖专用协议的功能需要单独验证。
 - 原版嵌套桌面验证覆盖 Chrome、ChatGPT、Warp 和微信，使用隔离用户目录和条纹背景检测实际画面。未验证登录后的全部功能。Chrome 启用时优先用 Wayland。XWayland、Flatpak、D-Bus 激活和终端型 desktop 入口不在自动适配范围内。WPS 的 X11 设置保持原样。
 - 启动器之外也可使用 `cosmic-native-blur --app google-chrome -- google-chrome-stable`。调试时可临时设置 `DAM_BLUR_TRACE=1` 查看窗口 ID 和请求状态。`--check` 仅检查配置，不检测实际画面。

@@ -9,7 +9,7 @@ PROFILES = {'qq':'qq','chatgpt':'chatgpt','wemeetapp':'wemeetapp',
             'aurora-pdf':'aurora-pdf','ai.storyteller.wordcraft':'wordcraft'}
 WPS = ('wps-office-wps','wps-office-et','wps-office-wpp','wps-office-pdf')
 FLAGS = {
-    'native-blur': ('.config/blur-app-shell/disable-native','独立磨砂','停用后保留已有配置，Warp 仍使用独立扩展修复四角。'),
+    'native-blur': ('.config/blur-app-shell/disable-native','应用磨砂','停用后保留已有配置，Warp 仍使用独立扩展修复四角。'),
     'overview': ('.config/disable-cosmic-icon-fix','独立工作区预览','实时缩略图、拖动重排、12px 窗口圆角，重新登录生效'),
     'files-desktop': ('.config/disable-cosmic-desktop-icons','独立桌面图标','图标排列和桌面菜单，重新登录生效'),
     'panel-frost': ('.config/disable-cosmic-panel-frost','面板弹窗磨砂','弹窗内容与磨砂同时显示，重新登录生效'),
@@ -80,12 +80,13 @@ def tasks(home,page):
             rel,title,desc=FLAGS[name]
             yield row('独立桌面扩展',title,desc,flag(home,name),
                       status='已停用' if (home/rel).exists() else '允许加载')
-        yield row('交互设置','应用与面板磨砂','调节 Wayland 应用和三个浮层的不透明度，磨砂强度跟随主题',
-                  action('打开设置','blur-app-shell',kind='launch'),icon='preferences-desktop-theme-symbolic')
+        blur=[action('打开设置','blur-app-shell',kind='launch')]
+        status=''
         if (home/native_blur.BINARY).is_file():
-            yield row('交互设置','独立磨砂','强度跟随系统主题，可单独调整 Wayland 应用的不透明度。首次接入后重新打开应用。',
-                      action('同步并检查','hub','blur','sync',kind='view'),
-                      flag(home,'native-blur'),icon='preferences-desktop-theme-symbolic')
+            status='应用磨砂已停用' if (home/FLAGS['native-blur'][0]).exists() else '应用磨砂已启用'
+            blur.extend([action('同步并检查','hub','blur','sync',kind='view'),flag(home,'native-blur')])
+        yield row('交互设置','应用与面板磨砂','调节不透明度，首次接入后重启应用。',
+                  *blur,status=status,icon='preferences-desktop-theme-symbolic')
         file=home/'.config/cosmic-search-light/frequent-count'
         value=file.read_text().strip() if file.is_file() else ''
         n=int(value) if value.isascii() and value.isdigit() and len(value)<4 and int(value)<=50 else 7
@@ -253,8 +254,6 @@ def tools(home):
     yield row('应用与外观','统一应用图标尺寸','按 Colloid 标准检查并补齐应用图标',
               action('立即统一','hub','icons','sync'),action('预检','hub','icons','check',kind='view'),
               action('托管清单','hub','icons','status',kind='view'),icon='view-app-grid-symbolic')
-    yield row('应用与外观','应用与面板磨砂','搜索应用并设置磨砂开关和不透明度',
-              action('打开设置','blur-app-shell',kind='launch'),icon='preferences-desktop-theme-symbolic')
     yield row('应用与外观','扫描新应用','检查启动项、字体和光标，同步应用、主题和托盘图标，保留手动修改',
               action('扫描','scan'),icon='edit-find-symbolic')
     yield row('检查与记录','扩展状态','检查系统组件、独立扩展和应用适配的安装状态',

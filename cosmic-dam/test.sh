@@ -22,6 +22,8 @@ mkdir -p "$HOME/.local/bin" "$panel" "$HOME/.config/desktop-appearance-manager"
 cfg="$PWD/backend"
 cp "$cfg/shortcuts.ron" "$cfg/profile.toml" "$HOME/.config/desktop-appearance-manager/"
 ln -s "$cfg/desktop-appearance-manager" "$HOME/.local/bin/dam"
+# Display the full application blur menu without running a real client.
+touch "$HOME/.local/bin/cosmic-native-blur"
 echo 'Some((["local.cosmic.AppControl"],["local.Tabler.TopbarPower"]))' > "$panel/plugins_wings"
 echo 'Some(["local.Tabler.TopbarWeather","local.cosmic.Privacy"])' > "$panel/plugins_center"
 "$HOME/.local/bin/dam" maintain-shortcuts

@@ -179,9 +179,9 @@ WINDOW_KEYS = {
     'arrange': (('Super',), 'Move', {'Move':'向对应方向贴边或调整平铺排列', 'Focus':'切换焦点', 'Disable':'停用这组快捷键'}),
     'nudge': (('Super','Shift'), 'Move', {'Move':'使用 COSMIC 原生窗口排列', 'Disable':'停用这组快捷键'}),
 }
-GROUPS = {**SCREEN_GROUPS, **WINDOW_KEYS, **SHOT_KEYS,
+GROUPS = {**SCREEN_GROUPS,
     'fullscreen': (('Super',), 'Fullscreen', {'Fullscreen':'切换全屏，进入独立工作区', 'Disable':'禁用此快捷键'}),
-    **{
+    **WINDOW_KEYS, **SHOT_KEYS, **{
     name: ((mod,), mode, APP_OPTIONS) for name, (mod, _, mode) in APP_KEYS.items()
 }}
 

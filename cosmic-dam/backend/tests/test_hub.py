@@ -75,6 +75,29 @@ class Hub(TestCase):
         p.write_text('["false"]')
         with self.assertRaises(ValueError): widgets.cards(self.home)
 
+    def test_one_blur_entry_preserves_settings_and_independent_controls(self):
+        def rows():
+            with patch.object(system,'status',return_value=dict.fromkeys(system.TASKS,'未安装')):
+                items=[*hub.tasks(self.home,'live'),*hub.tools(self.home)]
+            settings,=[r for r in items if any(a['args']==('blur-app-shell',) for a in r['actions'])]
+            self.assertEqual(settings['group'],'交互设置')
+            self.assertTrue(any(r['title']=='面板弹窗磨砂' for r in items))
+            self.assertFalse(any(r['title']=='独立磨砂' for r in items))
+            return [a['args'] for a in settings['actions']]
+        self.assertEqual(rows(),[('blur-app-shell',)])
+        (self.home/hub.native_blur.BINARY).touch()
+        self.assertEqual(rows(),[('blur-app-shell',),('hub','blur','sync'),('hub','flag','native-blur','off')])
+        hub.marker(self.home,'native-blur',False)
+        self.assertEqual(rows()[-1],('hub','flag','native-blur','on'))
+
+    def test_shortcut_groups_are_contiguous_and_complete(self):
+        from itertools import groupby
+        rows=list(hub.keys(self.home))
+        headings=[group for group,_ in groupby(rows,lambda r:r['group'])]
+        self.assertEqual(len(headings),len(set(headings)))
+        self.assertCountEqual([r['key'] for r in rows if r['key']],hub.shortcuts.GROUPS.keys())
+        self.assertEqual([r['key'] for r in rows if r['group']=='工作区'],['digits','fullscreen'])
+
     def test_safe_marker(self):
         p=self.home/hub.FLAGS['wps-options'][0]
         hub.marker(self.home,'wps-options',False)
