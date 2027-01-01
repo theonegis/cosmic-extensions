@@ -41,6 +41,8 @@ def linked(path):
 def build(project, name, local, stage):
     folder = project.name
     check = ['git','status','--porcelain','--',folder]
+    if folder == 'cosmic-dam' and name == 'dam-gui':
+        check.append('cosmic-overlays/src/theme.rs')
     if folder == 'cosmic-panel-frost':
         check.append('blur-app-shell/native/src/wire.rs')
     if folder == 'cosmic-shell-kit':

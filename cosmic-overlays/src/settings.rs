@@ -1,4 +1,5 @@
 use crate::providers::App;
+use crate::theme::{color, group, setting};
 use gtk::{glib, prelude::*};
 use serde_json::Value;
 use std::{
@@ -107,35 +108,6 @@ impl History {
     }
 }
 
-fn setting(group: &str, key: &str) -> String {
-    for prefix in [
-        glib::user_config_dir().join("cosmic"),
-        PathBuf::from("/usr/share/cosmic"),
-    ] {
-        if let Ok(s) = fs::read_to_string(
-            prefix
-                .join(format!("com.system76.CosmicTheme.{group}"))
-                .join(key),
-        ) {
-            return s.trim().to_owned();
-        }
-    }
-    String::new()
-}
-fn color(s: &str, key: &str, default: &str) -> String {
-    s.lines()
-        .find_map(|l| {
-            l.strip_prefix(&format!("    {key}: \""))
-                .and_then(|s| s.split('"').next())
-                .filter(|s| {
-                    s.starts_with('#')
-                        && s.len() == 7
-                        && s[1..].bytes().all(|c| c.is_ascii_hexdigit())
-                })
-        })
-        .unwrap_or(default)
-        .into()
-}
 fn opacity(path: &Path, grid: bool) -> Option<f64> {
     let default = Some(0.64);
     if !path
@@ -173,13 +145,16 @@ pub fn apply(
     provider: &gtk::CssProvider,
     previous: &mut String,
 ) {
-    let dark = setting("Mode/v1", "is_dark") == "true";
-    let group = if dark { "Dark/v2" } else { "Light/v2" };
+    let group = group();
+    let dark = group == "Dark/v2";
     let secondary = setting(group, "secondary");
-    let accent = setting(group, "accent");
-    let surface = color(&secondary, "base", if dark { "#292929" } else { "#fcfcfc" });
-    let ink = color(&secondary, "on", if dark { "#ffffff" } else { "#191919" });
-    let accent = color(&accent, "base", if dark { "#63d0df" } else { "#2e496d" });
+    let surface = color(&secondary, "base", "@theme_bg_color");
+    let ink = color(&secondary, "on", "@theme_fg_color");
+    let accent = color(
+        &setting(group, "accent"),
+        "base",
+        "@theme_selected_bg_color",
+    );
     let icon = setting(group, "icon_theme");
     let icon = icon.trim_matches('"');
     if let Some(st) = gtk::Settings::default()

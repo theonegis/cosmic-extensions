@@ -261,16 +261,10 @@ impl Surface {
     }
 }
 fn watch(app: &gtk::Application) {
-    let css = gtk::CssProvider::new();
     // A fully empty GTK render tree produces no Wayland buffer. One pixel at
     // alpha 1/255 keeps the initial right-click target mapped with icons off.
-    css.load_from_string("window.desktop-layer {background:linear-gradient(rgba(0,0,0,0.004),rgba(0,0,0,0.004)) no-repeat; background-size: 1px 1px;box-shadow:none;} button.desktop-item {background:transparent;box-shadow:none;border:none;padding:6px;border-radius:12px;} button.desktop-item:hover,button.desktop-item:focus{background:rgba(32,58,85,.58);} button.desktop-item > box > label {color:white;text-shadow:0 1px 3px black;font-size:13px;} .desktop-menu button {padding:6px 10px;border-radius:7px;} .desktop-menu label {font-size:14px;}");
+    crate::theme::install(app, include_str!("desktop.css"));
     let display = gdk::Display::default().unwrap();
-    gtk::style_context_add_provider_for_display(
-        &display,
-        &css,
-        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-    );
     let screens = Rc::new(RefCell::new(Vec::<Surface>::new()));
     let pending = Rc::new(RefCell::new(None::<glib::SourceId>));
     let order = Rc::new(std::cell::Cell::new(Order::Name));

@@ -25,6 +25,11 @@ ln -s "$cfg/desktop-appearance-manager" "$HOME/.local/bin/dam"
 echo 'Some((["local.cosmic.AppControl"],["local.Tabler.TopbarPower"]))' > "$panel/plugins_wings"
 echo 'Some(["local.Tabler.TopbarWeather","local.cosmic.Privacy"])' > "$panel/plugins_center"
 "$HOME/.local/bin/dam" maintain-shortcuts
+theme="$XDG_CONFIG_HOME/cosmic/com.system76.CosmicTheme"
+mkdir -p "$theme.Mode/v1" "$theme.Light/v2" "$theme.Dark/v2"
+echo false > "$theme.Mode/v1/is_dark"
+echo '(base: "#EE1122FF",)' > "$theme.Light/v2/accent"
+echo '(base: "#33EE22FF",)' > "$theme.Dark/v2/accent"
 target/release/dam-gui & pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 sleep 1

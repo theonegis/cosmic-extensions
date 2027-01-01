@@ -4,6 +4,7 @@ mod menu;
 mod providers;
 mod results;
 mod settings;
+mod theme;
 mod ui;
 
 use gtk::{gio, glib, prelude::*};

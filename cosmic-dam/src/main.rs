@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#[path = "../../cosmic-overlays/src/theme.rs"]
+mod theme;
+
 use gtk::{
     Orientation::{Horizontal, Vertical},
     gio, glib,
@@ -536,14 +539,8 @@ fn main() -> glib::ExitCode {
     let app = gtk::Application::builder()
         .application_id("local.cosmic.Appearance")
         .build();
-    app.connect_startup(|_| {
-        let css = gtk::CssProvider::new();
-        css.load_from_string(include_str!("style.css"));
-        gtk::style_context_add_provider_for_display(
-            &gtk::gdk::Display::default().unwrap(),
-            &css,
-            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-        );
+    app.connect_startup(|app| {
+        theme::install(app, include_str!("style.css"));
     });
     let active = RefCell::new(None::<Rc<Ui>>);
     app.connect_activate(move |app| {

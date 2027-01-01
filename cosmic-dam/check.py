@@ -27,6 +27,28 @@ def capture(page):
     folder=os.getenv('DAM_TEST_IMAGES')
     if folder:
         subprocess.run(['import','-window',wid,str(Path(folder)/(page+'.png'))],check=True)
+# Read the empty right edge of the selected row, away from text and icons.
+from PIL import ImageGrab
+def selected(channel):
+    for _ in range(30):
+        time.sleep(.1)
+        image=ImageGrab.grab(xdisplay=os.environ['DISPLAY'])
+        rgb=image.getpixel((int(ox)+188*scale,int(oy)+148*scale))[:3]
+        if all(rgb[channel]>rgb[i]+15 for i in range(3) if i!=channel):
+            return rgb
+    raise AssertionError((channel,rgb))
+root=Path.home()/'.config/cosmic'
+mode=root/'com.system76.CosmicTheme.Mode/v1/is_dark'
+accent=root/'com.system76.CosmicTheme.Light/v2/accent'
+red=selected(0)
+accent.with_suffix('.tmp').write_text('(base: "#2233EE",)')
+accent.with_suffix('.tmp').replace(accent)
+blue=selected(2)
+mode.write_text('true')
+green=selected(1)
+mode.write_text('false')
+assert selected(2)==blue
+print('COSMIC theme',red,blue,green)
 capture('tools')
 for i,page in enumerate(('live','auto','desktop','panel','apps','keys'),1):
     click(77,142+i*48)

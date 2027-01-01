@@ -2,6 +2,8 @@
 
 [应用网格](../cosmic-app-grid/)与 [Search Light](../cosmic-search-light/) 共用 Rust + GTK 4 界面。两个用户服务分别运行 `cosmic-overlays grid` 和 `cosmic-overlays light`，各自维护应用目录、键盘焦点和 D-Bus 入口。网格按完整应用列表确定初始位置，Search Light 按屏幕高度定位。筛选时搜索栏保持原位，结果区和圆角磨砂范围向下展开或收起。`src/frost.c` 负责 GTK 4 窗口与 Wayland 背景效果协议之间的衔接。
 
+应用网格和 Search Light 每次显示时读取 COSMIC 当前的明暗模式、面板底色、文字色与强调色。桌面图标的悬停和焦点背景随强调色自动更新。支持六位 RGB 和八位 RGBA，读取失败时使用 GTK 主题色。磨砂强度仍由用户规则控制。
+
 ## 构建与更新
 
 从仓库根目录操作。需要支持 Rust 2024 的工具链、C 编译器、pkg-config、GTK 4.12 以上开发文件、gtk4-layer-shell、Wayland 开发文件、wayland-scanner 及提供 ext-background-effect-v1 的 wayland-protocols。桌面上需要运行支持 layer-shell 的 Wayland 合成器。拼音使用 uconv，文件搜索使用 fdfind 或 fd。安装脚本使用系统 Python 3 和当前用户的 DAM。

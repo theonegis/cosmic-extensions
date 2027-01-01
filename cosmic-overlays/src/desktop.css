@@ -1,0 +1,6 @@
+window.desktop-layer {background:linear-gradient(rgba(0,0,0,0.004),rgba(0,0,0,0.004)) no-repeat; background-size: 1px 1px;box-shadow:none;}
+button.desktop-item {background:transparent;box-shadow:none;border:none;padding:6px;border-radius:12px;}
+button.desktop-item:hover,button.desktop-item:focus{background:alpha(mix(@cosmic_accent,black,0.34),0.64);}
+button.desktop-item > box > label {color:white;text-shadow:0 1px 3px black;font-size:13px;}
+.desktop-menu button {padding:6px 10px;border-radius:7px;}
+.desktop-menu label {font-size:14px;}

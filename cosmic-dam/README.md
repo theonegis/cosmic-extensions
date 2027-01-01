@@ -4,6 +4,8 @@
 
 在 COSMIC 的应用网格搜索「DAM」，或执行 `~/.local/bin/dam gui`。左上角与应用网格共用同一枚 SVG。窗口按页读取当前配置，搜索框仅筛选本页。点击右侧的更多按钮可查看其余操作和日志。关闭窗口不会停止已启用的服务，GUI 本身不常驻。
 
+选中项、操作按钮与状态标签会跟随 COSMIC 当前的明暗模式、强调色、成功色及警告色。窗口打开时自动响应配色变化，不改写系统主题。构建时与浮层共用 [主题读取模块](../cosmic-overlays/src/theme.rs)。
+
 ## 安装
 
 升级自动维护需先执行完整的 `(cd backend && ./install.sh)`。仅使用 `--hub-only` 不安装后台任务。WPS 和 Colloid-Tabler 的通用维护脚本取自同级的 `linux-config-tweak`，也可以设置 `LINUX_CONFIG_TWEAK`。详见[应用和组件维护](backend/#应用和组件维护)。

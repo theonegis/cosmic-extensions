@@ -5,7 +5,7 @@ window {background: @theme_bg_color;}
 .logo {font-size: 25px; font-weight: 800; letter-spacing: 1px;}
 .navigation-sidebar {background: transparent;}
 .navigation-sidebar row {margin: 2px 0; padding: 0; border-radius: 10px;}
-.navigation-sidebar row:selected {background: alpha(@theme_selected_bg_color,0.18); color: @theme_fg_color;}
+.navigation-sidebar row:selected {background: alpha(@cosmic_accent,0.18); color: @theme_fg_color;}
 .entry {padding: 13px 14px;}
 .navname {font-weight: 500;}
 .foot {margin: 10px 4px;}
@@ -19,10 +19,12 @@ window {background: @theme_bg_color;}
 .line {padding: 14px 16px;}
 .name {font-weight: 600;}
 .badge {font-size: 0.87em; border-radius: 8px; padding: 4px 8px;background: alpha(@theme_fg_color,0.055);}
-.good {color: mix(@theme_fg_color,#159675,0.77); background: alpha(#159675,0.11);}
-.warn {color: mix(@theme_fg_color,#d47914,0.78); background: alpha(#d47914,0.12);}
+.good {color: mix(@theme_fg_color,@cosmic_success,0.77); background: alpha(@cosmic_success,0.11);}
+.warn {color: mix(@theme_fg_color,@cosmic_warning,0.78); background: alpha(@cosmic_warning,0.12);}
 .muted {color: alpha(@theme_fg_color,0.74);}
-button.action {border-radius: 8px; padding: 6px 13px; background: alpha(@theme_selected_bg_color,0.105);border: 1px solid alpha(@theme_selected_bg_color,0.13);box-shadow: none;text-shadow: none;color: @theme_fg_color;}
-button.action:hover {background: alpha(@theme_selected_bg_color,0.21);}
-button.action:active {background: alpha(@theme_selected_bg_color,0.32);}
+button.action {border-radius: 8px; padding: 6px 13px; background: alpha(@cosmic_accent,0.105);border: 1px solid alpha(@cosmic_accent,0.13);box-shadow: none;text-shadow: none;color: @theme_fg_color;}
+button.action:hover {background: alpha(@cosmic_accent,0.21);}
+button.action:active {background: alpha(@cosmic_accent,0.32);}
 scrollbar slider {min-width: 5px;}
+entry:focus-within, searchentry:focus-within {outline-color: @cosmic_accent;}
+selection {background: alpha(@cosmic_accent,0.28);color: @theme_fg_color;}
