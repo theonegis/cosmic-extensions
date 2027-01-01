@@ -10,6 +10,8 @@ mod size;
 mod status;
 mod view;
 use size::{Size, layout, resize_pair};
+#[path = "../../cosmic-weather/src/deadline.rs"]
+mod deadline;
 mod weather;
 
 use chrono::{Datelike, Local, Months, NaiveDate};
@@ -105,7 +107,7 @@ enum Msg {
     Frost(Id),
     Shape(usize, Shape),
     Refresh,
-    Loaded(Result<Forecast, String>),
+    Loaded(u64, Result<Forecast, String>),
     Month(i32),
     Remove(usize),
     Resize(usize, Size),
@@ -148,7 +150,8 @@ struct App {
     month: NaiveDate,
     saved: Option<Saved>,
     refresh_state: RefreshState,
-    retry_at: i64,
+    weather_at: Option<i64>,
+    request_id: u64,
 }
 impl App {
     fn open(&mut self) -> Task<Msg> {
@@ -356,6 +359,9 @@ impl App {
         if KINDS[i] == kind::Kind::Status && enabled != was_visible {
             self.status = status::Readings::default();
         }
+        if i == 1 && enabled {
+            self.change_day(Local::now().date_naive());
+        }
         self.visible[i] = enabled;
         if let Err(e) = save("visible.json", &self.visible) {
             eprintln!("无法保存组件状态 {e}")
@@ -453,34 +459,48 @@ impl App {
         }
         Task::none()
     }
+    fn change_day(&mut self, today: NaiveDate) {
+        if self.month == self.today.with_day(1).unwrap() {
+            self.month = today.with_day(1).unwrap()
+        }
+        self.today = today;
+    }
     fn refresh(&mut self, force: bool) -> Task<Msg> {
-        if !self.visible[0] || matches!(self.refresh_state, RefreshState::Loading(_)) {
+        if !self.visible[0] {
             return Task::none();
         }
-        let selected = weather::selected();
-        if selected.as_ref().map(|s| &s.city) != self.saved.as_ref().map(|s| &s.city) {
+        if let Ok(selected) = weather::selected()
+            && selected.as_ref().map(|s| &s.city) != self.saved.as_ref().map(|s| &s.city)
+        {
             self.saved = selected;
-            self.retry_at = 0;
+            self.request_id += 1;
+            self.weather_at = None;
             self.refresh_state = RefreshState::Idle;
         }
         let Some(s) = &self.saved else {
             return Task::none();
         };
-        let now = Local::now().timestamp();
-        if !force
-            && (now < self.retry_at
-                || s.weather.as_ref().is_some_and(|f| {
-                    f.days.len() >= 6
-                        && now - (f.fetched as i64) < 5400
-                        && f.stamp
-                            .starts_with(&f.today(Local::now()).format("%m-%d").to_string())
-                }))
-        {
+        if matches!(self.refresh_state, RefreshState::Loading(_)) {
             return Task::none();
         }
+        let now = Local::now();
+        if !force {
+            if matches!(self.refresh_state, RefreshState::Failed)
+                && self.weather_at.is_some_and(|at| at > now.timestamp())
+            {
+                return Task::none();
+            }
+            if let Some(expiry) = s.weather.as_ref().and_then(|f| f.expiry(now)) {
+                self.weather_at = Some(expiry);
+                return Task::none();
+            }
+        }
+        self.weather_at = None;
         self.refresh_state = RefreshState::Loading(std::time::Instant::now());
         let city = s.city.clone();
-        cosmic::task::future(async move { Msg::Loaded(weather::fetch(city).await) })
+        self.request_id += 1;
+        let id = self.request_id;
+        cosmic::task::future(async move { Msg::Loaded(id, weather::fetch(city).await) })
     }
 }
 impl cosmic::Application for App {
@@ -517,7 +537,8 @@ impl cosmic::Application for App {
             drag: None,
             saved: None,
             refresh_state: RefreshState::Idle,
-            retry_at: 0,
+            weather_at: None,
+            request_id: 0,
         };
         if let Some((i, enabled)) = flags.0.as_deref().and_then(command) {
             app.visible[i] = enabled;
@@ -549,10 +570,17 @@ impl cosmic::Application for App {
             }
             _ => None,
         });
-        let mut streams = vec![
-            events,
-            iced::time::every(Duration::from_secs(30)).map(|_| Msg::Tick),
-        ];
+        let mut streams = vec![events];
+        if self.visible[0] || self.visible[1] {
+            streams.push(Subscription::run_with(config(), deadline::files).map(|_| Msg::Tick));
+            let calendar = self.visible[1]
+                .then(|| weather::midnight(self.today))
+                .flatten();
+            let weather = self.weather_at.filter(|_| self.visible[0]);
+            if let Some(at) = calendar.into_iter().chain(weather).min() {
+                streams.push(Subscription::run_with(at, deadline::alarm).map(|_| Msg::Tick));
+            }
+        }
         let hardware = self.visible[island::INDEX] && self.island.active(island::Tab::Device);
         if self.visible[island::INDEX] && !self.outputs.is_empty() {
             self.island.subscriptions(&mut streams)
@@ -720,20 +748,21 @@ impl cosmic::Application for App {
             }
             Msg::Release => {}
             Msg::Tick => {
-                let today = Local::now().date_naive();
-                if self.month == self.today.with_day(1).unwrap() {
-                    self.month = today.with_day(1).unwrap()
-                }
-                self.today = today;
+                self.change_day(Local::now().date_naive());
                 return self.refresh(false);
             }
             Msg::Refresh => return self.refresh(true),
-            Msg::Loaded(result) => {
-                self.retry_at = Local::now().timestamp() + 900;
+            Msg::Loaded(id, result) => {
+                if id != self.request_id {
+                    return Task::none();
+                }
+                let now = Local::now();
+                self.weather_at = Some(now.timestamp() + 900);
                 match result {
                     Ok(f) => {
                         self.refresh_state = RefreshState::Idle;
                         if let Some(s) = &mut self.saved {
+                            self.weather_at = f.expiry(now).or(self.weather_at);
                             s.weather = Some(f);
                             if let Err(e) = save("weather.json", s) {
                                 eprintln!("天气缓存失败 {e}")

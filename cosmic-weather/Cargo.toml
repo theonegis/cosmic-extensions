@@ -5,11 +5,13 @@ edition = "2024"
 license = "GPL-3.0-only"
 
 [dependencies]
+libc = "0.2"
+inotify = "0.11"
 jiff = "0.2"
 libcosmic = { git = "https://github.com/pop-os/libcosmic", default-features = false, features = ["applet", "single-instance"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["process", "time"] }
+tokio = { version = "1", features = ["process", "time", "net", "macros"] }
 
 [profile.dev]
 debug = 0

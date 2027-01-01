@@ -53,6 +53,20 @@ fn now() -> u64 {
         .as_secs()
 }
 
+fn next_day(zone: &str, instant: jiff::Timestamp) -> Option<i64> {
+    let zone = jiff::tz::TimeZone::get(zone).unwrap_or_else(|_| jiff::tz::TimeZone::system());
+    Some(
+        instant
+            .to_zoned(zone)
+            .tomorrow()
+            .ok()?
+            .start_of_day()
+            .ok()?
+            .timestamp()
+            .as_second(),
+    )
+}
+
 fn city_date(zone: &str, instant: jiff::Timestamp) -> String {
     let zone = jiff::tz::TimeZone::get(zone).unwrap_or_else(|_| jiff::tz::TimeZone::system());
     let date = instant.to_zoned(zone);
@@ -71,13 +85,13 @@ struct City {
     lon: f64,
     zone: String,
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 struct Hour {
     time: String,
     icon: String,
     temp: i32,
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 struct Day {
     date: String,
     icon: String,
@@ -85,7 +99,7 @@ struct Day {
     low: i32,
     high: i32,
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 struct Forecast {
     temp: i32,
     desc: String,
@@ -97,12 +111,12 @@ struct Forecast {
     hours: Vec<Hour>,
     days: Vec<Day>,
 }
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 struct Saved {
     city: City,
     weather: Option<Forecast>,
 }
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Default, Serialize, Deserialize, PartialEq)]
 struct Config {
     cities: Vec<Saved>,
     show_name: bool,
@@ -161,6 +175,7 @@ async fn query<T: serde::de::DeserializeOwned>(op: &str, arg: String) -> Result<
     serde_json::from_slice(&out.stdout).map_err(|_| "天气服务返回了无法识别的数据".into())
 }
 
+mod deadline;
 #[path = "../../cosmic-shell-kit/src/popup.rs"]
 mod popup;
 
@@ -180,7 +195,7 @@ enum Msg {
     Remove(usize),
     Refresh,
     Tick,
-    DateTick,
+    Settings,
     Weather(u64, Result<Forecast, String>),
 }
 struct App {
@@ -199,6 +214,7 @@ struct App {
     search_note: String,
     request_id: u64,
     busy: bool,
+    retry_at: u64,
     failed: Option<String>,
     write_error: bool,
     invalid: bool,
@@ -210,6 +226,16 @@ impl App {
     fn active(&self) -> Option<&Saved> {
         self.config.cities.first()
     }
+    fn due(&self) -> Option<u64> {
+        let city = self.active()?;
+        Some(if self.failed.is_some() {
+            self.retry_at
+        } else {
+            city.weather
+                .as_ref()
+                .map_or(0, |f| f.fetched.saturating_add(INTERVAL))
+        })
+    }
     fn refresh(&mut self, force: bool) -> Task<Msg> {
         if self.standalone || self.manager_open {
             return Task::none();
@@ -217,13 +243,7 @@ impl App {
         let Some(saved) = self.active() else {
             return Task::none();
         };
-        if self.busy
-            || (!force
-                && saved
-                    .weather
-                    .as_ref()
-                    .is_some_and(|f| now().saturating_sub(f.fetched) < INTERVAL))
-        {
+        if self.busy || (!force && self.due().is_some_and(|at| now() < at)) {
             return Task::none();
         }
         let arg = serde_json::to_string(&saved.city).unwrap();
@@ -278,6 +298,7 @@ impl cosmic::Application for App {
             search_note: String::new(),
             request_id: 0,
             busy: false,
+            retry_at: 0,
             failed: None,
             write_error: invalid,
             invalid,
@@ -301,28 +322,34 @@ impl cosmic::Application for App {
         if self.standalone {
             return Subscription::none();
         }
-        let poll = cosmic::iced::time::every(Duration::from_secs(900)).map(|_| Msg::Tick);
-        let poll = if self.inline.is_none() {
-            Subscription::batch([
-                poll,
-                iced::event::listen_with(|event, _, _| match event {
-                    iced::Event::PlatformSpecific(PlatformSpecific::Wayland(
-                        WaylandEvent::Output(_, out),
-                    )) => Some(Msg::PanelOutput(out)),
-                    _ => None,
-                }),
-            ])
-        } else {
-            poll
-        };
-        if self.popup.is_some() && !self.manage {
-            Subscription::batch([
-                poll,
-                cosmic::iced::time::every(Duration::from_secs(30)).map(|_| Msg::DateTick),
-            ])
-        } else {
-            poll
+        let mut streams = Vec::new();
+        if self.inline.is_none() {
+            streams.push(iced::event::listen_with(|event, _, _| match event {
+                iced::Event::PlatformSpecific(PlatformSpecific::Wayland(WaylandEvent::Output(
+                    _,
+                    out,
+                ))) => Some(Msg::PanelOutput(out)),
+                _ => None,
+            }));
         }
+        if !self.manager_open {
+            let root = Config::path()
+                .parent()
+                .unwrap()
+                .parent()
+                .unwrap()
+                .to_owned();
+            streams.push(Subscription::run_with(root, deadline::files).map(|_| Msg::Settings));
+            let expiry = self.due().filter(|_| !self.busy).map(|at| at as i64);
+            let midnight = self
+                .active()
+                .filter(|_| self.popup.is_some() && !self.manage)
+                .and_then(|s| next_day(&s.city.zone, jiff::Timestamp::now()));
+            if let Some(at) = expiry.into_iter().chain(midnight).min() {
+                streams.push(Subscription::run_with(at, deadline::alarm).map(|_| Msg::Tick));
+            }
+        }
+        Subscription::batch(streams)
     }
     fn on_close_requested(&self, id: Id) -> Option<Msg> {
         Some(Msg::Close(id))
@@ -459,7 +486,18 @@ impl cosmic::Application for App {
             }
             Msg::Refresh => return self.refresh(true),
             Msg::Tick => return self.refresh(false),
-            Msg::DateTick => {} // Redraw across local midnight without fetching weather.
+            Msg::Settings if !self.manager_open && !self.write_error => {
+                if let Ok(config) = Config::load()
+                    && config != self.config
+                {
+                    self.invalid = false;
+                    self.config = config;
+                    self.request_id += 1;
+                    self.busy = false;
+                    self.failed = None;
+                    return self.refresh(false);
+                }
+            }
             Msg::Weather(id, r) if id == self.request_id => {
                 self.busy = false;
                 match r {
@@ -470,7 +508,10 @@ impl cosmic::Application for App {
                             self.persist()
                         }
                     }
-                    Err(e) => self.failed = Some(e),
+                    Err(e) => {
+                        self.retry_at = now() + 900;
+                        self.failed = Some(e);
+                    }
                 }
             }
             _ => {}
@@ -776,6 +817,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn next_city_midnight_follows_dst() {
+        let before = "2026-03-08T05:00:00Z".parse::<jiff::Timestamp>().unwrap();
+        assert_eq!(
+            next_day("America/New_York", before),
+            Some(before.as_second() + 23 * 3600)
+        );
+    }
+    #[test]
     fn date_follows_city_midnight_and_weekday() {
         let midnight = "2026-12-31T16:00:00Z".parse().unwrap();
         assert_eq!(city_date("Asia/Shanghai", midnight), "1月1日 星期五");
@@ -828,6 +877,7 @@ mod tests {
             search_note: String::new(),
             request_id: 3,
             busy: true,
+            retry_at: 0,
             failed: None,
             write_error: false,
             invalid: true,
@@ -851,6 +901,7 @@ mod tests {
         let _ = app.update(Msg::Weather(3, Err("offline".into())));
         assert_eq!(app.active().unwrap().weather.as_ref().unwrap().temp, 8);
         assert!(app.failed.is_some());
+        assert!(app.due().unwrap() > now() + 895);
         assert!(!app.busy);
     }
 }
