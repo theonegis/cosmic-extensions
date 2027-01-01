@@ -119,7 +119,7 @@ def build(tmp):
   run(root/'notify-build',cwd=tmp)
  return tmp/product
 
-def finish(tree):
+def finish(tree,artifact):
  global features
  if kind=='notifications':
   unchanged()
@@ -132,7 +132,7 @@ def finish(tree):
     raise ValueError('Invalid notification decisions')
    if native():return
   elif len(sys.argv)!=3:raise ValueError('Missing notification decisions')
- publish(tree/product)
+ publish(artifact)
 
 def publish(src):
  if kind!='wechat':
@@ -150,13 +150,13 @@ if not native() and not verified():
   pkg=packages.split()[0]
   src=next(tree.glob(pkg+'-*/'))
   if read('dpkg-parsechangelog','-l',src/'debian/changelog','-S','Version')!=version.split('=')[-1]:raise RuntimeError('Wrong build')
-  finish(tree)
+  finish(tree,tree/product)
  else:
   cache=home/'.cache'
   cache.mkdir(exist_ok=True)
   with tempfile.TemporaryDirectory(prefix='desktop-'+kind+'.',dir=cache) as t:
-   build(Path(t))
-   finish(Path(t))
+   tree=Path(t)
+   finish(tree,build(tree))
 if not native() and not verified():raise RuntimeError('Invalid artifact')
 unchanged()
 def desktop(name):

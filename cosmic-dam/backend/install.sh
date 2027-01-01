@@ -103,6 +103,9 @@ if [[ -d "$repair" && ! -L "$repair" ]]; then
   if [[ -f "$repair/maintain" && $(sha256sum < "$repair/maintain" | cut -d' ' -f1) == 59dd00895f97562c00a0f829b03bd45e621c7f66e92dc40e635946cb4ba77a73 ]]; then
     supported[maintain]=59dd00895f97562c00a0f829b03bd45e621c7f66e92dc40e635946cb4ba77a73
   fi
+  if [[ -f "$repair/maintain" && $(sha256sum < "$repair/maintain" | cut -d' ' -f1) == f4c432a8472ea75c6cb02f2c597e0fa335fbbdb089c8a602aa7a66a31b2d7575 ]]; then
+    supported[maintain]=f4c432a8472ea75c6cb02f2c597e0fa335fbbdb089c8a602aa7a66a31b2d7575
+  fi
   for name in maintain notify-build; do
     case $name in
       maintain) previous=b13cd11e8ea8cc1979a9e814b6117cc7c21ea91e39861a66fba51761266f356b ;;
