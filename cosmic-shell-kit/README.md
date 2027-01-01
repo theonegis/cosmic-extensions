@@ -26,7 +26,7 @@ python3 -B install.py --enable-panel
 
 ```sh
 cargo test --release --locked
-XDG_CONFIG_HOME=$(mktemp -d) dbus-run-session -- cargo test --release --locked -- --ignored
+XDG_CONFIG_HOME=$(mktemp -d /tmp/dam-shell-test-XXXXXXXX) dbus-run-session -- cargo test --release --locked -- --ignored
 bash tests/nested.sh
 ```
 

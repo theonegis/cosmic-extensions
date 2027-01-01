@@ -33,6 +33,7 @@ Super+E 调用官方 Bennu 文件管理器。DAM 不再构建 Bennu，COSMIC Fil
 | [COSMIC Icon Fix](cosmic-icon-fix/) | 修复工作区预览、应用切换与窗口切换中的通用齿轮图标。工作区总览保留 12 像素圆角，修复大窗口预览只显示磨砂背景的问题。兼容 Unite App Icons，由 DAM 维护。 |
 | [COSMIC Switcher](cosmic-switcher/) | 用 `Super + Tab` 按应用切换，或用 `Alt + Tab` 跨显示器和工作区查看窗口。实时预览在固定底板内等比居中，支持 DAM 服务管理。 |
 | [COSMIC Window State](cosmic-window-state/) | 复用切换器记忆最大化状态。贴边尺寸由系统与应用协商。 |
+| [COSMIC Shell Kit](cosmic-shell-kit/) | 独立通知中心、应用库与工作区按钮。音频、蓝牙、电源、平铺复用系统小程序和专用 Tabler 图标目录。DAM 检查客户端依赖。 |
 | [COSMIC Tabler Icons](cosmic-tabler-icons/) | 仅在顶栏使用 Tabler 线性图标，动态显示信号、电量、充电、天气和通知状态。 |
 | [COSMIC Status Hub](cosmic-status-hub/) | 自研 Rust 顶栏托盘，每行最多 5 个图标。右键入口即可固定、隐藏或排列应用。使用统一尺寸的应用图标，直接读取输入法状态显示中、A、US，无需替换 Fcitx 托盘模块。DAM 自动刷新图标、检查依赖并按需重建。 |
 | [COSMIC Weather](cosmic-weather/) | 在顶栏显示天气，支持多城市收藏、中文和拼音搜索、未来 5 小时及最多 5 天的预报。 |
@@ -82,7 +83,9 @@ Super+E 调用官方 Bennu 文件管理器。DAM 不再构建 Bennu，COSMIC Fil
 
 - **[工作区指示器](cosmic-desktop-widgets/README.md#顶栏工作区指示器)** 用圆点表示可见工作区，长条标记当前工作区。点击圆点即可切换，工作区增删时自动更新。按默认路径安装桌面组件后，在 `cosmic-desktop-widgets/` 运行 `make panel`，指示器会插入顶栏左侧前两个图标之后。用 `make remove-panel` 可单独移除。
 - **电池图标** 根据 UPower 分别判断外接供电和实际充电状态。只有接通外部电源且正在充电时才显示闪电。充满或暂停充电后，即使电量百分比没变，图标也会更新。
-- **通知历史** 的字体补丁检查结果会随 [Tabler 顶栏图标](cosmic-tabler-icons/) 的构建记录保存。构建生成检测报告时，可在 `ready.json` 的 `history` 字段查看。
+- **独立工作区预览与桌面图标** 可通过 [Shell Kit 的试用入口](cosmic-shell-kit/#独立试用) 使用。`cosmic-switcher --overview` 支持实时预览和拖放。为保留原有工作区缩略图、搜索和排序，默认手势保持不变。独立桌面图标读取现有显示开关，暂未替代右键菜单和多屏布局。
+- **Dock 右键菜单** 使用 DAM 的 [主题圆角配置](cosmic-dam/backend/policy/corner_radii)。菜单项半径为 12，外框半径为 13，匹配 1 个逻辑像素的内缩。共享中号圆角的控件也会生效。
+- **原版通知历史** 的字体补丁检查结果会随 [Tabler 顶栏图标](cosmic-tabler-icons/) 的构建记录保存。构建生成检测报告时，可在 `ready.json` 的 `history` 字段查看。
 - **小程序弹窗** 等待首帧内容就绪后再显示背景和文字，避免先闪出空白磨砂面板。[面板补丁](cosmic-panel-ime/) 将这项修复与中文输入转发分开维护。
 - **天气** 支持多城市收藏。顶栏弹窗与桌面卡片统一显示所选城市当天的月日和星期，逐小时预报保留当地时刻。在支持文字输入协议的面板上，「管理城市」搜索框可显示 Fcitx5 原生候选窗和 WowType 主题。中国大陆城市优先使用 UApi，失败时回退到 Open-Meteo，其他地区默认使用 Open-Meteo。
 
@@ -131,7 +134,7 @@ Super+E 调用官方 Bennu 文件管理器。DAM 不再构建 Bennu，COSMIC Fil
 
 DAM 复用软件包变动通知和定时检查，覆盖 WPS 选项主题与光标、已安装的桌面组件依赖。自动扫描在 Unite 完成后检查 Colloid-Tabler 子主题。见[维护触发与故障处理](cosmic-dam/backend/#应用和组件维护)。
 
-[桌面外观管理器（DAM）](cosmic-dam/backend/) 通过 `dam tasks` 管理应用网格、Search Light 和 Switcher 的常驻服务。[Switcher](cosmic-switcher/) 可在未安装旧版切换器的环境中直接安装和回退。[Tabler](cosmic-tabler-icons/) 统一维护网络图标和通知历史，移除了对这两项旧服务的启动依赖。Switcher、Tabler 和桌面小组件的安装入口使用 Release 构建。
+[桌面外观管理器（DAM）](cosmic-dam/backend/) 通过 `dam tasks` 管理应用网格、Search Light 和 Switcher 的常驻服务。[Switcher](cosmic-switcher/) 可在未安装旧版切换器的环境中直接安装和回退。[Tabler](cosmic-tabler-icons/) 继续维护网络图标和原版通知历史，移除了对这两项旧服务的启动依赖。Switcher、Tabler 和桌面小组件的安装入口使用 Release 构建。
 
 已安装 Blur App Shell 和 Quicklook，并使用 Desktop Appearance Manager（DAM）时，可按 [COSMIC Auto Build 安装说明](cosmic-auto-build/) 启用自动维护。已安装本项目面板启动器时，还可接入面板维护。更新仓库中的补丁后，在仓库根目录运行 `python3 -B cosmic-auto-build/install.py` 同步到用户目录。
 
