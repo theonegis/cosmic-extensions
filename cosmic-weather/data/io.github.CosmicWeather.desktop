@@ -10,3 +10,4 @@ Categories=Utility;
 Keywords=Weather;Forecast;COSMIC;天气;预报;
 NoDisplay=true
 X-CosmicApplet=true
+X-HostWaylandDisplay=true

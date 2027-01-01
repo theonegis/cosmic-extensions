@@ -2,6 +2,8 @@
 
 基于 Pop!_OS 26.04 的 [cosmic-panel](https://github.com/pop-os/cosmic-panel) 源码包，版本固定为 `1.12.0~1797539714~26.04~52b13c3`。上游许可证见 LICENSE.md。
 
+现在 [天气](../cosmic-weather/) 也支持在原版面板中打开独立管理窗口。该功能无需面板补丁。本模块仍供其他小程序的内嵌输入框和首帧修复使用。
+
 面板内置的 Wayland 服务在宿主支持时公布 `zwp_text_input_manager_v3`。每次键盘焦点切换都按 seat 和客户端匹配输入对象，转发光标位置、预编辑、提交和删除事件。候选窗交由 Fcitx5 和当前输入法显示。小程序本身也需支持 text-input-v3。天气小程序所用的 libcosmic 版本需开启 single-instance 功能以接收输入法事件。
 
 ## 顶栏弹窗首帧

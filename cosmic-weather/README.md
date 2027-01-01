@@ -22,7 +22,11 @@ make install
 
 ## 中文输入
 
-安装 [cosmic-panel-ime](../cosmic-panel-ime/) 后，在管理城市的搜索框内按 Fcitx5 切换快捷键（本机为 Ctrl + 空格），用空格或数字键选词。候选窗由系统输入法绘制，沿用 WowType 主题。小程序不再接管按键或自行绘制候选词。若面板没有提供 Wayland text-input-v3，可直接输入拼音、英文或粘贴中文。
+小程序启动时检查面板能否转发 Wayland 文字输入协议。在支持 text-input-v3 的面板中，继续直接在弹窗内管理城市。原版面板未提供该协议时，天气通过桌面入口的 `X-HostWaylandDisplay=true`，仅在添加或切换城市时打开独立管理窗口。关闭后顶栏自动重新读取城市列表，仍使用原来的 cities.json。更新后需要让面板重新加载小程序和 desktop 入口。
+
+两种路径均使用系统输入法。按 Ctrl + 空格切换 WowType（以个人快捷键为准），用空格或数字选词。窗口启动失败时，下次点击可在原弹窗输入拼音或粘贴中文。新路径只服务于天气，不替其他小程序补充输入协议或修复旧版面板的弹窗首帧。已有 [cosmic-panel-ime](../cosmic-panel-ime/) 的用户无需更改设置。
+
+`bash tests/host-ime.sh` 在独立 Xvfb、D-Bus、COSMIC 和 Fcitx 会话中运行原版面板，使用空城市列表，验证拼音 shanghai 的原生候选窗和“上海”上屏。需要 Release 构建、WowType、Pillow 和 XTest，日志和截图仅写入忽略的 build/host-ime。
 
 ## 数据和网络
 

@@ -1,3 +1,8 @@
+use cosmic::cctk::wayland_client::{
+    Connection, Dispatch, Proxy,
+    globals::{GlobalListContents, registry_queue_init},
+    protocol::{wl_output::WlOutput, wl_registry::WlRegistry},
+};
 use cosmic::{
     Element,
     app::{Core, Task},
@@ -6,6 +11,33 @@ use cosmic::{
     widget::{self as w, button, icon, text},
 };
 use serde::{Deserialize, Serialize};
+
+// Ask the applet connection once. A panel that already forwards text input
+// should retain its inline editor, including future upstream implementations.
+struct Protocols;
+impl Dispatch<WlRegistry, GlobalListContents> for Protocols {
+    fn event(
+        _: &mut Self,
+        _: &WlRegistry,
+        _: <WlRegistry as Proxy>::Event,
+        _: &GlobalListContents,
+        _: &Connection,
+        _: &cosmic::cctk::wayland_client::QueueHandle<Self>,
+    ) {
+    }
+}
+fn supports_text_input(out: &WlOutput) -> bool {
+    let Some(backend) = out.backend().upgrade() else {
+        return false;
+    };
+    let conn = Connection::from_backend(backend);
+    registry_queue_init::<Protocols>(&conn).is_ok_and(|(list, _)| {
+        list.contents().with_list(|all| {
+            all.iter()
+                .any(|g| g.interface == "zwp_text_input_manager_v3")
+        })
+    })
+}
 use std::{
     fs,
     path::PathBuf,
@@ -134,6 +166,8 @@ enum Msg {
     Close(Id),
     Surface(cosmic::surface::Action),
     Manage(bool),
+    ManagerClosed(bool),
+    PanelOutput(WlOutput),
     Name(bool),
     Input(String),
     Search,
@@ -150,6 +184,9 @@ struct App {
     popup: Option<Id>,
     config: Config,
     manage: bool,
+    standalone: bool,
+    manager_open: bool,
+    inline: Option<bool>,
     query: String,
     results: Vec<City>,
     searching: bool,
@@ -169,6 +206,9 @@ impl App {
         self.config.cities.first()
     }
     fn refresh(&mut self, force: bool) -> Task<Msg> {
+        if self.standalone || self.manager_open {
+            return Task::none();
+        }
         let Some(saved) = self.active() else {
             return Task::none();
         };
@@ -205,7 +245,7 @@ impl App {
 }
 impl cosmic::Application for App {
     type Executor = cosmic::SingleThreadExecutor;
-    type Flags = ();
+    type Flags = bool;
     type Message = Msg;
     const APP_ID: &'static str = "io.github.CosmicWeather";
     fn core(&self) -> &Core {
@@ -214,14 +254,17 @@ impl cosmic::Application for App {
     fn core_mut(&mut self) -> &mut Core {
         &mut self.core
     }
-    fn init(core: Core, _: ()) -> (Self, Task<Msg>) {
+    fn init(core: Core, standalone: bool) -> (Self, Task<Msg>) {
         let loaded = Config::load();
         let invalid = loaded.is_err();
         let mut app = Self {
             core,
             popup: None,
             config: loaded.unwrap_or_default(),
-            manage: false,
+            manage: standalone,
+            standalone,
+            manager_open: false,
+            inline: None,
             query: String::new(),
             results: vec![],
             searching: false,
@@ -233,11 +276,39 @@ impl cosmic::Application for App {
             write_error: invalid,
             invalid,
         };
+        if standalone {
+            use cosmic::ApplicationExt;
+            app.set_header_title("天气".into());
+            if let Some(id) = app.core.main_window_id() {
+                let title = app.set_window_title("天气 · 管理城市".into(), id);
+                return (app, title);
+            }
+        }
         let task = app.refresh(false);
         (app, task)
     }
     fn subscription(&self) -> Subscription<Msg> {
+        use cosmic::iced::{
+            self,
+            event::{PlatformSpecific, wayland::Event as WaylandEvent},
+        };
+        if self.standalone {
+            return Subscription::none();
+        }
         let poll = cosmic::iced::time::every(Duration::from_secs(900)).map(|_| Msg::Tick);
+        let poll = if self.inline.is_none() {
+            Subscription::batch([
+                poll,
+                iced::event::listen_with(|event, _, _| match event {
+                    iced::Event::PlatformSpecific(PlatformSpecific::Wayland(
+                        WaylandEvent::Output(_, out),
+                    )) => Some(Msg::PanelOutput(out)),
+                    _ => None,
+                }),
+            ])
+        } else {
+            poll
+        };
         if self.popup.is_some() && !self.manage {
             Subscription::batch([
                 poll,
@@ -266,6 +337,61 @@ impl cosmic::Application for App {
                 self.config.show_name = value;
                 self.persist();
             }
+            Msg::PanelOutput(out) if self.inline.is_none() => {
+                self.inline = Some(supports_text_input(&out))
+            }
+            Msg::Manage(true) if self.host_manager() => {
+                if self.manager_open {
+                    return Task::none();
+                }
+                // Only one writer owns cities.json. Any in-flight forecast is now stale.
+                self.manager_open = true;
+                self.request_id += 1;
+                self.busy = false;
+                let child = cosmic::task::future(async {
+                    let ok = match std::env::current_exe() {
+                        Ok(path) => tokio::process::Command::new(path)
+                            .arg("--cities")
+                            .env_remove("WAYLAND_SOCKET")
+                            .env_remove("X_PRIVILEGED_WAYLAND_SOCKET")
+                            .kill_on_drop(true)
+                            .status()
+                            .await
+                            .is_ok_and(|s| s.success()),
+                        Err(_) => false,
+                    };
+                    cosmic::Action::App(Msg::ManagerClosed(ok))
+                });
+                if let Some(id) = self.popup.take() {
+                    return Task::batch([
+                        child,
+                        cosmic::task::message(cosmic::Action::Cosmic(
+                            cosmic::app::Action::Surface(destroy_popup(id)),
+                        )),
+                    ]);
+                }
+                return child;
+            }
+            Msg::ManagerClosed(ok) => {
+                self.manager_open = false;
+                if !ok {
+                    self.inline = Some(true);
+                }
+                match Config::load() {
+                    Ok(settings) => {
+                        self.config = settings;
+                        self.invalid = false;
+                        self.write_error = false;
+                        self.failed = None;
+                        return self.refresh(false);
+                    }
+                    Err(_) => {
+                        self.invalid = true;
+                        self.write_error = true;
+                    }
+                }
+            }
+            Msg::Manage(false) if self.standalone => return cosmic::iced::exit(),
             Msg::Manage(on) => {
                 self.manage = on;
                 self.reset_search();
@@ -303,6 +429,14 @@ impl cosmic::Application for App {
             }
             Msg::Select(city) => {
                 self.config.select(city);
+                if self.standalone {
+                    self.persist();
+                    return if self.write_error {
+                        Task::none()
+                    } else {
+                        cosmic::iced::exit()
+                    };
+                }
                 self.manage = false;
                 self.reset_search();
                 self.query.clear();
@@ -336,6 +470,11 @@ impl cosmic::Application for App {
         Task::none()
     }
     fn view(&self) -> Element<'_, Msg> {
+        if self.standalone {
+            return w::container(w::scrollable(self.content()))
+                .center_x(Length::Fill)
+                .into();
+        }
         let ctx = &self.core.applet;
         let city = self.active();
         let f = city.and_then(|s| s.weather.as_ref());
@@ -359,11 +498,15 @@ impl cosmic::Application for App {
             }
         }
         let popup = self.popup;
+        let open_manager = self.manager_open || (city.is_none() && self.host_manager());
         let btn =
             button::custom(w::layer_container(row).center_y(Length::Fixed((size + 2 * py) as f32)))
                 .padding([0, px])
                 .class(cosmic::theme::Button::AppletIcon)
                 .on_press_with_rectangle(move |offset, bounds| {
+                    if open_manager {
+                        return Msg::Manage(true);
+                    }
                     if let Some(id) = popup {
                         return Msg::Surface(destroy_popup(id));
                     }
@@ -399,7 +542,7 @@ impl cosmic::Application for App {
         self.content()
     }
     fn style(&self) -> Option<cosmic::iced::theme::Style> {
-        Some(cosmic::applet::style())
+        (!self.standalone).then(cosmic::applet::style)
     }
 }
 fn symbol(name: &str, size: u16) -> w::Icon {
@@ -408,10 +551,21 @@ fn symbol(name: &str, size: u16) -> w::Icon {
         .into()
 }
 fn main() -> cosmic::iced::Result {
-    cosmic::applet::run::<App>(())
+    if std::env::args().nth(1).as_deref() == Some("--cities") {
+        let settings = cosmic::app::Settings::default()
+            .size(cosmic::iced::Size::new(392., 518.))
+            .size_limits(cosmic::iced::Limits::NONE.min_width(380.).min_height(255.));
+        return cosmic::app::run::<App>(settings, true);
+    }
+    cosmic::applet::run::<App>(false)
 }
 
 impl App {
+    fn host_manager(&self) -> bool {
+        !self.standalone
+            && self.inline != Some(true)
+            && std::env::var_os("WAYLAND_DISPLAY").is_some_and(|s| !s.is_empty())
+    }
     fn content(&self) -> Element<'_, Msg> {
         let mut body = w::column([]).spacing(12).padding(16).width(360);
         if self.write_error {
@@ -423,7 +577,14 @@ impl App {
                 .push(text::title3("管理城市"))
                 .push(w::space::horizontal());
             if self.active().is_some() {
-                header = header.push(button::text("返回天气").on_press(Msg::Manage(false)))
+                header = header.push(
+                    button::text(if self.standalone {
+                        "完成"
+                    } else {
+                        "返回天气"
+                    })
+                    .on_press(Msg::Manage(false)),
+                )
             }
             body = body.push(header).push(
                 w::row([])
@@ -617,6 +778,9 @@ mod tests {
             popup: None,
             config: Config::default(),
             manage: false,
+            standalone: false,
+            manager_open: false,
+            inline: None,
             query: String::new(),
             results: vec![],
             searching: false,
