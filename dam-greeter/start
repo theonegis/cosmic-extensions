@@ -2,6 +2,15 @@
 # Greetd invokes this as cosmic-greeter. Keep the distro login as a fallback.
 export PATH=/usr/bin:/bin
 base=/usr/local/lib/dam-greeter
+# The compositor may write diagnostics just as it releases the VT. Connect
+# both outputs before its first frame, leaving stdin and the greetd socket intact.
+if [ "$#" -eq 0 ] && { [ -t 1 ] || [ -t 2 ]; } &&
+   [ -x /usr/bin/systemd-cat ] && [ -S /run/systemd/journal/stdout ] &&
+   [ -w /run/systemd/journal/stdout ]; then
+    /usr/bin/systemd-cat -t dam-greeter-vt -p info --stderr-priority=warning \
+        --level-prefix=false -- "$base/start" logged && exit 0
+    exec /usr/bin/cosmic-greeter-start
+fi
 if [ "${1:-}" = client ]; then
     if [ -r /usr/local/lib/dam-greeter-fonts/select.sh ]; then
         . /usr/local/lib/dam-greeter-fonts/select.sh
@@ -12,4 +21,5 @@ fi
 if [ -f "$base/user" ] && [ -f "$base/wallpaper.jpg" ] && "$base/dam-greeter" --check; then
     /usr/bin/cosmic-comp --no-xwayland "$base/start" client && exit 0
 fi
+[ "${1:-}" != logged ] || exit 1
 exec /usr/bin/cosmic-greeter-start
