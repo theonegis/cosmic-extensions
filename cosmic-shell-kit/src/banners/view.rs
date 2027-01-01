@@ -7,7 +7,7 @@ use cosmic::{
     Element,
     iced::{
         self, Alignment, Length,
-        core::text::{Ellipsize, EllipsizeHeightLimit, Span},
+        core::text::{Ellipsize, EllipsizeHeightLimit, Span, Wrapping},
         font::{Style, Weight},
     },
     widget::{self as w, button, icon},
@@ -19,18 +19,16 @@ fn lines(count: usize) -> Ellipsize {
 fn actions(card: &Banner) -> impl Iterator<Item = &(String, String)> {
     card.n.actions.iter().filter(|a| a.0 != "default").take(2)
 }
-pub fn height(card: &Banner) -> u32 {
-    82 + if card.n.body.is_empty() {
-        0
-    } else if card.n.body.chars().count() > 21 || card.n.body.contains('\n') {
-        42
-    } else {
-        23
-    } + if actions(card).next().is_some() {
-        40
-    } else {
-        0
-    } + if card.progress.is_some() { 12 } else { 0 }
+// Use the same widget layout and font metrics as the layer. Character counts
+// cannot predict shaped text, explicit line breaks or the action row.
+pub const MAX_HEIGHT: u32 = 320;
+pub fn height(banner: &Banner, renderer: &cosmic::Renderer) -> u32 {
+    use iced::core::{Size, layout::Limits, widget::Tree};
+    let mut view = card(banner, false);
+    let mut tree = Tree::new(view.as_widget());
+    let limits = Limits::new(Size::ZERO, Size::new(WIDTH as f32, f32::INFINITY));
+    let bounds = view.as_widget_mut().layout(&mut tree, renderer, &limits);
+    bounds.size().height.ceil() as u32
 }
 
 #[derive(Default)]
@@ -114,7 +112,7 @@ fn spans(mut body: &str) -> Vec<Span<'static, String>> {
     }
     out
 }
-pub fn card(card: &Banner) -> Element<'_, Message> {
+pub fn card(card: &Banner, overflow: bool) -> Element<'_, Message> {
     let n = &card.n;
     let id = n.id;
     let open = Message::Click(id, "default".into());
@@ -132,28 +130,35 @@ pub fn card(card: &Banner) -> Element<'_, Message> {
     }
     let close = button::icon(icon::from_name("window-close-symbolic").size(16))
         .on_press(Message::Dismiss(id));
-    let mut title = w::column([])
-        .spacing(3)
-        .push(
-            w::row([])
-                .align_y(Alignment::Center)
-                .push(header)
-                .push(close),
-        )
-        .push(
-            w::text::heading(&n.summary)
-                .width(Length::Fill)
-                .ellipsize(lines(1)),
-        );
+    let header = w::row([])
+        .align_y(Alignment::Center)
+        .push(header)
+        .push(close);
+    let mut text = w::column([]).spacing(3).push(
+        w::text::heading(&n.summary)
+            .width(Length::Fill)
+            .wrapping(Wrapping::WordOrGlyph),
+    );
     if !n.body.is_empty() {
-        title = title.push(
+        text = text.push(
             iced::widget::rich_text(spans(&card.markup))
                 .size(14)
                 .width(Length::Fill)
-                .ellipsize(lines(2))
+                .wrapping(Wrapping::WordOrGlyph)
                 .on_link_click(Message::Link),
         );
     }
+    let text: Element<'_, Message> = if overflow {
+        w::scrollable(text)
+            .height(Length::Fill)
+            .width(Length::Fill)
+            .scrollbar_width(3.)
+            .scroller_width(3.)
+            .into()
+    } else {
+        text.into()
+    };
+    let title = w::column([]).spacing(3).push(header).push(text);
     let mut content = w::column([])
         .spacing(7)
         .padding([10, 14])
@@ -176,7 +181,6 @@ pub fn card(card: &Banner) -> Element<'_, Message> {
     }
     w::container(content)
         .width(Length::Fill)
-        .height(Length::Fill)
         .class(cosmic::theme::Container::custom(|theme| {
             let t = theme.cosmic();
             let mut style = cosmic::theme::Container::primary(t, false);

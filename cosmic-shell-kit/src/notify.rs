@@ -30,12 +30,20 @@ pub(crate) type Payload = (
     HashMap<String, OwnedValue>,
     i32,
 );
+// Bound data retained for 100 notifications independently of visual wrapping.
+pub(crate) fn bounded(mut text: String) -> String {
+    if let Some((offset, _)) = text.char_indices().nth(8192) {
+        text.truncate(offset);
+        text.push('…');
+    }
+    text
+}
 impl Notice {
     pub(crate) fn from((app, id, _, summary, body, actions, _, _): Payload) -> Self {
         Self {
             id,
             app: app.chars().take(48).collect(),
-            summary: summary.chars().take(128).collect(),
+            summary: bounded(summary),
             body: plain(&body),
             actions: actions
                 .chunks_exact(2)

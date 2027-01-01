@@ -44,7 +44,7 @@ def collect(bus,iface):
     events=[]
     bus.signal_subscribe(None,iface,None,None,None,0,lambda c,s,p,i,m,v: events.append((m,v.unpack())))
     return events
-def click(x,y):
+def click(x,y,button=1):
     from ctypes import CDLL,c_void_p
     lib=CDLL("libX11.so.6")
     lib.XOpenDisplay.restype=c_void_p
@@ -53,7 +53,7 @@ def click(x,y):
     lib.XSetInputFocus(d,window,2,0)
     mouse=CDLL('libXtst.so.6')
     for pos in (x-8,x):mouse.XTestFakeMotionEvent(d,0,pos,y,80)
-    for value in (1,0):mouse.XTestFakeButtonEvent(d,1,value,90)
+    for value in (1,0):mouse.XTestFakeButtonEvent(d,button,value,90)
     lib.XSync(d,0)
     lib.XCloseDisplay(d)
     pump(.4)
@@ -119,6 +119,33 @@ def check():
         invoked=[v[1] for m,v in events if m=='ActionInvoked' and v[0]==notice]
         assert invoked==([expected] if expected else []),(expected,invoked,events)
         assert events.count(('NotificationClosed',(notice,2)))==1,events
+    # Measure actual layer bounds, including replacements, explicit breaks,
+    # mixed scripts and a long token with no word boundary.
+    def bounds(label):
+        rect=ImageChops.difference(base,snap(label)).getbbox()
+        assert rect and rect[2]-rect[0]==364,rect
+        return rect[3]-rect[1]
+    notice=send('短标题',body='一行')
+    short=bounds('short')
+    title='长标题需要根据实际宽度换行显示，不能只保留第一行。'
+    send(title,notice,body='一行')
+    wrapped=bounds('title')
+    send(title,notice,body='第一行<br/>第二行\n<b>第三行</b>\n第四行\n最后一行')
+    lines=bounds('multiline')
+    assert short<wrapped and lines>=wrapped+60,(short,wrapped,lines)
+    send(title,notice,body='https://example.org/'+'x'*168)
+    assert bounds('url')>wrapped+35
+    send(title,notice,body='测试很长的正文和滚动区域。'*70)
+    assert bounds('scroll')==320
+    before=snap('scroll-start')
+    click(1020,159,5)
+    after=snap('scroll-down')
+    assert ImageChops.difference(before,after).crop((921,65,1239,280)).getbbox()
+    assert not ImageChops.difference(before,after).crop((920,293,1239,330)).getbbox()
+    send('短标题',notice,body='一行')
+    assert bounds('shrunk')==short
+    close(notice)
+    print('PASS dynamic notification height',short,wrapped,lines)
     print('PASS real mouse events for close, button and body')
     print('PASS private peer, actions, cancellation, stacking, replacement, expiry, replay, resident, transient, DND')
 def with_panel():

@@ -56,6 +56,7 @@ struct Window {
     margin_top: i32,
     margin_bottom: i32,
     height: u32,
+    overflow: bool,
 }
 struct App {
     core: Core,
@@ -82,17 +83,28 @@ impl App {
         let mut offset = 12;
         let anchor = anchor(policy.corner);
         cards.sort_by_key(|card| !policy.overlay(card));
-        let total = cards
+        let renderer = cosmic::Renderer::new(cosmic::font::default(), iced::Pixels(14.));
+        let measured: Vec<_> = cards
+            .into_iter()
+            .map(|card| {
+                let natural = view::height(&card, &renderer);
+                (
+                    card,
+                    natural.min(view::MAX_HEIGHT),
+                    natural > view::MAX_HEIGHT,
+                )
+            })
+            .collect();
+        let total = measured
             .iter()
-            .map(|c| view::height(c) as i32 + 8)
+            .map(|(_, height, _)| *height as i32 + 8)
             .sum::<i32>();
-        for card in cards {
+        for (card, height, overflow) in measured {
             let layer = if policy.overlay(&card) {
                 Layer::Overlay
             } else {
                 Layer::Top
             };
-            let height = view::height(&card);
             let mut margin = IcedMargin {
                 top: 12,
                 bottom: 12,
@@ -141,6 +153,7 @@ impl App {
                 margin_top: margin.top,
                 margin_bottom: margin.bottom,
                 height,
+                overflow,
             });
             offset += height as i32 + 8;
         }
@@ -188,7 +201,7 @@ impl cosmic::Application for App {
         self.windows
             .iter()
             .find(|w| w.id == id)
-            .map(|w| view::card(&w.card))
+            .map(|w| view::card(&w.card, w.overflow))
             .unwrap_or_else(|| self.view())
     }
     fn update(&mut self, msg: Message) -> Task<Message> {

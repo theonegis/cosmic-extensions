@@ -236,7 +236,8 @@ impl Banner {
         if data.0.is_empty() {
             data.0 = text(h, "desktop-entry").unwrap_or("通知").to_owned();
         }
-        let markup = data.4.chars().take(2048).collect();
+        data.4 = notify::bounded(data.4);
+        let markup = data.4.clone();
         Self {
             n: Notice::from(data),
             markup,
