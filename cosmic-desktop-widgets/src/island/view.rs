@@ -58,9 +58,12 @@ fn capsule(primary: bool) -> theme::Button {
     }
 }
 fn tile(content: impl Into<El>) -> El {
+    padded_tile(content, 10)
+}
+fn padded_tile(content: impl Into<El>, vertical: u16) -> El {
     w::container(content)
         .width(Fill)
-        .padding([10, 14])
+        .padding([vertical, 14])
         .class(theme::Container::custom(|theme| {
             let mut color: Color = theme.cosmic().bg_color().into();
             color.a = if theme.cosmic().is_dark { 0.34 } else { 0.33 };
@@ -603,9 +606,7 @@ fn media(i: &Island) -> El {
 }
 fn apps(i: &Island) -> El {
     let chart = |name: &'static str, items: Vec<(&str, String)>| {
-        let mut col = w::column([])
-            .spacing(4)
-            .push(text(name).size(14).font(cosmic::font::bold()));
+        let mut rows = w::column([]).spacing(8);
         for (n, (app, value)) in items.iter().enumerate() {
             let info = i.top.icons.get(*app);
             let label = info.map_or(*app, |info| info.name.as_str());
@@ -636,7 +637,7 @@ fn apps(i: &Island) -> El {
                     }))
                     .into()
             };
-            col = col.push(
+            rows = rows.push(
                 w::row([])
                     .spacing(9)
                     .align_y(Alignment::Center)
@@ -647,9 +648,13 @@ fn apps(i: &Island) -> El {
             )
         }
         if items.is_empty() {
-            col = col.push(text("正在采样…").size(14))
+            rows = rows.push(text("正在采样…").size(14))
         }
-        tile(w::container(col).height(92))
+        let col = w::column([])
+            .spacing(4)
+            .push(text(name).size(14).font(cosmic::font::bold()))
+            .push(rows);
+        padded_tile(w::container(col).height(96), 8)
     };
     w::column([])
         .spacing(8)

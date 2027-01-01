@@ -173,7 +173,8 @@ try:
                         time.sleep(.30)
                         frame = ImageGrab.grab(xdisplay=os.environ['DISPLAY'])
                         frame.save(log/f'island-apps-{attempt}.png')
-                        for y in (249,273,297):
+                        # Three equally spaced rows on each card.
+                        for y in (244,272,300,364,392,420):
                             values = frame.crop((614,y-8,672,y+8)).convert('L')
                             low, high = values.getextrema()
                             assert high-low > 75, (attempt,y,low,high)
