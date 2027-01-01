@@ -31,7 +31,7 @@ grep -E 'binding file /usr/bin/cosmic-comp .*drag.so .*libinput_get_event' bindi
 grep -E 'binding file .*drag.so .*/libinput.so.10 .*libinput_get_event' bindings
 # Every accessor used for translated motion and button events must resolve
 # through the module. Refuse to publish if the consumer ABI has changed.
-for name in next_event_type event_{destroy,get_device,get_type,get_pointer_event} \
+for name in get_fd unref next_event_type event_{destroy,get_device,get_type,get_pointer_event} \
     event_pointer_get_{base_event,time_usec,button,button_state,dx,dy,dx_unaccelerated,dy_unaccelerated}; do
     grep -Eq "binding file /usr/bin/cosmic-comp .*drag.so .*libinput_$name'" bindings
     grep -Eq "binding file .*drag.so .*/libinput.so.10 .*libinput_$name'" bindings

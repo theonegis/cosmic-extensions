@@ -5,6 +5,9 @@
 #include <assert.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <sys/epoll.h>
+#include <unistd.h>
+#include <errno.h>
 
 #define BEGIN LIBINPUT_EVENT_GESTURE_SWIPE_BEGIN
 #define UPDATE LIBINPUT_EVENT_GESTURE_SWIPE_UPDATE
@@ -83,18 +86,19 @@ READ(double, dy, input.dy)
 READ(double, dx_unaccelerated, 2*input.dx)
 READ(double, dy_unaccelerated, 2*input.dy)
 #else
+static struct libinput *ctx;
 static struct libinput_device pad={"GXTP7863:00 27C6:01E0 Touchpad",0,0};
 static struct libinput_device other={"other",0,0};
 void feed(struct libinput_device *,enum libinput_event_type,int,uint64_t,double,double,int);
 void check_empty(void);
 static struct libinput_event *take(enum libinput_event_type type,struct libinput_device *dev) {
-    struct libinput_event *e=libinput_get_event(NULL);
+    struct libinput_event *e=libinput_get_event(ctx);
     assert(e && libinput_event_get_type(e)==type && libinput_event_get_device(e)==dev);
     return e;
 }
 static void empty(void) {
-    assert(!libinput_get_event(NULL));
-    assert(libinput_next_event_type(NULL)==LIBINPUT_EVENT_NONE);
+    assert(!libinput_get_event(ctx));
+    assert(libinput_next_event_type(ctx)==LIBINPUT_EVENT_NONE);
     check_empty();
 }
 static void done(void) {
@@ -130,47 +134,100 @@ static void motion(uint64_t time, double x, double y) {
     assert(libinput_event_pointer_get_dy_unaccelerated(p)==2*y);
     libinput_event_destroy(e);
 }
-static void fast(void) {
+static void start(uint64_t time, double x, double y) {
     begin();
-    move(110000,5,-9); empty();
-    pass(&other,UPDATE,3);
-    move(185000,8,2);
+    move(time,x,y);
     struct libinput_event *press=take(BUTTON,&pad);
-    assert(libinput_next_event_type(NULL)==MOTION);
-    motion(185000,13,-7);
-    button(press,185000,PRESS); // A batch may be destroyed out of order.
+    assert(libinput_next_event_type(ctx)==MOTION);
+    motion(time,x,y);
+    button(press,time,PRESS); // A batch may be destroyed out of order.
     empty();
 }
+static void cancelled(void) {
+    end(1);
+    button(take(BUTTON,&pad),200000,RELEASE);
+    done();
+}
+static int no_open(const char *path,int flags,void *data) {
+    (void)path; (void)flags; (void)data;
+    return -EPERM;
+}
+static void no_close(int fd,void *data) { (void)fd; (void)data; }
+static void continuation(void) {
+    // Use a real, empty libinput context. Drive its fd from an outer event
+    // loop just like the compositor, without opening a physical device.
+    const struct libinput_interface api={no_open,no_close};
+    ctx=libinput_path_create_context(&api,NULL);
+    assert(ctx);
+    int fd=libinput_get_fd(ctx), loop=epoll_create1(EPOLL_CLOEXEC);
+    assert(fd>=0 && fd==libinput_get_fd(ctx));
+    struct epoll_event ready={.events=EPOLLIN};
+    assert(epoll_ctl(loop,EPOLL_CTL_ADD,fd,&ready)==0);
+    assert(libinput_unref(libinput_ref(ctx))==ctx);
+    assert(libinput_get_fd(ctx)==fd);
+    start(105000,3,2); end(0); empty();
+    assert(epoll_wait(loop,&ready,1,20)==0);
+    feed(&pad,BEGIN,3,240000,0,0,0); empty();
+    move(250000,1,0); motion(250000,1,0); empty();
+    assert(epoll_wait(loop,&ready,1,280)==0);
+    feed(&pad,END,3,500000,0,0,0); empty();
+    assert(epoll_wait(loop,&ready,1,1000)==1);
+    assert(libinput_dispatch(ctx)==0);
+    assert(libinput_next_event_type(ctx)==BUTTON);
+    button(take(BUTTON,&pad),740000,RELEASE); done();
+    assert(epoll_wait(loop,&ready,1,0)==0);
+    start(115000,6,0); end(0); empty();
+    feed(&pad,BEGIN,4,225000,0,0,0);
+    button(take(BUTTON,&pad),225000,RELEASE);
+    libinput_event_destroy(take(BEGIN,&pad)); done();
+    pass(&pad,END,4);
+    start(115000,5,2); end(0); empty();
+    feed(&other,BUTTON,0,210000,0,0,0);
+    button(take(BUTTON,&pad),200000,RELEASE);
+    libinput_event_destroy(take(BUTTON,&other)); done();
+    start(115000,5,2); end(0); empty();
+    feed(&pad,LIBINPUT_EVENT_POINTER_SCROLL_FINGER,0,230000,0,0,0);
+    button(take(BUTTON,&pad),200000,RELEASE);
+    libinput_event_destroy(take(LIBINPUT_EVENT_POINTER_SCROLL_FINGER,&pad)); done();
+    start(115000,5,2); end(0); empty();
+    feed(&pad,LIBINPUT_EVENT_DEVICE_REMOVED,0,230000,0,0,0);
+    button(take(BUTTON,&pad),200000,RELEASE);
+    libinput_event_destroy(take(LIBINPUT_EVENT_DEVICE_REMOVED,&pad)); done();
+    assert(epoll_wait(loop,&ready,1,280)==0);
+    close(loop);
+    assert(!libinput_unref(ctx));
+    ctx=NULL;
+}
 int main(void) {
+    pad.enabled=other.enabled=LIBINPUT_CONFIG_3FG_DRAG_ENABLED_3FG;
     pass(&other,LIBINPUT_EVENT_DEVICE_ADDED,0);
     pass(&pad,LIBINPUT_EVENT_DEVICE_ADDED,0);
-    assert(!other.enabled && pad.enabled==LIBINPUT_CONFIG_3FG_DRAG_ENABLED_3FG);
+    assert(other.enabled==LIBINPUT_CONFIG_3FG_DRAG_ENABLED_3FG);
+    assert(pad.enabled==LIBINPUT_CONFIG_3FG_DRAG_DISABLED);
     pass(&pad,LIBINPUT_EVENT_POINTER_SCROLL_FINGER,0);
     pass(&pad,LIBINPUT_EVENT_GESTURE_PINCH_BEGIN,3);
     pass(&pad,LIBINPUT_EVENT_GESTURE_HOLD_BEGIN,3);
     pass(&pad,BUTTON,0);
     pass(&other,BEGIN,3); pass(&other,UPDATE,3); pass(&other,END,3);
     pass(&pad,BEGIN,4); pass(&pad,UPDATE,4); pass(&pad,END,4);
-    begin(); move(185000,0,0); empty(); end(0); done();
-    // Slow starts cancel the provisional swipe. Native events pass untouched.
-    begin(); move(140000,2,1); empty(); end(1); done();
-    pass(&pad,BUTTON,0); pass(&pad,MOTION,0); pass(&pad,BUTTON,0);
-    // Three to four fingers before the decision, then after pressing.
-    begin(); move(125000,6,2); empty(); end(1); done();
+    // Sub-threshold noise is never replayed, even if the gesture ends.
+    begin(); move(110000,.5,0); empty(); move(115000,-.5,0); empty(); end(0); done();
+    begin(); move(110000,.5,0); empty(); move(120000,1,0);
+    button(take(BUTTON,&pad),120000,PRESS); motion(120000,1,0);
+    move(125000,.25,0); motion(125000,.25,0); cancelled();
+    // Slow, fast and short strokes: same path, no timer before movement.
+    start(185000,1,1); cancelled();
+    start(105000,5,-9); move(110000,8,2); motion(110000,8,2); cancelled();
+    start(104000,9,1); feed(&pad,END,3,112000,0,0,0);
+    button(take(BUTTON,&pad),112000,RELEASE); done(); // No fd: immediate release.
+    begin(); move(105000,.25,0); empty(); end(1); done();
     pass(&pad,BEGIN,4); pass(&pad,END,4);
-    fast(); end(1); button(take(BUTTON,&pad),200000,RELEASE); done();
-    pass(&pad,BEGIN,4); pass(&pad,END,4);
-    fast(); move(195000,-2,4); motion(195000,-2,4);
-    end(0); button(take(BUTTON,&pad),200000,RELEASE); done();
-    // Finished before the decision timeout, all three outputs must be drained.
-    begin(); move(120000,9,1); empty(); feed(&pad,END,3,130000,0,0,0);
-    button(take(BUTTON,&pad),130000,PRESS); motion(130000,9,1);
-    assert(libinput_next_event_type(NULL)==BUTTON);
-    button(take(BUTTON,&pad),130000,RELEASE); done();
+    start(105000,4,0); cancelled(); pass(&pad,BEGIN,4); pass(&pad,END,4);
     begin(); pass(&pad,LIBINPUT_EVENT_DEVICE_REMOVED,0); done();
-    fast(); feed(&pad,LIBINPUT_EVENT_DEVICE_REMOVED,0,0,0,0,0);
-    button(take(BUTTON,&pad),185000,RELEASE);
+    start(105000,3,2); feed(&pad,LIBINPUT_EVENT_DEVICE_REMOVED,0,0,0,0,0);
+    button(take(BUTTON,&pad),105000,RELEASE);
     libinput_event_destroy(take(LIBINPUT_EVENT_DEVICE_REMOVED,&pad)); done();
+    continuation();
     puts("three-finger drag: passed");
 }
 #endif

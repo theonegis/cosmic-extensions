@@ -15,7 +15,8 @@ struct pointer {
 static _Thread_local struct pointer *live;
 
 #define INPUT_FUNCTIONS(X) \
-    X(get_event) X(next_event_type) X(event_destroy) X(event_get_type) \
+    X(get_fd) X(unref) X(get_event) X(next_event_type) \
+    X(event_destroy) X(event_get_type) \
     X(event_get_device) X(event_get_context) X(event_get_pointer_event) \
     X(event_pointer_get_base_event) X(event_pointer_get_time_usec) \
     X(event_pointer_get_time) X(event_pointer_get_dx) X(event_pointer_get_dy) \

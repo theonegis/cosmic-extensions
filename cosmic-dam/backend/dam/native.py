@@ -90,7 +90,7 @@ def summary(home):
             if result:
                 path = Path(result)
                 if (path/'drag.so').is_file() and not (path/'libinput.so.10').exists():
-                    rows['触控板手势'] = '原版 libinput 三指拖动，独立四指手势模块已安装'
+                    rows['触控板手势'] = '三指拖动、抬手续拖和四指手势模块已安装'
         except (OSError,sp.SubprocessError):
             pass
     return rows
