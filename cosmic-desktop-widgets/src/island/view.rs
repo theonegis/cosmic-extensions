@@ -342,15 +342,20 @@ pub fn card(app: &App) -> El {
     let sheen = i.marker.start.map_or(0., |t| {
         ((t.elapsed().as_secs_f32() / 0.245).min(1.) * std::f32::consts::PI).sin() * 0.055
     });
-    w::container(content)
-        .width(Fill)
-        .height(Fill)
+    let (width, height) = i.dims();
+    let pad = super::padding((width, height));
+    let panel = w::container(content)
+        .width(width as u16)
+        .height(height as u16)
         .clip(true)
         .class(theme::Container::custom(move |theme| {
             let (mut bg, rim) = glass(theme);
             bg.a = (bg.a + 0.035 + sheen).min(1.);
             crate::glass::style(theme, [super::RADIUS as f32; 4], (bg, rim))
-        }))
+        }));
+    iced::widget::pin(panel)
+        .x(pad.left as f32)
+        .y(pad.top as f32)
         .into()
 }
 fn device(app: &App) -> El {

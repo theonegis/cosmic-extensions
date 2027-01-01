@@ -251,10 +251,22 @@ impl App {
         // without being remapped and only receives input below the header.
         let layer = |id, handle: bool| {
             let output = output.clone();
-            let height = if handle { island::SMALL.1 } else { height };
+            let frame = i == island::INDEX && !handle;
+            let pad = if frame {
+                island::padding((width, height))
+            } else {
+                IcedMargin::default()
+            };
+            let dims = if frame {
+                island::FRAME
+            } else if handle {
+                (width, island::SMALL.1)
+            } else {
+                (width, height)
+            };
             surface::surface_task::<Msg>(simple_layer_shell::<Msg>(
                 move || LiveSettings {
-                    padding: Some(Default::default()),
+                    padding: Some(pad),
                     blur: (!shaped).then_some(!handle),
                     corners: (!shaped && !handle).then_some(CornerRadius {
                         top_left: radius,
@@ -266,13 +278,8 @@ impl App {
                 move || SctkLayerSurfaceSettings {
                     id,
                     namespace: format!("cosmic-desktop-{}", kind.name()),
-                    input_zone: if i == island::INDEX && !handle {
-                        Some(vec![iced::Rectangle {
-                            x: 0.,
-                            y: island::SMALL.1 as f32,
-                            width: 1024.,
-                            height: 1024.,
-                        }])
+                    input_zone: if frame {
+                        Some(island::body((width, height)))
                     } else {
                         shaped.then(|| shape.input())
                     },
@@ -281,10 +288,10 @@ impl App {
                     keyboard_interactivity: KeyboardInteractivity::None,
                     output: IcedOutput::Output(output.clone()),
                     exclusive_zone: -1,
-                    size: Some((Some(width as u32), Some(height as u32))),
+                    size: Some((Some(dims.0 as u32), Some(dims.1 as u32))),
                     margin: IcedMargin {
-                        left: p.x,
-                        top: p.y,
+                        left: p.x - pad.left,
+                        top: p.y - pad.top,
                         ..Default::default()
                     },
                     ..Default::default()

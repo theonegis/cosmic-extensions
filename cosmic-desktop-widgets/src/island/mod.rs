@@ -7,7 +7,17 @@ use cosmic::{
     app::Task,
     iced::{
         self, Subscription,
-        platform_specific::shell::commands::layer_surface::{set_margin, set_size},
+        platform_specific::shell::commands::layer_surface::{set_margin, set_padding, set_size},
+        runtime::{
+            self,
+            platform_specific::{
+                self,
+                wayland::{
+                    self,
+                    layer_surface::{self, IcedMargin},
+                },
+            },
+        },
     },
 };
 use std::time::{Duration, Instant};
@@ -17,6 +27,30 @@ pub const INDEX: usize = 4; // Stable slot in layout.json and visible.json
 pub const SMALL: (i32, i32) = (276, 56);
 const LARGE: (i32, i32) = (440, 354);
 pub const RADIUS: u32 = 28;
+// Keep the visual buffer mapped at one size through the spring overshoot.
+pub const FRAME: (i32, i32) = (448, 368);
+pub fn padding((w, h): (i32, i32)) -> IcedMargin {
+    let left = (FRAME.0 - w) / 2;
+    let top = (FRAME.1 - h) / 2;
+    IcedMargin {
+        left,
+        top,
+        right: FRAME.0 - w - left,
+        bottom: FRAME.1 - h - top,
+    }
+}
+pub fn body((w, h): (i32, i32)) -> Vec<iced::Rectangle> {
+    let pad = padding((w, h));
+    if h <= SMALL.1 {
+        return vec![];
+    }
+    vec![iced::Rectangle {
+        x: pad.left as f32,
+        y: (pad.top + SMALL.1) as f32,
+        width: w as f32,
+        height: (h - SMALL.1) as f32,
+    }]
+}
 #[derive(Default, Debug, Copy, Clone, Eq, PartialEq, Hash)]
 pub enum Tab {
     #[default]
@@ -212,9 +246,19 @@ impl App {
         let id = self.ids[INDEX];
         let (w, h) = self.island.dims();
         let p = self.island.origin(self.pos[INDEX], self.outputs[0].1);
+        let pad = padding((w, h));
+        let input = runtime::task::effect(runtime::Action::PlatformSpecific(
+            platform_specific::Action::Wayland(wayland::Action::LayerSurface(
+                layer_surface::Action::InputZone {
+                    id,
+                    zone: Some(body((w, h))),
+                },
+            )),
+        ));
         Task::batch([
-            set_size(id, Some(w as u32), Some(h as u32)),
-            set_margin(id, p.y, 0, 0, p.x),
+            input,
+            set_margin(id, p.y - pad.top, 0, 0, p.x - pad.left),
+            set_padding(id, pad),
             set_size(self.island_handle, Some(w as u32), Some(SMALL.1 as u32)),
             set_margin(self.island_handle, p.y, 0, 0, p.x),
         ])
@@ -231,7 +275,8 @@ impl App {
             screen,
             SMALL,
         );
-        set_margin(self.ids[INDEX], next.y, 0, 0, next.x)
+        let pad = padding(dims);
+        set_margin(self.ids[INDEX], next.y - pad.top, 0, 0, next.x - pad.left)
     }
     pub fn island_event(&mut self, event: Action) -> Task<Msg> {
         if !self.visible[INDEX] || self.outputs.is_empty() {

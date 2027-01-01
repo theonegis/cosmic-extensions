@@ -79,14 +79,14 @@ def frames(*args):
             box = diff.getbbox()
             assert box, "blank frame"
             l,t,r,b = box
-            # The released capsule can begin expanding before sampling ends.
-            # Check the full round caps through the last actual drag position.
-            dragging = (len(args) == 4 and args[0] != args[2]) or (
-                args[0] == "grab" and first not in boxes)
-            if dragging:
-                for x in (l, r-5):
-                    for y in (t, b-5):
-                        assert not diff.crop((x,y,x+5,y+5)).getbbox(), (args,box,x,y)
+            # Expansion keeps its top edge and center stable. A buffer at
+            # the previous size would produce a visible jump or square corners.
+            if args[0] == 'hover':
+                assert t == 100 or t == 172, box
+                assert abs((l+r) - (960 if t == 100 else 1240)) <= 1, box
+            for x in (l, r-5):
+                for y in (t, b-5):
+                    assert not diff.crop((x,y,x+5,y+5)).getbbox(), (args,box,x,y)
             if not boxes or box != boxes[-1]:
                 boxes.append(box)
             time.sleep(.01)
