@@ -32,3 +32,34 @@ class Routes(unittest.TestCase):
                 self.assertEqual(entry.read_bytes(),(enable.ROOT/'desktop').read_bytes())
                 self.assertTrue((kit/'overview').is_file())
                 self.assertFalse((root/'.config').exists())
+
+    def test_banner_entry_requires_managed_install_and_matching_legacy_digest(self):
+        import install
+        import json
+        with tempfile.TemporaryDirectory() as tmp, patch.object(install,'linked',return_value=True):
+            home = Path(tmp)
+            kit = home/'.local/lib/cosmic-shell-kit'
+            kit.mkdir(parents=True)
+            entry = home/'.local/bin/cosmic-notifications'
+            entry.parent.mkdir(parents=True)
+            entry.write_bytes(b'custom')
+            binary = home/'target/release/cosmic-shell-kit'
+            binary.parent.mkdir(parents=True)
+            binary.write_bytes(b'kit')
+            with self.assertRaises(ValueError):
+                install.banners(home,binary)
+            for name in ('managed','enabled'):
+                (kit/name).touch()
+            record = home/'.local/state/desktop-appearance-manager/native/notifications.json'
+            record.parent.mkdir(parents=True)
+            record.write_text(json.dumps({'sha256': install.digest(b'old')}))
+            with self.assertRaises(ValueError):
+                install.banners(home,binary)
+            self.assertEqual(entry.read_bytes(),b'custom')
+            self.assertFalse((kit/'banners').exists())
+            entry.write_bytes(b'old')
+            install.banners(home,binary)
+            install.banners(home,binary)
+            self.assertEqual(entry.read_bytes(),(install.ROOT/'cosmic-notifications').read_bytes())
+            self.assertEqual((kit/'banners').read_text(),install.digest(entry.read_bytes()))
+            self.assertFalse((home/'.config').exists())

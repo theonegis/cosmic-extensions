@@ -146,6 +146,24 @@ def repair(dest, project, local):
             raise
 
 
+def banner_entry(local, project):
+    # Only restore a missing launcher with a recorded installation. The
+    # session owns the panel/daemon pair, so never restart either here.
+    stamp=local/'lib/cosmic-shell-kit/banners'
+    if not stamp.is_file():
+        return
+    entry=local/'bin/cosmic-notifications'
+    data=(project/'cosmic-notifications').read_bytes()
+    if entry.is_symlink() or (entry.exists() and digest(entry.read_bytes())!=stamp.read_text().strip()):
+        raise ValueError('保留手动修改的通知入口')
+    if digest(data)!=stamp.read_text().strip():
+        raise ValueError('通知入口版本已变化，请重新验证 Shell Kit')
+    if not entry.exists():
+        put(entry,data,0o755)
+    if not os.access(entry,os.X_OK):
+        entry.chmod(0o755)
+
+
 def maintain(local, root):
     checked = repaired = 0
     errors = []
@@ -162,6 +180,8 @@ def maintain(local, root):
             if dest.name=='cosmic-native-blur':
                 from .native_blur import sync
                 sync(local.parent)
+            if project == 'cosmic-shell-kit':
+                banner_entry(local,root/project)
             if project == 'cosmic-status-hub':
                 from .tray_icons import refresh
                 refresh(local)

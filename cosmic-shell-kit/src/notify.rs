@@ -20,7 +20,7 @@ pub struct Notice {
     pub actions: Vec<(String, String)>,
     pub time: Instant,
 }
-type Payload = (
+pub(crate) type Payload = (
     String,
     u32,
     String,
@@ -31,7 +31,7 @@ type Payload = (
     i32,
 );
 impl Notice {
-    fn from((app, id, _, summary, body, actions, _, _): Payload) -> Self {
+    pub(crate) fn from((app, id, _, summary, body, actions, _, _): Payload) -> Self {
         Self {
             id,
             app: app.chars().take(48).collect(),
@@ -58,7 +58,11 @@ impl Notice {
 }
 fn plain(body: &str) -> String {
     let mut text = String::new();
-    let mut input = body;
+    let lines = body
+        .replace("<br>", "\n")
+        .replace("<br/>", "\n")
+        .replace("<br />", "\n");
+    let mut input = lines.as_str();
     while let Some((head, tail)) = input.split_once('<') {
         text.push_str(head);
         let Some((tag, rest)) = tail.split_once('>') else {
@@ -118,6 +122,15 @@ async fn listen(tx: UnboundedSender<Msg>, stream: std::os::unix::net::UnixStream
     let mut closed = session.receive_signal("NotificationClosed").await?;
     let (send, mut rx) = tokio::sync::mpsc::channel(16);
     tx.unbounded_send(Msg::Ready(send))?;
+    // A compatible Shell Kit daemon replays history after the receiver subscribes.
+    let receiver = peer.clone();
+    tokio::spawn(async move {
+        let _ = tokio::time::timeout(
+            std::time::Duration::from_secs(2),
+            receiver.call_method(None::<&str>, path, Some(endpoint), "SyncHistory", &()),
+        )
+        .await;
+    });
     let _watcher = config().and_then(|c| {
         let output = tx.clone();
         let _ = tx.unbounded_send(Msg::Muted(c.get(KEY).unwrap_or(false)));
@@ -131,12 +144,17 @@ async fn listen(tx: UnboundedSender<Msg>, stream: std::os::unix::net::UnixStream
          msg = incoming.next() => {
               let Some(Ok(m)) = msg else {return Err("panel disconnected".into())};
               let header = m.header();
-              if header.message_type() == zbus::message::Type::Signal
-                 && header.interface().is_some_and(|i| i.as_str()==endpoint)
-                 && header.path().is_some_and(|p| p.as_str()==path)
-                 && header.member().is_some_and(|n| n.as_str()=="Notify")
-                 && let Ok(data) = m.body().deserialize::<Payload>() {
-                  tx.unbounded_send(Msg::New(Notice::from(data)))?;
+              if header.message_type()!=zbus::message::Type::Signal
+                  || !header.interface().is_some_and(|i|i.as_str()==endpoint)
+                  || !header.path().is_some_and(|p|p.as_str()==path){continue;}
+              match header.member().map(|n|n.as_str()) {
+                  Some("Forget")=>if let Ok((id,))=m.body().deserialize::<(u32,)>(){
+                      tx.unbounded_send(Msg::Remove(id))?;
+                  },
+                  Some("Notify")=>if let Ok(data)=m.body().deserialize::<Payload>(){
+                      tx.unbounded_send(Msg::New(Notice::from(data)))?;
+                  },
+                  _=>{}
               }
           },
          Some(m)=closed.next()=>if let Ok((id,_))=m.body().deserialize::<(u32,u32)>(){tx.unbounded_send(Msg::Remove(id))?},

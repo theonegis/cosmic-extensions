@@ -70,6 +70,25 @@ class ClientTests(TestCase):
         self.assertEqual((grid/clients.LAYER).read_bytes(),data)
         self.assertTrue(clients.linked(exe))
 
+    def test_banner_repair_respects_ownership(self):
+        kit=self.local/'lib/cosmic-shell-kit'
+        project=self.root/'cosmic-shell-kit'
+        project.mkdir()
+        data=b'#!/bin/sh\nexit 0\n'
+        (project/'cosmic-notifications').write_bytes(data)
+        target=self.local/'bin/cosmic-notifications'
+        clients.banner_entry(self.local,project)
+        self.assertFalse(target.exists())
+        kit.mkdir(parents=True)
+        (kit/'banners').write_text(clients.digest(data))
+        clients.banner_entry(self.local,project)
+        self.assertEqual(target.read_bytes(),data)
+        target.write_bytes(b'custom')
+        with self.assertRaisesRegex(ValueError,'保留'):
+            clients.banner_entry(self.local,project)
+        self.assertEqual(target.read_bytes(),b'custom')
+        self.assertNotIn('notifications',hub.PATCHES)
+
     def test_dispatch_and_categories(self):
         versions = {'wps-office':'installed\t1','libgtk-4-1:amd64':'installed\t1'}
         packages.publish(versions,1,self.root)

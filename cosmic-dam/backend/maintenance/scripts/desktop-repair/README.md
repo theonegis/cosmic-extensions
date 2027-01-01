@@ -1,17 +1,11 @@
-# 桌面修复的自动维护
+# 微信字体与输入法维护
 
-两个用户级任务分别维护微信字体和输入法、COSMIC 通知弹窗。任务名依次为 wechat、notifications。
+用户级任务 `wechat` 监听软件包状态与关联文件。升级后验证 Noto Emoji 的数字和表情字形，必要时生成微信专用字体。需要 C 编译器、HarfBuzz 开发文件和 Python 字体工具。验证失败时保留上一份有效配置，重新打开微信后生效。
 
-每个任务监听 dpkg 状态与关联文件，登录后约 1 分钟检查一次，之后每 6 小时重试。它们不会主动关闭终端、退出微信、重载面板或清空通知历史。应用重新打开后使用新配置，COSMIC 组件在下次登录时使用新构建。
-
-构建目录位于 ~/.cache，使用 APT 已配置的源码索引获取与安装包匹配的源码。编译需要本机的 C 编译器、Wayland 开发文件、HarfBuzz、Rust stable 和可用的磁盘空间。只编译当前版本对应的补丁。若上游修改了接口或源码暂时不可用，请查看相应日志。校验失败时不发布新构建，系统程序变化时本地启动脚本会暂时调用官方版本。微信保留最近一次验证的私有字体。
-
-Warp 四角由 [Blur App Shell](../../../../../blur-app-shell/) 统一处理。
-
-手动检查全部任务
+手动检查
 
 ```sh
-systemctl --user start desktop-repair@{wechat,notifications}.service
+systemctl --user start desktop-repair@wechat.service
 systemctl --user list-timers 'desktop-repair*'
 journalctl --user -u 'desktop-repair@*.service' -n 50 --no-pager
 ```
@@ -19,10 +13,10 @@ journalctl --user -u 'desktop-repair@*.service' -n 50 --no-pager
 暂停自动维护，不卸载已有修复
 
 ```sh
-systemctl --user disable --now desktop-repair@{wechat,notifications}.{path,timer}
+systemctl --user disable --now desktop-repair@wechat.{path,timer}
 ```
 
-原始启动项与微信配置在 backup 目录。releases 按组件和版本存放已验证的文件。通知历史的字体检查由 Tabler 构建时调用 customize.py 完成。微信专用配置和启动命令以维护目录里的模板为准，修改时请同步模板。
+原始启动项与微信配置在 backup 目录。releases 按组件和版本存放已验证的文件。微信专用配置和启动命令以维护目录里的模板为准，修改时请同步模板。
 
 ## 微信行内拼音
 

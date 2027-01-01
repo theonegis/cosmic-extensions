@@ -35,30 +35,23 @@ def summary(home):
         with file.open('rb') as data:
             return hashlib.file_digest(data,'sha256').hexdigest()
 
-    def features(data):
-        names = dict(digits='数字', body='正文', font='富文本', han='中文', popup='弹窗',
-                     button='按钮', cards='卡片')
-        kinds = dict(upstream='上游', tested='原生验证通过', apply='补丁')
-        if not isinstance(data,dict) or not data:
-            return pending
-        return '，'.join(names[k]+'·'+kinds.get(str(data[k]),pending) for k in names if k in data) or pending
-
     rows = {}
-    for task,label,target in [('wechat','微信 Emoji 字体',home/'.config/wechat-fonts/fonts.conf'),
-                              ('notifications','通知弹窗',home/'.local/bin/cosmic-notifications')]:
-        data = read(root/(task+'.json'))
-        if not data:
-            continue
+    data = read(root/'wechat.json')
+    if data:
+        label = '微信 Emoji 字体'
+        target = home/'.config/wechat-fonts/fonts.conf'
         rows[label] = pending
         try:
             packages = [line.split()[1].split('=')[0] for line in data['packages'].splitlines()]
             if not packages or any(not re.fullmatch('[a-z0-9][a-z0-9+.:\\-]+',p) for p in packages):
-                continue
+                raise ValueError('invalid package list')
             actual = sp.check_output(['/usr/bin/dpkg-query','-W',
                 '-f=${db:Status-Status} ${binary:Package}=${Version}\\n', *packages],text=True,timeout=5)
             if actual.strip()==data['packages'] and digest(target)==data.get('sha256'):
-                rows[label] = features(data.get('features'))
-        except (OSError,IndexError,KeyError,AttributeError,sp.SubprocessError):
+                status = data.get('features', {}).get('digits')
+                rows[label] = {'upstream':'数字·上游', 'tested':'数字·原生验证通过',
+                               'apply':'数字·补丁'}.get(str(status), pending)
+        except (OSError,ValueError,IndexError,KeyError,AttributeError,sp.SubprocessError):
             pass
     wps = lib/'wps-xwayland/maintenance/maintain.py'
     if wps.is_file():
@@ -72,6 +65,8 @@ def summary(home):
     for label, marker, entry, binary, flags in (
         ('顶栏网络、电池和通知中心','enabled','cosmic-shell-kit',lib/'cosmic-tabler-icons/launch',
          ('disable-cosmic-shell-kit',)),
+        ('通知横幅','banners','cosmic-notifications',home/'.local/bin/cosmic-shell-kit',
+         ('disable-cosmic-shell-kit','disable-cosmic-banners')),
         ('工作区总览','overview','cosmic-workspaces',home/'.local/bin/cosmic-switcher',('disable-cosmic-icon-fix',)),
         ('桌面图标','desktop','cosmic-files-applet',lib/'cosmic-shell-kit/cosmic-overlays',
          ('disable-cosmic-quicklook','disable-cosmic-desktop-icons')),

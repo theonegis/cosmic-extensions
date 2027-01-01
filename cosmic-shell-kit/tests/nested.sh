@@ -5,7 +5,7 @@ cd "$(dirname "$0")/../.."
 export PATH="$PWD/blur-app-shell/build/deps/usr/bin:/usr/bin:/bin"
 export LD_LIBRARY_PATH="$PWD/blur-app-shell/build/deps/usr/lib/x86_64-linux-gnu:$PWD/cosmic-overlays/build/deps/usr/lib/x86_64-linux-gnu"
 if [[ ${1:-} != inner ]];then
-    unset DISPLAY XAUTHORITY WAYLAND_DISPLAY WAYLAND_SOCKET COSMIC_SESSION_SOCK X_PRIVILEGED_WAYLAND_SOCKET DBUS_SESSION_BUS_ADDRESS COSMIC_NOTIFICATIONS
+    unset DISPLAY XAUTHORITY WAYLAND_DISPLAY WAYLAND_SOCKET COSMIC_SESSION_SOCK X_PRIVILEGED_WAYLAND_SOCKET DBUS_SESSION_BUS_ADDRESS COSMIC_NOTIFICATIONS DAEMON_NOTIFICATIONS_FD PANEL_NOTIFICATIONS_FD
     export HOME="$(mktemp -d /tmp/dam-shell-test-XXXXXXXX)"
     trap 'rm -rf -- "$HOME"' EXIT
     export XDG_RUNTIME_DIR="$HOME/run" XDG_CONFIG_HOME="$HOME/.config" XDG_CACHE_HOME="$HOME/.cache" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
@@ -29,6 +29,10 @@ sleep 2
 socket=$(find "$XDG_RUNTIME_DIR" -type s -name 'wayland-*' -print -quit)
 [[ -n "$socket" ]]
 export WAYLAND_DISPLAY="${socket##*/}"
+if [[ ${ONLY_BANNERS:-0} == 1 ]]; then
+    python3 -u cosmic-shell-kit/tests/banners.py
+    exit
+fi
 dir="$XDG_CONFIG_HOME/cosmic/com.system76.CosmicFiles/v1"
 mkdir -p "$HOME/Desktop" "$dir"
 echo '(show_content:true,)' >"$dir/desktop"

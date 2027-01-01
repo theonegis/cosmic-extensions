@@ -92,10 +92,10 @@ class TestPolicy(unittest.TestCase):
 
     def test_retired_tasks(self):
         from dam.recipes import INPUTS
-        retired={'picker','wifi','history','tabler'}
+        retired={'picker','wifi','history','tabler','notifications'}
         self.assertFalse(retired.intersection(system.TASKS))
         self.assertFalse(retired.intersection(INPUTS))
-        self.assertTrue({'switcher','clients','notifications','drag'} <= system.TASKS.keys())
+        self.assertTrue({'switcher','clients','drag'} <= system.TASKS.keys())
 
     def test_profile(self):
         more='\n[Groups/0/Items/2]\nName=Extra\nLayout=\n'

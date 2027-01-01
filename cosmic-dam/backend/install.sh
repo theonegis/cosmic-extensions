@@ -92,42 +92,24 @@ for wrapper in "$bin/cosmic-quickshot" "$base/helpers/.local/bin/cosmic-quicksho
    install -m "$(stat -c %a "$wrapper")" maintenance/scripts/cosmic-quickshot "$wrapper"
  fi
 done
-# Upgrade an existing desktop-repair installation only as a compatible set.
+# Only upgrade managed copies of the WeChat maintenance script.
 repair="$HOME/.local/lib/desktop-repair"
-if [[ -d "$repair" && ! -L "$repair" ]]; then
-  declare -A supported=(
-    [customize.py]=793db2bfef96ba707dbf941231eca5095c435cbe5bacf80f0cf5d6b6748d418e
-    [notify-build]=db816e9e376a1a02986438eb9ba11b5238c21f0e441f059b4d801db57b2b9947
-    [maintain]=65b2752df0682c53595920bcc9ff629d89fdc99d4b85202dcfebf82729b83e9b
-  )
-  if [[ -f "$repair/maintain" && $(sha256sum < "$repair/maintain" | cut -d' ' -f1) == 59dd00895f97562c00a0f829b03bd45e621c7f66e92dc40e635946cb4ba77a73 ]]; then
-    supported[maintain]=59dd00895f97562c00a0f829b03bd45e621c7f66e92dc40e635946cb4ba77a73
-  fi
-  if [[ -f "$repair/maintain" && $(sha256sum < "$repair/maintain" | cut -d' ' -f1) == f4c432a8472ea75c6cb02f2c597e0fa335fbbdb089c8a602aa7a66a31b2d7575 ]]; then
-    supported[maintain]=f4c432a8472ea75c6cb02f2c597e0fa335fbbdb089c8a602aa7a66a31b2d7575
-  fi
-  if [[ -f "$repair/maintain" && $(sha256sum < "$repair/maintain" | cut -d' ' -f1) == 22901e65d23166c9bd8efb0877328065d0fa6d68742f20ec301e656188f0872c ]]; then
-    supported[maintain]=22901e65d23166c9bd8efb0877328065d0fa6d68742f20ec301e656188f0872c
-  fi
-  for name in maintain notify-build; do
-    case $name in
-      maintain) previous=b13cd11e8ea8cc1979a9e814b6117cc7c21ea91e39861a66fba51761266f356b ;;
-      notify-build) previous=4e6467bfbef4ad9a59643f9cae4669ae84dde39a4e5d7d872d17fa10970ee46e ;;
+if [[ -d "$repair" && ! -L "$repair" && -f "$repair/maintain" && ! -L "$repair/maintain" ]]; then
+  src=maintenance/scripts/desktop-repair/maintain
+  upgrade=false
+  if cmp -s "$src" "$repair/maintain"; then
+    upgrade=true
+  else
+    case $(sha256sum < "$repair/maintain" | cut -d' ' -f1) in
+      65b2752df0682c53595920bcc9ff629d89fdc99d4b85202dcfebf82729b83e9b|\
+      59dd00895f97562c00a0f829b03bd45e621c7f66e92dc40e635946cb4ba77a73|\
+      f4c432a8472ea75c6cb02f2c597e0fa335fbbdb089c8a602aa7a66a31b2d7575|\
+      22901e65d23166c9bd8efb0877328065d0fa6d68742f20ec301e656188f0872c|\
+      b13cd11e8ea8cc1979a9e814b6117cc7c21ea91e39861a66fba51761266f356b|\
+      4bb4e7fb8461b251a7115bcfc3f408b96e516503740304548cb7818aafe312f1) upgrade=true ;;
+      *) echo "保留本机维护脚本 $repair/maintain" >&2 ;;
     esac
-    if [[ -f "$repair/$name" && $(sha256sum < "$repair/$name" | cut -d' ' -f1) == "$previous" ]]; then
-      supported[$name]=$previous
-    fi
-  done
-  upgrade=true
-  for f in "${!supported[@]}"; do
-    if [[ -L "$repair/$f" || ! -f "$repair/$f" ]] || {
-        ! cmp -s "$repair/$f" "maintenance/scripts/desktop-repair/$f" &&
-        [[ $(sha256sum < "$repair/$f" | cut -d' ' -f1) != "${supported[$f]}" ]]
-    }; then
-      echo "保留本机 desktop-repair 脚本，需检查 $f" >&2
-      upgrade=false
-    fi
-  done
+  fi
   if "$upgrade"; then
     if [[ -f "$repair/wechat.conf" && ! -L "$repair/wechat.conf" ]]; then
       old=$(sed "s|$HOME|@HOME@|g" "$repair/wechat.conf" | sha256sum | cut -d' ' -f1)
@@ -138,14 +120,11 @@ if [[ -d "$repair" && ! -L "$repair" ]]; then
         if cmp -s "$tmp" "$repair/wechat.conf"; then unlink "$tmp"; else mv -fT "$tmp" "$repair/wechat.conf"; fi
       fi
     fi
-    for f in maintain customize.py notify-build; do
-      src="maintenance/scripts/desktop-repair/$f"
-      if ! cmp -s "$src" "$repair/$f"; then
-        tmp=$(mktemp "$repair/.upgrade-XXXXXXXX")
-        install -m "$(stat -c %a "$repair/$f")" "$src" "$tmp"
-        mv -fT "$tmp" "$repair/$f"
-      fi
-    done
+    if ! cmp -s "$src" "$repair/maintain"; then
+      tmp=$(mktemp "$repair/.upgrade-XXXXXXXX")
+      install -m "$(stat -c %a "$repair/maintain")" "$src" "$tmp"
+      mv -fT "$tmp" "$repair/maintain"
+    fi
   fi
 fi
 # Save the installed wrapper and its local capture backend for recovery.

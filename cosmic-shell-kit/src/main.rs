@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+mod banners;
 mod control;
 mod network;
 mod notify;
@@ -384,5 +385,8 @@ impl App {
     }
 }
 fn main() -> cosmic::iced::Result {
+    if std::env::args().nth(1).as_deref() == Some("banners") {
+        return banners::run();
+    }
     cosmic::applet::run::<App>(())
 }

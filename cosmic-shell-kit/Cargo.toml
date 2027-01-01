@@ -9,3 +9,5 @@ libcosmic = { git = "https://github.com/pop-os/libcosmic", default-features = fa
 tokio = { version = "1", features = ["time", "rt", "sync", "macros"] }
 zbus = { version = "5", default-features = false, features = ["tokio","p2p"] }
 nmrs = "=3.5.13"
+serde = { version = "1", features = ["derive"] }
+url = "2"

@@ -27,7 +27,13 @@ class TestDispatch(TestCase):
             root = Path(tmp)
             p.publish({'pipewire-bin':'installed\t1'}, 1, root)
             self.assertEqual(p.publish({'pipewire-bin':'installed\t2'}, 2, root), ['privacy'])
-            self.assertEqual(set(p.publish({'pipewire-bin':'installed\t2','cosmic-panel':'installed\t1'},3,root)), {'panel','privacy'})
+            self.assertEqual(set(p.publish({'pipewire-bin':'installed\t2','cosmic-panel':'installed\t1'},3,root)), {'panel','privacy','clients'})
+
+    def test_notification_updates_use_clients(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            p.publish({"cosmic-notifications": "installed\t1"}, 1, root)
+            self.assertEqual(p.publish({"cosmic-notifications": "installed\t2"}, 2, root), ["clients"])
 
     def test_shared_inputs(self):
         self.assertEqual(set(p.INPUTS), {k.split('@')[1] for k in performance.BUILD})

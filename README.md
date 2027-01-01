@@ -33,7 +33,7 @@ Super+E 调用官方 Bennu 文件管理器。DAM 不再构建 Bennu，桌面图�
 | [COSMIC Icon Fix](cosmic-icon-fix/) | 修复工作区预览、应用切换与窗口切换中的通用齿轮图标。工作区总览保留 12 像素圆角，修复大窗口预览只显示磨砂背景的问题。兼容 Unite App Icons，由 DAM 维护。 |
 | [COSMIC Switcher](cosmic-switcher/) | 用 `Super + Tab` 按应用切换，或用 `Alt + Tab` 跨显示器和工作区查看窗口。实时预览在固定底板内等比居中，支持 DAM 服务管理。 |
 | [COSMIC Window State](cosmic-window-state/) | 复用切换器记忆最大化状态。贴边尺寸由系统与应用协商。 |
-| [COSMIC Shell Kit](cosmic-shell-kit/) | 独立网络、电池、通知中心、应用库与工作区按钮。音频、蓝牙、电源、平铺复用系统小程序和专用 Tabler 图标目录。DAM 检查客户端依赖。 |
+| [COSMIC Shell Kit](cosmic-shell-kit/) | 独立网络、电池、通知横幅、通知中心、应用库与工作区按钮。音频、蓝牙、电源、平铺复用系统小程序和专用 Tabler 图标目录。DAM 检查客户端依赖。 |
 | [COSMIC Tabler Icons](cosmic-tabler-icons/) | 仅在顶栏使用 Tabler 线性图标，动态显示信号、电量、充电、天气和通知状态。 |
 | [COSMIC Status Hub](cosmic-status-hub/) | 自研 Rust 顶栏托盘，每行最多 5 个图标。右键入口即可固定、隐藏或排列应用。使用统一尺寸的应用图标，直接读取输入法状态显示中、A、US，无需替换 Fcitx 托盘模块。DAM 自动刷新图标、检查依赖并按需重建。 |
 | [COSMIC Weather](cosmic-weather/) | 在顶栏显示天气，支持多城市收藏、中文和拼音搜索、未来 5 小时及最多 5 天的预报。 |
@@ -86,7 +86,7 @@ Super+E 调用官方 Bennu 文件管理器。DAM 不再构建 Bennu，桌面图�
 - **[独立工作区预览与桌面图标](cosmic-shell-kit/)** 继续使用原来的快捷键、顶栏按钮和四指上滑。总览仅在工作区和窗口卡片内使用半透明磨砂背景，卡片间完全透明，标题和预览保持清晰，支持实时工作区缩略图、拖动重排、按设置键入搜索和 12px 窗口圆角。桌面图标支持多屏、右键添加组件、默认应用、重命名与拖放复制。两个入口在 DAM 的「常驻功能」管理，由 `clients` 检查依赖。
 
 - **Dock 右键菜单** 使用 DAM 的 [主题圆角配置](cosmic-dam/backend/policy/corner_radii)。菜单项半径为 12，外框半径为 13，匹配 1 个逻辑像素的内缩。共享中号圆角的控件也会生效。
-- **网络与通知历史** 由 [Shell Kit](cosmic-shell-kit/) 提供。网络组件合并连续的无线扫描事件，保留 Wi-Fi、VPN 和飞行模式控制。通知中心保留分组、清除和勿扰设置。两者和电池组件共用一个 Rust 程序，分别占用原来的顶栏位置。
+- **网络与通知** 由 [Shell Kit](cosmic-shell-kit/) 提供。网络组件合并连续的无线扫描事件，保留 Wi-Fi、VPN 和飞行模式控制。横幅与通知中心共用同一 Rust 程序，通过面板连接同步历史、操作和清除状态，保留分组和勿扰设置。DAM 随客户端检查用户级通知入口，无需重编系统通知服务。
 - **[触控板手势](cosmic-dam/backend/maintenance/scripts/cosmic-local-build/)** 使用系统 libinput 三指拖动。快速起手被判为三指滑动时，用户模块将滑动转换为拖动。水平布局下四指左右切换工作区，上滑打开总览，下滑最小化焦点窗口。DAM 只编译自研手势模块。
 - **小程序弹窗** 等待首帧内容就绪后再显示背景和文字，避免先闪出空白磨砂面板。[面板补丁](cosmic-panel-ime/) 将这项修复与中文输入转发分开维护。
 - **天气** 支持多城市收藏。顶栏弹窗与桌面卡片统一显示所选城市当天的月日和星期，逐小时预报保留当地时刻。「管理城市」优先在面板内输入，原版面板缺少文字输入协议时按需打开独立窗口。两种方式均使用系统输入法，共用城市列表。中国大陆城市优先使用 UApi，失败时回退到 Open-Meteo，其他地区默认使用 Open-Meteo。

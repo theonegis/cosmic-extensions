@@ -1,0 +1,10 @@
+#!/bin/sh
+# DAM Shell Kit notification service. Preserve the session's panel socket.
+kit="$HOME/.local/bin/cosmic-shell-kit"
+if [ -x "$kit" ] && [ -f "$HOME/.local/lib/cosmic-shell-kit/banners" ] &&
+   [ ! -e "$HOME/.config/disable-cosmic-shell-kit" ] &&
+   [ ! -e "$HOME/.config/disable-cosmic-banners" ] &&
+   [ ! -e "$HOME/.config/cosmic-stock-core" ]; then
+    exec "$kit" banners "$@"
+fi
+exec /usr/bin/cosmic-notifications "$@"
