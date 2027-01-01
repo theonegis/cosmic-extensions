@@ -101,6 +101,29 @@ pub struct Media {
     pub artist: String,
     pub playing: bool,
     pub controls: [bool; 3],
+    pub art: std::sync::Arc<str>,
+    pub length: i64,
+    pub position: Option<i64>,
+    pub sampled: Option<std::time::Instant>,
+    pub rate: f64,
+    pub seek: Option<Track>,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct Track {
+    pub bus: String,
+    pub id: zbus::zvariant::OwnedObjectPath,
+    pub length: i64,
+}
+impl Media {
+    pub fn elapsed(&self, since: Duration) -> Option<i64> {
+        let position = self.position?;
+        let advance = if self.playing {
+            (since.as_secs_f64() * self.rate * 1e6) as i64
+        } else {
+            0
+        };
+        Some(position.saturating_add(advance).clamp(0, self.length))
+    }
 }
 const PATH: &str = "/org/mpris/MediaPlayer2";
 const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
@@ -158,7 +181,46 @@ async fn media(bus: &Connection) -> Vec<Media> {
             .unwrap_or_default()
             .join(" · ");
         let title = string(&meta, "xesam:title");
+        let length = meta
+            .get("mpris:length")
+            .and_then(|v| i64::try_from(v).ok())
+            .unwrap_or(0)
+            .max(0);
+        let mut position = props.get("Position").and_then(|v| i64::try_from(v).ok());
+        if length > 0
+            && position.is_none()
+            && let Ok(Ok(value)) = timeout(
+                Duration::from_millis(350),
+                proxy.call::<_, _, OwnedValue>("Get", &(PLAYER, "Position")),
+            )
+            .await
+        {
+            position = i64::try_from(value).ok();
+        }
+        let seek = meta
+            .remove("mpris:trackid")
+            .and_then(|v| zbus::zvariant::OwnedObjectPath::try_from(v).ok())
+            .filter(|id| {
+                can("CanSeek")
+                    && length > 0
+                    && id.as_str() != "/org/mpris/MediaPlayer2/TrackList/NoTrack"
+            })
+            .map(|track| Track {
+                bus: id.to_string(),
+                id: track,
+                length,
+            });
         players.push(Media {
+            art: string(&meta, "mpris:artUrl").into(),
+            length,
+            position,
+            sampled: Some(std::time::Instant::now()),
+            seek,
+            rate: props
+                .get("Rate")
+                .and_then(|v| f64::try_from(v).ok())
+                .filter(|r| r.is_finite())
+                .unwrap_or(1.),
             bus: id.to_string(),
             title: if title.is_empty() { name.into() } else { title },
             artist,
@@ -169,7 +231,7 @@ async fn media(bus: &Connection) -> Vec<Media> {
     players.sort_by_key(|m| (!m.playing, m.bus.clone()));
     players
 }
-// One listener for both the capsule and the full media tab. Install both match
+// One listener for both the capsule and the full media tab. Install all match
 // rules before enumerating players so a change during discovery is not lost.
 async fn media_signals(
     bus: &Connection,
@@ -189,9 +251,19 @@ async fn media_signals(
         .member("PropertiesChanged")?
         .arg(0, PLAYER)?
         .build();
-    Ok(cosmic::iced::futures::stream::select(
-        MessageStream::for_match_rule(owners, bus, Some(32)).await?,
-        MessageStream::for_match_rule(properties, bus, Some(32)).await?,
+    let seeked = MatchRule::builder()
+        .msg_type(Type::Signal)
+        .path(PATH)?
+        .interface(PLAYER)?
+        .member("Seeked")?
+        .build();
+    use cosmic::iced::futures::stream::select;
+    Ok(select(
+        MessageStream::for_match_rule(seeked, bus, Some(32)).await?,
+        select(
+            MessageStream::for_match_rule(owners, bus, Some(32)).await?,
+            MessageStream::for_match_rule(properties, bus, Some(32)).await?,
+        ),
     ))
 }
 pub fn playback() -> impl Stream<Item = Action> {
@@ -201,14 +273,10 @@ pub fn playback() -> impl Stream<Item = Action> {
             if let Ok(bus) = Connection::session().await
                 && let Ok(mut signals) = media_signals(&bus).await
             {
-                let mut last = None;
                 loop {
-                    let players = media(&bus).await;
-                    if last.as_ref() != Some(&players) {
-                        last = Some(players.clone());
-                        if sink.send(Action::Players(players)).await.is_err() {
-                            return;
-                        }
+                    // Seeked may return to the very same position as our last sample.
+                    if sink.send(Action::Players(media(&bus).await)).await.is_err() {
+                        return;
                     }
                     if !matches!(signals.next().await, Some(Ok(_))) {
                         break;
@@ -222,11 +290,28 @@ pub fn playback() -> impl Stream<Item = Action> {
         }
     })
 }
-pub async fn control(name: String, method: &'static str) -> Action {
+pub enum Command {
+    Transport(String, &'static str),
+    Seek(Track, i64),
+}
+pub async fn control(command: Command) -> Action {
+    let name = match &command {
+        Command::Transport(bus, _) => bus,
+        Command::Seek(track, _) => &track.bus,
+    };
     let result = timeout(Duration::from_secs(2), async {
         let bus = Connection::session().await?;
         let p = Proxy::new(&bus, name.as_str(), PATH, PLAYER).await?;
-        p.call::<_, _, ()>(method, &()).await?;
+        match &command {
+            Command::Transport(_, method) => p.call::<_, _, ()>(*method, &()).await?,
+            Command::Seek(track, target) => {
+                p.call::<_, _, ()>(
+                    "SetPosition",
+                    &(&track.id, (*target).clamp(0, track.length)),
+                )
+                .await?
+            }
+        }
         tokio::time::sleep(Duration::from_millis(100)).await;
         Ok::<_, zbus::Error>(media(&bus).await)
     })
@@ -418,4 +503,24 @@ fn live_devices() {
             let audio = crate::status::audio::snapshot().await;
             assert!(audio.input.is_some() && audio.output.is_some());
         });
+}
+
+#[test]
+fn progress_follows_rate_and_stops_at_track_boundaries() {
+    let mut player = Media {
+        playing: true,
+        rate: 1.5,
+        position: Some(2_000_000),
+        length: 6_000_000,
+        ..Default::default()
+    };
+    let sec = Duration::from_secs(1);
+    assert_eq!(player.elapsed(sec), Some(3_500_000));
+    assert_eq!(player.elapsed(sec * 10), Some(6_000_000));
+    player.rate = -1.;
+    assert_eq!(player.elapsed(sec * 10), Some(0));
+    player.playing = false;
+    assert_eq!(player.elapsed(sec * 10), Some(2_000_000));
+    player.position = None;
+    assert_eq!(player.elapsed(sec), None);
 }

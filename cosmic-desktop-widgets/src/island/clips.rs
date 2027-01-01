@@ -41,7 +41,7 @@ impl fmt::Debug for Clip {
         f.write_str("<clipboard>")
     }
 }
-fn thumb(bytes: &[u8]) -> Option<Handle> {
+pub(super) fn decode(bytes: &[u8]) -> Option<image::DynamicImage> {
     let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format()
         .ok()?;
@@ -50,7 +50,10 @@ fn thumb(bytes: &[u8]) -> Option<Handle> {
     limits.max_image_height = Some(8192);
     limits.max_alloc = Some(64 * 1024 * 1024);
     reader.limits(limits);
-    let image = reader.decode().ok()?.thumbnail(64, 64).to_rgba8();
+    reader.decode().ok()
+}
+fn thumb(bytes: &[u8]) -> Option<Handle> {
+    let image = decode(bytes)?.thumbnail(64, 64).to_rgba8();
     Some(Handle::from_rgba(
         image.width(),
         image.height(),

@@ -5,7 +5,7 @@ import sqlite3
 import subprocess
 import sys
 import time
-from PIL import ImageGrab, ImageChops
+from PIL import ImageGrab, ImageChops, Image
 
 home = Path.home()
 assert home.parent == Path('/tmp') and home.name.startswith('dam-shell-test-')
@@ -22,7 +22,11 @@ if 'player' in sys.argv:
     bus = dbus.SessionBus()
     interface = 'org.mpris.MediaPlayer2.Player'
 
+    art = home/'Cover art.png'
+    Image.new('RGB', (128, 96), (218, 74, 72)).save(art)
+
     class Player(dbus.service.Object):
+        position = 45_000_000
         playing = False
 
         @dbus.service.signal('org.freedesktop.DBus.Properties', signature='sa{sv}as')
@@ -33,8 +37,22 @@ if 'player' in sys.argv:
         def GetAll(self, name):
             return dict(PlaybackStatus='Playing' if self.playing else 'Paused',
                         CanGoPrevious=True, CanPlay=True, CanPause=True, CanGoNext=True,
+                        Position=dbus.Int64(self.position), Rate=1.0, CanSeek=True,
                         Metadata=dbus.Dictionary({'xesam:title': 'Ocean Light',
+                          'mpris:artUrl': art.as_uri(), 'mpris:length': dbus.Int64(180_000_000),
+                          'mpris:trackid': dbus.ObjectPath('/test/track1'),
                           'xesam:artist': dbus.Array(['岛屿电台'], signature='s')}, signature='sv'))
+
+        @dbus.service.signal(interface, signature='x')
+        def Seeked(self, position):
+            pass
+
+        @dbus.service.method(interface, in_signature='ox')
+        def SetPosition(self, track, target):
+            self.position = int(target)
+            with (home/'seeks').open('a') as out:
+                print(track, target, file=out)
+            self.Seeked(target)
 
         @dbus.service.method(interface)
         def PlayPause(self):
@@ -127,6 +145,11 @@ try:
                 # Rounding and clock movement affect a few pixels.
                 return max(ImageStat.Stat(ImageChops.difference(*images)).mean) < 10
             assert not same_header('clock','mini')
+            def check_cover(name, point):
+                with Image.open(log/f'island-{name}.png') as im:
+                    r,g,b = im.getpixel(point)[:3]
+                    assert r > 190 and g < 100 and b < 100, (name,r,g,b)
+            check_cover('mini', (375,128))
             (home/'toggle').unlink()
             click(552,128)
             time.sleep(.45)
@@ -145,7 +168,12 @@ try:
                     time.sleep(2)
                 assert snap(tab) == expanded
                 if tab == 'media':
-                    for button, y in [(410,350), (480,350), (550,350)]:
+                    check_cover('media', (325,262))
+                    click(360,318,580,318)
+                    snap('seek')
+                    track, target = (home/'seeks').read_text().split()
+                    assert track == '/test/track1' and 130_000_000 < int(target) < 150_000_000
+                    for button, y in [(410,362), (480,362), (550,362)]:
                         click(button, y)
                     snap('playing')
                     assert all((home/m).exists() for m in ('previous','toggle','next'))
@@ -175,6 +203,7 @@ try:
             assert snap('closed') == first
             frames('hover',470,128)
             assert snap('reopened') == expanded
+            check_cover('reopened', (325,262))
             drag = frames(470,128,610,200)
             moved = snap('expanded-moved')
             assert moved == (400,172,840,526), moved

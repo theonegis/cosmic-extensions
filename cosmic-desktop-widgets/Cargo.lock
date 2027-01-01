@@ -938,6 +938,7 @@ dependencies = [
 name = "cosmic-desktop-widgets"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "chrono",
  "cosmic-freedesktop-icons",
  "freedesktop-desktop-entry",
@@ -950,6 +951,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "url",
  "wayland-client",
  "wayland-protocols",
  "zbus",
@@ -2508,6 +2510,7 @@ checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
 dependencies = [
  "bytemuck",
  "byteorder-lite",
+ "image-webp",
  "moxcms",
  "num-traits",
  "png 0.18.1",

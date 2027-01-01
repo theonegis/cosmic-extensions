@@ -1,3 +1,4 @@
+mod art;
 mod clips;
 mod data;
 mod view;
@@ -20,7 +21,11 @@ use cosmic::{
         },
     },
 };
-use std::time::{Duration, Instant};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
+type Cover = Option<iced::core::image::Handle>;
 pub use view::card;
 
 pub const INDEX: usize = 4; // Stable slot in layout.json and visible.json
@@ -68,6 +73,10 @@ pub enum Action {
     Equipment(Option<String>, Option<[u64; 2]>),
     Ranking(data::Top),
     Players(Vec<data::Media>),
+    Cover(Arc<str>, Cover),
+    Scrub(data::Track, i32),
+    Seek,
+    Tick,
     NextPlayer,
     Control(String, usize),
     Record,
@@ -121,6 +130,10 @@ pub struct Island {
     top: data::Top,
     players: Vec<data::Media>,
     selected: String,
+    preferred: Tab,
+    cover: Option<(Arc<str>, Cover)>,
+    slider_id: u64,
+    scrub: Option<(data::Track, i64)>,
     recording: bool,
     history: Vec<clips::Clip>,
     feedback: &'static str,
@@ -129,7 +142,7 @@ impl Island {
     pub fn hover(&mut self, inside: bool) -> Task<Msg> {
         // Invalidate delayed events on re-entry, quick passes and pointer grabs.
         self.hover = None;
-        if self.open == inside || self.paused.is_some() {
+        if self.open == inside || self.paused.is_some() || self.scrub.is_some() {
             return Task::none();
         }
         let ticket = Instant::now();
@@ -158,6 +171,19 @@ impl Island {
     fn transition(&mut self, ticket: Instant, inside: bool) {
         if self.hover == Some(ticket) {
             self.hover = None;
+            if inside {
+                self.tab = if let Some(n) = self.players.iter().position(|p| p.playing) {
+                    self.players.rotate_left(n);
+                    self.selected = self.players[0].bus.clone();
+                    Tab::Media
+                } else {
+                    self.preferred
+                };
+                self.marker = Motion {
+                    value: self.tab as u8 as f32,
+                    ..Default::default()
+                };
+            }
             self.open = inside;
             self.expand.aim(if inside { 1. } else { 0. });
         }
@@ -188,10 +214,31 @@ impl Island {
     fn playing(&self) -> bool {
         self.tab == Tab::Media && self.players.first().is_some_and(|p| p.playing)
     }
+    fn displayed(&self) -> Option<&data::Media> {
+        if self.active(Tab::Media) {
+            self.players.first()
+        } else {
+            self.players.iter().find(|p| p.playing)
+        }
+    }
     pub fn subscriptions(&self, list: &mut Vec<Subscription<Msg>>) {
         // Wake on the wall-clock minute boundary and recheck after suspend.
         list.push(Subscription::run(clock).map(Msg::Island));
         list.push(Subscription::run(data::playback).map(Msg::Island));
+        if let Some(player) = self.displayed()
+            && !player.art.is_empty()
+            && self
+                .cover
+                .as_ref()
+                .is_none_or(|(key, _)| *key != player.art)
+        {
+            list.push(Subscription::run_with(player.art.clone(), art::watch).map(Msg::Island));
+        }
+        if self.open && self.playing() && self.scrub.is_none() {
+            list.push(
+                iced::time::every(Duration::from_millis(250)).map(|_| Msg::Island(Action::Tick)),
+            );
+        }
         if self.open && matches!(self.tab, Tab::Device | Tab::Apps) {
             list.push(Subscription::run_with(self.tab, data::watch).map(Msg::Island))
         }
@@ -286,7 +333,9 @@ impl App {
         match event {
             Action::Hover(ticket, inside) => i.transition(ticket, inside),
             Action::Choose(tab) => {
+                i.preferred = tab;
                 if tab != i.tab {
+                    i.scrub = None;
                     i.tab = tab;
                     i.marker.aim(tab as u8 as f32);
                     i.feedback = "";
@@ -332,9 +381,51 @@ impl App {
                 if i.tab == Tab::Media {
                     i.feedback = "";
                 }
-                i.players = players
+                if i.players.first().and_then(|p| p.seek.as_ref())
+                    != players.first().and_then(|p| p.seek.as_ref())
+                {
+                    i.slider_id = i.slider_id.wrapping_add(1);
+                }
+                i.players = players;
+                if let Some((track, _)) = &i.scrub
+                    && i.players.first().and_then(|p| p.seek.as_ref()) != Some(track)
+                {
+                    i.scrub = None;
+                    return i.hover(self.island_inside.contains(&true));
+                }
+            }
+            Action::Cover(key, cover) if i.displayed().is_some_and(|p| p.art == key) => {
+                i.cover = Some((key, cover));
+            }
+            Action::Scrub(track, value)
+                if i.active(Tab::Media)
+                    && i.players.first().and_then(|p| p.seek.as_ref()) == Some(&track) =>
+            {
+                i.hover = None;
+                let target = (track.length as f64 * f64::from(value.clamp(0, 10000)) / 10000.)
+                    .round() as i64;
+                i.scrub = Some((track, target));
+            }
+            Action::Seek => {
+                if let Some((track, target)) = i.scrub.take()
+                    && let Some(player) = i
+                        .players
+                        .first_mut()
+                        .filter(|p| p.seek.as_ref() == Some(&track))
+                {
+                    player.position = Some(target);
+                    player.sampled = Some(Instant::now());
+                    return Task::batch([
+                        i.hover(self.island_inside.contains(&true)),
+                        cosmic::task::future(async move {
+                            Msg::Island(data::control(data::Command::Seek(track, target)).await)
+                        }),
+                    ]);
+                }
             }
             Action::NextPlayer if i.players.len() > 1 => {
+                i.scrub = None;
+                i.slider_id = i.slider_id.wrapping_add(1);
                 i.players.rotate_left(1);
                 i.selected = i.players[0].bus.clone();
                 i.feedback = "";
@@ -345,7 +436,13 @@ impl App {
                     .any(|p| p.bus == bus && p.controls.get(n) == Some(&true))
                 {
                     return cosmic::task::future(async move {
-                        Msg::Island(data::control(bus, ["Previous", "PlayPause", "Next"][n]).await)
+                        Msg::Island(
+                            data::control(data::Command::Transport(
+                                bus,
+                                ["Previous", "PlayPause", "Next"][n],
+                            ))
+                            .await,
+                        )
                     });
                 }
             }

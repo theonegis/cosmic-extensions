@@ -206,7 +206,7 @@ const KEYS: [(usize, i32, &str); 2] = [
     (2, 28, "media-skip-forward-symbolic"),
 ];
 fn mini(i: &Island) -> Option<&data::Media> {
-    if i.tab == Tab::Media && i.expand.value > 0.12 {
+    if i.tab == Tab::Media && i.expand.value > 0.97 {
         return None;
     }
     i.players.iter().find(|m| m.playing)
@@ -228,7 +228,20 @@ pub fn control_at(i: &Island, point: Point) -> Option<Action> {
     }
     None
 }
-fn strip(player: &data::Media) -> El {
+fn cover(i: &Island, player: &data::Media, size: u16) -> Option<El> {
+    let (key, handle) = i.cover.as_ref()?;
+    if *key != player.art {
+        return None;
+    }
+    Some(
+        iced::widget::image(handle.clone()?)
+            .width(size)
+            .height(size)
+            .border_radius(f32::from(size) * 0.21)
+            .into(),
+    )
+}
+fn strip(i: &Island, player: &data::Media) -> El {
     let mut labels = w::column([]).width(Fill).push(line(&player.title, 14.));
     if !player.artist.is_empty() {
         labels = labels.push(line(&player.artist, 12.));
@@ -237,7 +250,10 @@ fn strip(player: &data::Media) -> El {
         .align_y(Alignment::Center)
         .spacing(GAP as u16)
         .width(STRIP as u16)
-        .push(w::canvas(Paint::Wave(true)).width(30).height(26))
+        .push(
+            cover(i, player, 36)
+                .unwrap_or_else(|| w::canvas(Paint::Wave(true)).width(36).height(26).into()),
+        )
         .push(labels);
     for (n, size, glyph) in KEYS {
         if player.controls[n] {
@@ -253,7 +269,7 @@ fn strip(player: &data::Media) -> El {
 }
 fn header(i: &Island) -> El {
     if let Some(p) = mini(i) {
-        return strip(p);
+        return strip(i, p);
     }
     let now = Local::now();
     let weekday =
@@ -473,6 +489,14 @@ fn device(app: &App) -> El {
         ))
         .into()
 }
+fn timestamp(us: i64) -> String {
+    let t = us.max(0) / 1_000_000;
+    if t >= 3600 {
+        format!("{}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60)
+    } else {
+        format!("{}:{:02}", t / 60, t % 60)
+    }
+}
 fn media(i: &Island) -> El {
     let current = i.players.first();
     let active = i.playing();
@@ -502,23 +526,62 @@ fn media(i: &Island) -> El {
             action
         })
     }
+    let mut track = w::row([]).align_y(Alignment::Center).spacing(14);
+    if let Some(art) = current.and_then(|p| cover(i, p, 72)) {
+        track = track.push(art);
+    }
+    let mut labels = w::column([]).width(Fill).spacing(3).push(line(title, 19.));
+    if !artist.is_empty() {
+        labels = labels.push(line(artist, 14.));
+    }
+    track = track
+        .push(labels)
+        .push(w::canvas(Paint::Wave(active)).width(32).height(28));
     let mut info = w::column([])
+        .width(Fill)
         .align_x(Alignment::Center)
         .spacing(8)
-        .width(Fill)
-        .push(w::canvas(Paint::Wave(active)).width(170).height(48));
-    for (label, size) in [(title, 19.), (artist, 14.)] {
-        info = info.push(
-            text(label.to_string())
-                .size(size)
+        .push(w::container(track).center_y(72));
+    let mut transport = w::row([]).align_y(Alignment::Center).width(Fill);
+    if let Some(player) = current.filter(|p| p.length > 0) {
+        let pos = i.scrub.as_ref().map(|(_, v)| *v).or_else(|| {
+            player.elapsed(
+                player
+                    .sampled
+                    .map_or(std::time::Duration::ZERO, |t| t.elapsed()),
+            )
+        });
+        let fraction = pos.unwrap_or_default() as f64 / player.length as f64;
+        let bar: El = if let Some(track) = player.seek.clone() {
+            w::slider(
+                0..=10000,
+                (fraction * 10000.).round() as i32,
+                move |value| msg(Action::Scrub(track.clone(), value)),
+            )
+            .on_release(msg(Action::Seek))
+            .width(Fill)
+            .into()
+        } else {
+            w::canvas(Paint::Gauge(fraction as f32, true))
                 .width(Fill)
-                .align_x(Alignment::Center)
-                .ellipsize(iced::core::text::Ellipsize::End(
-                    iced::core::text::EllipsizeHeightLimit::Lines(1),
-                )),
-        )
+                .height(5)
+                .into()
+        };
+        // A track change must also release the slider's pointer capture.
+        let timeline = iced::widget::keyed_column([(i.slider_id, bar)]).width(Fill);
+        info = info.push(w::container(timeline).center_y(22));
+        let left = pos.map(timestamp).unwrap_or_else(|| "–:––".into());
+        let right = pos
+            .map(|v| format!("−{}", timestamp(player.length - v / 1_000_000 * 1_000_000)))
+            .unwrap_or_else(|| timestamp(player.length));
+        transport = transport
+            .push(text(left).size(13).width(Fill))
+            .push(controls)
+            .push(text(right).size(13).width(Fill).align_x(Alignment::End));
+    } else {
+        transport = transport.push(gap()).push(controls).push(gap());
     }
-    info = info.push(controls);
+    info = info.push(transport);
     if !i.feedback.is_empty() {
         info = info.push(text(i.feedback).size(13))
     } else if let Some(player) = current {
@@ -672,4 +735,11 @@ fn clips(i: &Island) -> El {
                 .height(172),
         ),
     )
+}
+
+#[test]
+fn durations_cover_long_videos() {
+    assert_eq!(timestamp(0), "0:00");
+    assert_eq!(timestamp(65_800_000), "1:05");
+    assert_eq!(timestamp(3_605_000_000), "1:00:05");
 }
