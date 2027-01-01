@@ -71,7 +71,8 @@ pub enum Action {
     Choose(Tab),
     Frame,
     Minute,
-    Equipment(Option<String>, Option<[u64; 2]>),
+    Bluetooth(Option<String>),
+    Traffic(Option<[u64; 2]>),
     Ranking(data::Top),
     Players(Vec<data::Media>),
     Cover(Arc<str>, Cover),
@@ -392,10 +393,8 @@ impl App {
                     return self.island_layout();
                 }
             }
-            Action::Equipment(bt, total) => {
-                i.bt = bt;
-                i.total = total;
-            }
+            Action::Bluetooth(bt) => i.bt = bt,
+            Action::Traffic(total) => i.total = total,
             Action::Ranking(top) if i.active(Tab::Apps) => {
                 i.ranked_at = (!top.cpu.is_empty()).then(Instant::now);
                 i.top = top;

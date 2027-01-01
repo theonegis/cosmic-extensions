@@ -102,7 +102,8 @@ enum Msg {
     Frame,
     Tick,
     Sample(monitor::Usage),
-    Status(Box<status::Stats>),
+    Network(Box<status::Network>),
+    Battery(status::Battery),
     Audio(status::audio::Audio),
     Frost(Id),
     Shape(usize, Shape),
@@ -356,7 +357,10 @@ impl App {
         if KINDS[i] == kind::Kind::Monitor && enabled && !was_visible {
             self.monitor.usage = monitor::Usage::default();
         }
-        if KINDS[i] == kind::Kind::Status && enabled != was_visible {
+        if KINDS[i] == kind::Kind::Status
+            && enabled != was_visible
+            && !self.island.active(island::Tab::Device)
+        {
             self.status = status::Readings::default();
         }
         if i == 1 && enabled {
@@ -592,7 +596,8 @@ impl cosmic::Application for App {
             streams.push(Subscription::run(monitor::watch).map(Msg::Sample))
         }
         if self.visible[3] || hardware {
-            streams.push(Subscription::run(status::watch).map(|s| Msg::Status(Box::new(s))));
+            streams.push(Subscription::run(status::watch).map(|s| Msg::Network(Box::new(s))));
+            streams.push(Subscription::run_with(hardware, status::devices::watch));
             streams.push(Subscription::run(status::audio::watch).map(Msg::Audio));
         }
         if self.frost_pending.is_some() && self.visible[2] && !self.outputs.is_empty() {
@@ -625,7 +630,8 @@ impl cosmic::Application for App {
                 }
             }
             Msg::Sample(usage) => self.monitor.usage = usage,
-            Msg::Status(stats) => self.status.stats = *stats,
+            Msg::Network(net) => self.status.stats.network = *net,
+            Msg::Battery(battery) => self.status.stats.battery = battery,
             Msg::Audio(audio) => self.status.audio = audio,
             Msg::Shape(i, shape) => {
                 if KINDS[i].shaped(self.sizes[i]) && shape != self.monitor.shape {

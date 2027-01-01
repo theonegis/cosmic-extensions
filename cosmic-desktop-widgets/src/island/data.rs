@@ -56,44 +56,6 @@ fn today() -> Option<[u64; 2]> {
             .ok()?,
     )
 }
-async fn bluetooth(bus: &Connection) -> Option<String> {
-    let bluez = zbus::fdo::ObjectManagerProxy::builder(bus)
-        .destination("org.bluez")
-        .ok()?
-        .path("/")
-        .ok()?
-        .build()
-        .await
-        .ok()?;
-    let mut names = vec![];
-    let mut powered = false;
-    for interfaces in bluez.get_managed_objects().await.ok()?.into_values() {
-        for (name, fields) in interfaces {
-            let enabled =
-                |key: &str| fields.get(key).and_then(|v| bool::try_from(v).ok()) == Some(true);
-            match name.as_str() {
-                "org.bluez.Adapter1" => powered |= enabled("Powered"),
-                "org.bluez.Device1" if enabled("Connected") => names.push(
-                    fields
-                        .get("Alias")
-                        .and_then(|v| <&str>::try_from(v).ok())
-                        .unwrap_or("蓝牙设备")
-                        .to_owned(),
-                ),
-                _ => (),
-            }
-        }
-    }
-    names.sort();
-    Some(if !names.is_empty() {
-        names.join(" · ")
-    } else if powered {
-        "未连接".into()
-    } else {
-        "已关闭".into()
-    })
-}
-
 #[derive(Default, Clone, Debug, PartialEq)]
 pub struct Media {
     pub bus: String,
@@ -475,7 +437,6 @@ impl Ranking {
 pub fn watch(&(tab, warm): &(Tab, bool)) -> impl Stream<Item = Action> + use<> {
     stream::channel(1, async move |mut sink| {
         let mut rank = Ranking::default();
-        let mut bus = None;
         loop {
             let delay = match tab {
                 Tab::Apps if rank.total == 0 => Duration::from_millis(500),
@@ -486,16 +447,7 @@ pub fn watch(&(tab, warm): &(Tab, bool)) -> impl Stream<Item = Action> + use<> {
             let update = match tab {
                 Tab::Device => {
                     let total = tokio::task::spawn_blocking(today).await.ok().flatten();
-                    let bt = timeout(Duration::from_secs(2), async {
-                        if bus.is_none() {
-                            bus = Connection::system().await.ok()
-                        }
-                        bluetooth(bus.as_ref()?).await
-                    })
-                    .await
-                    .ok()
-                    .flatten();
-                    Some(Action::Equipment(bt, total))
+                    Some(Action::Traffic(total))
                 }
                 Tab::Apps => {
                     let Ok((r, top)) = tokio::task::spawn_blocking(move || {
@@ -554,9 +506,23 @@ fn live_devices() {
         .build()
         .unwrap()
         .block_on(async {
-            let bus = Connection::system().await.unwrap();
-            assert!(bluetooth(&bus).await.is_some());
-            let audio = crate::status::audio::snapshot().await;
+            use cosmic::iced::futures::StreamExt;
+            let events = crate::status::devices::watch(&true);
+            tokio::pin!(events);
+            let mut battery = false;
+            let mut bluetooth = false;
+            timeout(Duration::from_secs(5), async {
+                while !(battery && bluetooth) {
+                    match events.next().await.unwrap() {
+                        crate::Msg::Battery(_) => battery = true,
+                        crate::Msg::Island(Action::Bluetooth(Some(_))) => bluetooth = true,
+                        _ => (),
+                    }
+                }
+            })
+            .await
+            .unwrap();
+            let audio = crate::status::audio::snapshot().await.unwrap();
             assert!(audio.input.is_some() && audio.output.is_some());
         });
 }

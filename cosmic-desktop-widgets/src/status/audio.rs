@@ -7,7 +7,7 @@ use std::{process::Stdio, time::Duration};
 use tokio::{
     io::{AsyncBufReadExt, BufReader},
     process::Command,
-    time::{Instant, sleep, timeout, timeout_at},
+    time::{sleep, timeout},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -162,22 +162,16 @@ async fn query(args: &[&str]) -> Option<Value> {
         .then(|| serde_json::from_slice(&out.stdout).ok())
         .flatten()
 }
-pub async fn snapshot() -> Audio {
-    let Some(info) = query(&["info"]).await else {
-        return Audio::default();
-    };
+pub async fn snapshot() -> Option<Audio> {
+    let info = query(&["info"]).await?;
     let mut audio = Audio::default();
     if let Some(name) = info["default_sink_name"].as_str() {
-        audio.output = query(&["list", "sinks"])
-            .await
-            .and_then(|d| level(&d, name, false));
+        audio.output = level(&query(&["list", "sinks"]).await?, name, false);
     }
     if let Some(name) = info["default_source_name"].as_str() {
-        audio.input = query(&["list", "sources"])
-            .await
-            .and_then(|d| level(&d, name, true));
+        audio.input = level(&query(&["list", "sources"]).await?, name, true);
     }
-    audio
+    Some(audio)
 }
 fn relevant(line: &str) -> bool {
     matches!(
@@ -187,44 +181,41 @@ fn relevant(line: &str) -> bool {
     )
 }
 
-// Watch the PulseAudio compatibility server, including PipeWire. No recording
-// streams are opened. Dropping the subscription also stops the child process.
+async fn wait_change<R: tokio::io::AsyncBufRead + Unpin>(lines: &mut tokio::io::Lines<R>) -> bool {
+    while let Ok(Some(line)) = lines.next_line().await {
+        if relevant(&line) {
+            // Only start a timer after the first event of a route-switch burst.
+            return timeout(Duration::from_millis(95), async {
+                while let Ok(Some(_)) = lines.next_line().await {}
+            })
+            .await
+            .is_err();
+        }
+    }
+    false
+}
+
+// Dropping the subscription also stops the child process. Reconnect on EOF,
+// pipe error or a failed snapshot, including a server restart during a query.
 pub fn watch() -> impl Stream<Item = Audio> {
     stream::channel(1, async |mut tx| {
-        let mut last = Audio::default();
+        let mut last = None;
         loop {
-            let Ok(mut child) = pactl().arg("subscribe").stdout(Stdio::piped()).spawn() else {
-                if last != Audio::default() && tx.send(Audio::default()).await.is_err() {
-                    return;
-                }
-                last = Audio::default();
-                sleep(Duration::from_secs(15)).await;
-                continue;
-            };
-            let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
-            'connected: loop {
-                let audio = snapshot().await;
-                if last != audio && tx.send(audio).await.is_err() {
-                    return;
-                }
-                last = audio;
-                let mut deadline = Instant::now() + Duration::from_secs(60);
-                let mut pending = false;
-                loop {
-                    match timeout_at(deadline, lines.next_line()).await {
-                        Err(_) => break,
-                        Ok(Ok(Some(s))) => {
-                            if !pending && relevant(&s) {
-                                // Coalesce the burst emitted during a route switch.
-                                pending = true;
-                                deadline = Instant::now() + Duration::from_millis(95);
-                            }
-                        }
-                        _ => break 'connected,
+            if let Ok(mut child) = pactl().arg("subscribe").stdout(Stdio::piped()).spawn() {
+                let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+                while let Some(audio) = snapshot().await {
+                    if last.replace(audio) != Some(audio) && tx.send(audio).await.is_err() {
+                        return;
+                    }
+                    if !wait_change(&mut lines).await {
+                        break;
                     }
                 }
             }
-            drop(child);
+            let empty = Audio::default();
+            if last.replace(empty) != Some(empty) && tx.send(empty).await.is_err() {
+                return;
+            }
             sleep(Duration::from_secs(3)).await;
         }
     })
@@ -233,6 +224,29 @@ pub fn watch() -> impl Stream<Item = Audio> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn audio_ignores_clients_batches_routes_and_detects_disconnect() {
+        use tokio::io::AsyncWriteExt;
+        let (mut out, input) = tokio::io::duplex(256);
+        let mut lines = BufReader::new(input).lines();
+        out.write_all(b"Event 'new' on client #42\n").await.unwrap();
+        assert!(
+            timeout(Duration::from_millis(25), wait_change(&mut lines))
+                .await
+                .is_err()
+        );
+        out.write_all(b"Event 'change' on sink #1\nEvent 'change' on source #2\n")
+            .await
+            .unwrap();
+        assert!(
+            timeout(Duration::from_secs(1), wait_change(&mut lines))
+                .await
+                .unwrap()
+        );
+        drop(out);
+        assert!(!wait_change(&mut lines).await);
+    }
+
     use serde_json::json;
     fn fixture(name: &str, port: &str, bus: &str) -> Value {
         json!([{"name":name,"active_port":port,"mute":true,

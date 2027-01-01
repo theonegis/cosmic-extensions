@@ -1,4 +1,5 @@
 pub mod audio;
+pub mod devices;
 mod draw;
 
 use crate::refresh;
@@ -11,7 +12,7 @@ use std::{
 };
 
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
-struct Battery {
+pub struct Battery {
     percent: Option<u8>,
     charging: bool,
     plugged: bool,
@@ -97,21 +98,20 @@ pub struct Readings {
 }
 #[derive(Default, Clone, Copy, Debug, PartialEq)]
 pub struct Stats {
-    battery: Battery,
-    network: Network,
+    pub battery: Battery,
+    pub network: Network,
 }
 #[derive(Default, Clone, Copy, Debug, PartialEq)]
-struct Network {
+pub struct Network {
     speed: Option<[f32; 2]>,
     history: [[f32; HISTORY]; 2],
 }
 #[derive(Default)]
 struct Status {
-    values: Stats,
+    values: Network,
     previous: Option<(Instant, Counters)>,
-    battery_at: Option<Instant>,
 }
-pub fn watch() -> impl cosmic::iced::futures::Stream<Item = Stats> {
+pub fn watch() -> impl cosmic::iced::futures::Stream<Item = Network> {
     let mut status = Status::default();
     refresh::samples(Duration::from_secs(1), move || {
         status.sample();
@@ -121,12 +121,8 @@ pub fn watch() -> impl cosmic::iced::futures::Stream<Item = Stats> {
 impl Status {
     fn sample(&mut self) {
         let now = Instant::now();
-        if self.battery_at.is_none_or(|t| t.elapsed().as_secs() >= 10) {
-            self.values.battery = power(Path::new("/sys/class/power_supply"));
-            self.battery_at = Some(now);
-        }
         let net = network(Path::new("/sys/class/net"));
-        let network = &mut self.values.network;
+        let network = &mut self.values;
         network.speed = self
             .previous
             .as_ref()
