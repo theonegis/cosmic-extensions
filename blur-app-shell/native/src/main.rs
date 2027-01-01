@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 mod bridge;
 mod rules;
+mod startup;
 mod wire;
 
 use anyhow::{Context, Result, ensure};

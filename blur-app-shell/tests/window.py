@@ -33,7 +33,17 @@ def run(app):
             return GLib.SOURCE_CONTINUE
 
         GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, toggle)
-    elif sys.argv[1]=="Foreground":
+    elif sys.argv[1] == "Foreground":
+        if "--splash" in sys.argv:
+            window.set_title("正在启动…")
+
+            def show_main():
+                window.set_title("Foreground")
+                drawing.queue_draw()
+                return GLib.SOURCE_REMOVE
+
+            GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR2, show_main)
+
         GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1,
                             lambda: drawing.queue_draw() or GLib.SOURCE_CONTINUE)
     window.set_child(drawing)

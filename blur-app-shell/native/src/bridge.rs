@@ -3,6 +3,7 @@
 //! IDs independently; only protocol-declared object references are translated.
 use crate::{
     rules::{Rules, key},
+    startup::{Startup, splash_marker},
     wire::*,
 };
 use anyhow::{Context, Result, ensure};
@@ -31,6 +32,7 @@ const REG: u32 = 2;
 #[derive(Default)]
 struct Effect {
     app: String,
+    startup: Startup,
     alpha: Option<u32>,
     blur: Option<u32>,
     applied: Option<u32>,
@@ -143,7 +145,11 @@ impl Relay {
         let Some(w) = self.windows.get_mut(&surface) else {
             return Ok(());
         };
-        let opacity = self.rules.get(&w.app).copied();
+        let opacity = if w.startup.ready() {
+            self.rules.get(&w.app).copied()
+        } else {
+            None
+        };
         if opacity == w.applied {
             return Ok(());
         }
@@ -210,15 +216,42 @@ impl Relay {
                     self.windows.entry(s).or_default();
                 }
             }
-            ("xdg_toplevel", 3) => {
+            ("xdg_toplevel", 1 | 2 | 3 | 7 | 8) => {
                 if let Some(w) = self.roles.get(&id).and_then(|s| self.windows.get_mut(s)) {
-                    w.app = key(string(b, 8)?);
-                    if self.trace {
-                        eprintln!(
-                            "native-blur: toplevel {:?} matched={}",
-                            w.app,
-                            self.rules.contains_key(&w.app)
-                        )
+                    match op {
+                        1 => w.startup.parent = get(b, 8)? != 0,
+                        2 => w.startup.title(string(b, 8)?),
+                        3 => {
+                            w.app = key(string(b, 8)?);
+                            w.startup.splash_id = splash_marker(&w.app);
+                            if self.trace {
+                                eprintln!(
+                                    "native-blur: toplevel {:?} matched={}",
+                                    w.app,
+                                    self.rules.contains_key(&w.app)
+                                )
+                            }
+                        }
+                        7 => w.startup.max = (get(b, 8)?, get(b, 12)?),
+                        8 => w.startup.min = (get(b, 8)?, get(b, 12)?),
+                        _ => unreachable!(),
+                    }
+                }
+            }
+            ("xdg_toplevel_tag_manager_v1", 1) => {
+                if let Some(w) = self
+                    .roles
+                    .get(&get(b, 8)?)
+                    .and_then(|s| self.windows.get_mut(s))
+                {
+                    w.startup.tagged = splash_marker(string(b, 12)?);
+                }
+            }
+            ("wl_surface", 1) => {
+                if let Some(w) = self.windows.get_mut(&id) {
+                    w.startup.attached = get(b, 8)? != 0;
+                    if !w.startup.attached {
+                        w.startup.main = false;
                     }
                 }
             }
@@ -429,6 +462,8 @@ mod tests {
                 ..Default::default()
             },
         );
+        r.request(44, "wl_surface", 1, &message(44, 1, &[22, 0, 0]))
+            .unwrap();
         r.apply(44).unwrap();
         let first = r.up.bytes.len();
         assert!(first > initial);
@@ -437,6 +472,44 @@ mod tests {
         r.update(Rules::new());
         r.apply(44).unwrap();
         assert!(r.windows[&44].alpha.is_none() && r.windows[&44].blur.is_none());
+    }
+
+    #[test]
+    fn splash_role_stays_opaque_across_rule_changes() {
+        let mut r = Relay::new(Rules::from([("app".into(), 82)]), false).unwrap();
+        r.compositor = 3;
+        r.alpha = 4;
+        r.blur = 5;
+        r.capable = true;
+        r.roles.insert(11, 44);
+        r.windows.insert(
+            44,
+            Effect {
+                app: "app".into(),
+                ..Default::default()
+            },
+        );
+        let tag = |r: &mut Relay, label: &str| {
+            let mut b = message(7, 1, &[11, (label.len() + 1) as u32]);
+            b.extend(label.as_bytes());
+            b.push(0);
+            r.request(7, "xdg_toplevel_tag_manager_v1", 1, &b).unwrap();
+        };
+        tag(&mut r, "app.splash");
+        r.request(44, "wl_surface", 1, &message(44, 1, &[22, 0, 0]))
+            .unwrap();
+        let before = r.up.bytes.len();
+        r.apply(44).unwrap();
+        r.update(Rules::from([("app".into(), 60)]));
+        r.apply(44).unwrap();
+        assert_eq!(before, r.up.bytes.len());
+        tag(&mut r, "main window");
+        r.apply(44).unwrap();
+        assert_eq!(r.windows[&44].applied, Some(60));
+        tag(&mut r, "SplashScreen");
+        r.apply(44).unwrap();
+        assert_eq!(r.windows[&44].applied, None);
+        assert!(!splash_marker("org.unsplash.app"));
     }
 
     #[test]

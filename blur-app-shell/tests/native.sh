@@ -32,17 +32,22 @@ sleep 1
 export DAM_BLUR_TRACE=1
 native="$PWD/build/native/release/cosmic-native-blur"
 echo '{"org.example.Foreground":{"enabled":true,"opacity":75,"strength":10}}' > "$dir/rules.json"
-"$native" --app org.example.Foreground -- python3 tests/window.py Foreground & fg=$!
+"$native" --app org.example.Foreground -- python3 tests/window.py Foreground --splash & fg=$!
 sleep 1
-for opacity in 75 82 off; do
-    if [[ $opacity == off ]];then echo '{}' > "$dir/new"
-    else printf '{"org.example.Foreground":{"enabled":true,"opacity":%s,"strength":10}}' "$opacity" > "$dir/new"
-    fi
-    mv "$dir/new" "$dir/rules.json"
-    sleep .1
-    child=$(pgrep -P "$fg" -x python3)
-    kill -USR1 "$child"
-    sleep .4
+child=$(pgrep -P "$fg" -x python3)
+for opacity in splash 75 82 off; do
+    case "$opacity" in
+        splash) ;; # Same app_id and geometry as the main view, rule already enabled.
+        75) kill -USR2 "$child" ;;
+        82|off)
+            if [[ $opacity == off ]]; then echo '{}' > "$dir/new"
+            else printf '{"org.example.Foreground":{"enabled":true,"opacity":%s,"strength":10}}' "$opacity" > "$dir/new"
+            fi
+            mv "$dir/new" "$dir/rules.json"
+            sleep .1
+            kill -USR1 "$child" ;;
+    esac
+    sleep 1.2
     kill -0 "$fg"
     python3 - "$opacity" <<'PY'
 from PIL import ImageGrab,ImageStat
@@ -51,6 +56,6 @@ im=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("L")
 s=ImageStat.Stat(im.crop((600,330,760,430)))
 v=sys.argv[1]
 print(v,s.mean[0],s.stddev[0])
-assert abs(s.mean[0]-{"75":223,"82":232,"off":255}[v])<2 and s.stddev[0]<3
+assert abs(s.mean[0]-{"splash":255,"75":223,"82":232,"off":255}[v])<2 and s.stddev[0]<3
 PY
 done
