@@ -75,6 +75,20 @@ fn page_range(total: usize, active: usize, capacity: usize) -> std::ops::Range<u
         .min(total.saturating_sub(capacity));
     start..(start + capacity).min(total)
 }
+// Keep titles legible over desktop widgets without tinting the space between cards.
+fn card(active: bool) -> cosmic::theme::Container<'static> {
+    cosmic::theme::Container::custom(move |theme| {
+        let colors = theme.cosmic();
+        let mut style = cosmic::theme::Container::primary(colors, false);
+        style.border.color = if active {
+            colors.accent_color().into()
+        } else {
+            colors.primary_container_divider().into()
+        };
+        style.border.width = if active { 2. } else { 1. };
+        style
+    })
+}
 impl Screen {
     pub(super) fn resize(&mut self, size: (i32, i32)) -> Effect {
         self.size = size;
@@ -162,11 +176,7 @@ impl Screen {
                 .center_x(frame.width)
                 .center_y(frame.height);
             let tab = w::container(w::column([]).spacing(4).push(shot).push(title))
-                .class(if s.active {
-                    cosmic::theme::Container::Card
-                } else {
-                    cosmic::theme::Container::Background
-                })
+                .class(card(s.active))
                 .width(176)
                 .padding(10);
             tabs = tabs.push(
@@ -182,7 +192,11 @@ impl Screen {
         let (cols, width, ph) = self.geometry(list.len());
         let mut grid = w::column([]).spacing(14);
         if list.is_empty() {
-            grid = grid.push(w::text::title3("当前工作区暂无窗口"));
+            grid = grid.push(
+                w::container(w::text::title3("当前工作区暂无窗口"))
+                    .padding([10, 16])
+                    .class(card(false)),
+            );
         }
         for chunk in list.chunks(cols) {
             let mut row = w::row([]).spacing(16);
@@ -213,7 +227,7 @@ impl Screen {
                     w::container(w::column([]).push(title).push(hit))
                         .padding(10)
                         .width(width as f32)
-                        .class(cosmic::theme::Container::Card),
+                        .class(card(false)),
                 );
             }
             grid = grid.push(row);
@@ -227,25 +241,9 @@ impl Screen {
             .spacing(24)
             .push(strip)
             .push(w::scrollable(grid).height(Length::Fill));
-        w::mouse_area(
-            w::container(content)
-                .class(cosmic::theme::Container::custom(|theme| {
-                    let mut color = iced::Color::from(theme.cosmic().background(false).base);
-                    color.a = 0.68;
-                    iced::widget::container::Style {
-                        background: Some(color.into()),
-                        border: iced::Border {
-                            radius: 20.0.into(),
-                            ..Default::default()
-                        },
-                        ..Default::default()
-                    }
-                }))
-                .width(Length::Fill)
-                .height(Length::Fill),
-        )
-        .on_release(Msg::Overview(Input::Reset))
-        .into()
+        w::mouse_area(content.width(Length::Fill).height(Length::Fill))
+            .on_release(Msg::Overview(Input::Reset))
+            .into()
     }
 }
 impl App {
@@ -409,6 +407,17 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cards_stay_opaque_when_theme_transparency_is_enabled() {
+        use iced::widget::container::Catalog;
+        for mut theme in [cosmic::Theme::light(), cosmic::Theme::dark()] {
+            theme.transparent = true;
+            for active in [false, true] {
+                let style = theme.style(&card(active));
+                assert!(matches!(style.background, Some(iced::Background::Color(c)) if c.a == 1.));
+            }
+        }
+    }
     #[test]
     fn bounded_pages_always_include_active() {
         for n in 1..30 {

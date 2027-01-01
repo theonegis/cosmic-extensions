@@ -16,6 +16,11 @@ if [[ ${1:-} != inner ]];then
 fi
 [[ "$HOME" == /tmp/dam-shell-test-* && "$XDG_CONFIG_HOME" == "$HOME/.config" ]]
 export GDK_BACKEND=wayland GIO_USE_VFS=local
+if [[ ${OVERVIEW_LIGHT:-0} == 1 ]]; then
+    mode="$XDG_CONFIG_HOME/cosmic/com.system76.CosmicTheme.Mode/v1"
+    mkdir -p "$mode"
+    echo false >"$mode/is_dark"
+fi
 log=$PWD/cosmic-shell-kit/build
 mkdir -p "$log"
 /usr/bin/cosmic-comp --no-xwayland >"$log/comp.log" 2>&1 & comp=$!
@@ -104,10 +109,10 @@ grep -qx 'input a' "$HOME/search"
 kill -0 "$app"
 python3 - "$log" <<'PY'
 from PIL import Image,ImageChops
-import sys
+import os,sys
 def pic(n):
  return Image.open(sys.argv[1]+'/'+n+'.png').convert('RGB')
-if __import__('os').environ.get('ONLY_OVERVIEW')!='1':
+if os.environ.get('ONLY_OVERVIEW')!='1':
  diff=ImageChops.difference(pic('desktop'),pic('disabled')).getbbox()
  print('desktop',diff)
  assert diff and diff[0]>900 and diff[3]<270
@@ -119,16 +124,32 @@ def edges(scene,x):
  return sum(abs(a-b)>100 for a,b in zip(row,row[1:]))
 assert edges('moved',390)>15 and edges('moved',570)<6
 assert edges('reordered',390)<6 and edges('reordered',570)>15
-assert pic('switched').convert('L').crop((300,315,940,650)).getextrema()[1]<100
-im=pic('overview').convert('L')
+# The nested compositor has a uniform backdrop. Compare with pixels outside
+# the overview surface, both between cards and under the empty-state label.
+overview=pic('overview')
+switched=pic('switched')
+for scene,boxes in [
+    (overview,[(80,100,340,180),(636,260,644,670),(100,700,1180,730)]),
+    (switched,[(300,315,940,650)]),
+]:
+    backdrop=scene.getpixel((0,0))
+    for box in boxes:
+        assert scene.crop(box).getextrema() == tuple((v,v) for v in backdrop),box
+# The workspace and window titles and empty-state message all have a local backing.
+card = overview.getpixel((80,410))
+assert card != overview.getpixel((0,0))
+assert (card[0] > 128) == (os.environ.get('OVERVIEW_LIGHT') == '1')
+assert card == overview.getpixel((550,276)) == overview.getpixel((690,195))
+assert card == switched.getpixel((530,263))
+im=overview.convert('L')
 box=im.crop((0,290,606,704)).point(lambda x:255 if x>244 else 0).getbbox()
 x,y,right,bottom=box
 y+=290
 bottom+=290
 assert right-x>400 and bottom-y>300
 for a,b,dx,dy in [(x,y,1,1),(right-1,y,-1,1),(x,bottom-1,1,-1),(right-1,bottom-1,-1,-1)]:
-    assert im.getpixel((a,b))<100 and im.getpixel((a+12*dx,b))>200
-    assert im.getpixel((a,b+12*dy))>200
+    assert im.getpixel((a,b))==im.getpixel((x-8,y)) and im.getpixel((a+12*dx,b))>244
+    assert im.getpixel((a,b+12*dy))>244
 assert im.getpixel(((x+right)//2,(y+bottom)//2))==255
 # The second window must still have crisp dark and light stripes.
 strip=[im.getpixel((x,365)) for x in range(720,1090)]
