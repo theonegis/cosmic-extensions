@@ -21,6 +21,11 @@ with tempfile.TemporaryDirectory() as directory:
         path.chmod(0o755)
     original = {m[k]:m[k].read_bytes() for k in ('TEMPLATE','WRAPPER','PROFILE','CUSTOM')}
     m['install'](Path('/usr/bin/true'))
+    m['bars'](True)
+    assert m['BARS'].read_bytes() == m['BARS_CONFIG']
+    m['bars'](False)
+    assert not m['BARS'].exists()
+    m['bars'](True)
     policy = {m[k]:m[k].read_bytes() for k in ('PROFILE','CUSTOM','TEMPLATE','WRAPPER','SERVICE','ACTIVE')}
     m['update'](Path('/usr/bin/echo'))
     m['verify']()
@@ -44,6 +49,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert m['BINARY'].read_bytes() == Path('/usr/bin/echo').read_bytes()
     assert all(path.read_bytes() == data for path,data in policy.items())
     m['restore']()
+    assert not m['BARS'].exists()
     assert all(path.read_bytes() == data for path,data in original.items())
     # Clean DAM installations no longer include the older picker wrappers.
     m['install'].__globals__['STATE']=Path(directory)/'clean-install'

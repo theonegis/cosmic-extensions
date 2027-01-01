@@ -21,6 +21,8 @@ ACTIVE = STATE / 'active.json'
 UNIT = 'cosmic-switcher.service'
 BINARY = HOME / '.local/bin/cosmic-switcher'
 SERVICE = HOME / '.config/systemd/user' / UNIT
+BARS = SERVICE.with_suffix('.service.d') / 'frosted-bars.conf'
+BARS_CONFIG = (ROOT / 'data/frosted-bars.conf').read_bytes()
 PROFILE = HOME / shortcuts.PROFILE
 CUSTOM = HOME / '.config/cosmic' / shortcuts.ENTRY
 TEMPLATE = DAM / 'policy/dam-window-picker'
@@ -81,6 +83,23 @@ def update(binary):
     print('Updated', BINARY)
 
 
+def bars(enabled):
+    verify()
+    if BARS.is_symlink() or (BARS.exists() and BARS.read_bytes() != BARS_CONFIG):
+        raise RuntimeError(f'Keep locally edited {BARS}')
+    if BARS.exists() == enabled:
+        return
+    if enabled:
+        put(BARS, BARS_CONFIG)
+    else:
+        # Stop with the original drop-in loaded to restore the saved layout.
+        control('stop', UNIT)
+        BARS.unlink()
+    control('daemon-reload')
+    control('restart', UNIT)
+    verify()
+
+
 def restore():
     backup = Path(json.loads(ACTIVE.read_text())['backup'])
     files = json.loads((backup / 'manifest.json').read_text())
@@ -99,6 +118,8 @@ def restore():
     control('start', 'dam-caps.service', 'dam-keyboards.service')
     if SERVICE.exists():
         control('disable', '--now', UNIT)
+    if BARS.is_file() and not BARS.is_symlink() and BARS.read_bytes() == BARS_CONFIG:
+        BARS.unlink()
     for path in (SERVICE, BINARY):
         path.unlink(missing_ok=True)
     control('daemon-reload')
@@ -155,6 +176,8 @@ def install(binary):
 if __name__ == '__main__':
     if sys.argv[1:] == ['restore']:
         restore()
+    elif sys.argv[1:] in (['bars-on'], ['bars-off']):
+        bars(sys.argv[1] == 'bars-on')
     elif sys.argv[1:] == ['verify']:
         verify()
     elif len(sys.argv) == 3 and sys.argv[1] in ('install', 'update'):
@@ -163,4 +186,4 @@ if __name__ == '__main__':
             sys.exit('请通过 make install 或 make update 安装 Release 构建。')
         (update if sys.argv[1] == 'update' else install)(binary)
     else:
-        sys.exit('Usage: dam.py install BINARY | update BINARY | verify | restore')
+        sys.exit('Usage: dam.py install BINARY | update BINARY | verify | restore | bars-on | bars-off')

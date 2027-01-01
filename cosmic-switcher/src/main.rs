@@ -4,6 +4,7 @@
 mod backend;
 mod desktop_info;
 mod feedback;
+mod frosted_bars;
 mod overview;
 mod overview_bus;
 mod panel;
@@ -168,6 +169,7 @@ struct App {
     overview: Option<overview::Board>,
     overview_bus: Option<zbus::Connection>,
     spaces: Vec<overview::Space>,
+    bars: frosted_bars::Controller,
     capturing: backend::CaptureFilter,
     thumbnails: HashMap<overview::SpaceId, backend::CaptureImage>,
     ready: bool,
@@ -620,10 +622,15 @@ impl Application for App {
                     self.conn = Some(Connection::from_backend(backend));
                 }
                 match event {
-                    OutputEvent::Created(info) => self.outputs.push((
-                        out,
-                        info.and_then(|i| i.logical_size).unwrap_or((1024, 768)),
-                    )),
+                    OutputEvent::Created(info) => {
+                        self.outputs.push((
+                            out,
+                            info.and_then(|i| i.logical_size).unwrap_or((1024, 768)),
+                        ));
+                        if self.ready {
+                            self.sync_bars();
+                        }
+                    }
                     OutputEvent::InfoUpdate(info) => {
                         if let Some(size) = info.logical_size {
                             if let Some(entry) = self.outputs.iter_mut().find(|(o, _)| *o == out) {
@@ -650,6 +657,9 @@ impl Application for App {
                     }
                     OutputEvent::Removed => {
                         self.outputs.retain(|(o, _)| *o != out);
+                        if self.ready {
+                            self.sync_bars();
+                        }
                         if self
                             .overview
                             .as_ref()
@@ -680,6 +690,7 @@ impl Application for App {
             Msg::Platform(_) => {}
             Msg::Ready => {
                 self.ready = true;
+                self.sync_bars();
                 log::info!("Ready with {} windows", self.windows.len());
                 return Task::batch(
                     std::mem::take(&mut self.pending)
@@ -687,7 +698,20 @@ impl Application for App {
                         .map(|a| self.request(a)),
                 );
             }
-            Msg::Backend(evt) => return self.backend(evt),
+            Msg::Backend(evt) => {
+                let changed = matches!(
+                    evt,
+                    Event::Spaces(_)
+                        | Event::NewToplevel(..)
+                        | Event::UpdateToplevel(..)
+                        | Event::CloseToplevel(_)
+                );
+                let task = self.backend(evt);
+                if changed && self.ready {
+                    self.sync_bars();
+                }
+                return task;
+            }
             Msg::Icons(generation, icons) => {
                 if generation == self.icon_generation {
                     self.icons = icons;
@@ -901,6 +925,13 @@ impl Application for App {
 
 fn main() -> iced::Result {
     env_logger::init();
+    if std::env::args_os().skip(1).eq(["--restore-bars"]) {
+        if let Err(err) = frosted_bars::restore() {
+            eprintln!("Restore panel layout: {err}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     cosmic::app::run_single_instance::<App>(
         cosmic::app::Settings::default()
             .no_main_window(true)

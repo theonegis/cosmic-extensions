@@ -35,7 +35,7 @@ Super+E 调用官方 Bennu 文件管理器。DAM 不再构建 Bennu，桌面图�
 | [COSMIC Search Light](cosmic-search-light/) | 按 `Alt + Space` 唤醒常驻搜索面板。根据近期搜索频率动态推荐应用，默认最多显示 7 个，单击即可启动，按 Tab 可调整数量。支持搜索应用、设置和文件，计算或运行命令。单按 Super 和 Super+/ 已禁用。 |
 | [监视器和系统设置图标](cosmic-dam/backend/#系统监视器的应用图标) | 配合 Colloid-Tabler，监视器应用列表用彩色图标，面板和程序坞的小部件设置用单色线框。只在监视器启动时读取应用元数据。 |
 | [COSMIC Icon Fix](cosmic-icon-fix/) | 修复工作区预览、应用切换与窗口切换中的通用齿轮图标。工作区总览保留 12 像素圆角，修复大窗口预览只显示磨砂背景的问题。兼容 Unite App Icons，由 DAM 维护。 |
-| [COSMIC Switcher](cosmic-switcher/) | 用 `Super + Tab` 按应用切换，或用 `Alt + Tab` 跨显示器和工作区查看窗口。实时预览在固定底板内等比居中，支持 DAM 服务管理。 |
+| [COSMIC Switcher](cosmic-switcher/) | 用 `Super + Tab` 按应用切换，或用 `Alt + Tab` 跨显示器和工作区查看窗口。实时预览在固定底板内等比居中。可选[最大化贴边磨砂](cosmic-switcher/#最大化贴边磨砂)，保留顶部贴边和 Dock 铺满布局。支持 DAM 服务管理。 |
 | [COSMIC Window State](cosmic-window-state/) | 复用切换器记忆最大化状态。贴边尺寸由系统与应用协商。 |
 | [COSMIC Shell Kit](cosmic-shell-kit/) | 独立网络、电池、通知横幅、通知中心、应用库与工作区按钮。音频、蓝牙、电源、平铺复用系统小程序和专用 Tabler 图标目录。DAM 检查客户端依赖。 |
 | [COSMIC Tabler Icons](cosmic-tabler-icons/) | 仅在顶栏使用 Tabler 线性图标，动态显示信号、电量、充电、天气和通知状态。 |

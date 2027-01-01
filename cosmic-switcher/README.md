@@ -23,6 +23,14 @@ Alt+Tab 中每个窗口都有同样大小的 16∶9 圆角底板。预览图按�
 
 常驻进程同时处理[最大化状态记忆](../cosmic-window-state/)，无需额外服务。
 
+## 最大化贴边磨砂
+
+单屏使用原版 COSMIC 顶栏和 Dock 时，可以让最大化窗口上方的顶栏贴边、底部 Dock 铺满，同时保留系统主题的磨砂和各自的不透明度。先在系统主题中开启面板磨砂。进入 `cosmic-switcher`，已安装的用户执行 `make update` 后运行 `make bars-on`，首次安装则先执行 `make install`。用 `make bars-off` 恢复系统默认处理方式。这些开关只重启 Switcher。
+
+- 通过用户服务配置 `cosmic-switcher.service.d/frosted-bars.conf` 启用。Switcher 复用已有窗口和工作区事件。当前工作区存在未最小化的最大化窗口时切换为贴边布局，最后一个这样的窗口还原、最小化或关闭时恢复悬浮。切换工作区时重新判断。
+- 适用于已配置 `keep_style_on_maximize` 的常显顶部 Panel 和底部 Dock。COSMIC 的「最大化时保留样式」负责保留磨砂，扩展按顺序临时调整两栏的边距、贴边间距、圆角和铺满设置。主题色、透明度、组件列表和快捷键保持原样。布局过渡可能稍有错开。
+- 多屏共用面板配置时无法逐屏调整，检测到多个输出会交还系统处理。调整悬浮边距或圆角前建议先退出最大化。临时接管的原值保存在 `$XDG_CONFIG_HOME/cosmic-switcher/{Panel,Dock}.json`，默认位于 `~/.config` 下。服务停止时自动恢复，异常中断后可在服务停止状态下执行 `~/.local/bin/cosmic-switcher --restore-bars`。
+
 ## 本机 DAM 接入
 
 当前机器使用支持 ALT_HOLD 的 Desktop Appearance Manager 和 input-remapper。安装前需已有匹配的 DAM 配置和启动脚本。下列命令在项目根目录执行。

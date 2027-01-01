@@ -1,4 +1,4 @@
-.PHONY: build release test install update verify restore
+.PHONY: build release test install update verify restore bars-on bars-off
 build:
 	./scripts/build build --locked
 release:
@@ -7,6 +7,8 @@ test:
 	./scripts/build test --locked
 install update: release
 	python3 -B scripts/dam.py $@ target/release/cosmic-switcher
+bars-on bars-off:
+	python3 -B scripts/dam.py $@
 verify:
 	python3 -B scripts/dam.py verify
 restore:
