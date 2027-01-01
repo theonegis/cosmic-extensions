@@ -38,6 +38,7 @@ struct membership {
 };
 struct window {
     int known, fullscreen, pending, sticky, minimized;
+    int maximized, was_maximized;
     struct space *origin, *destination;
     struct wl_list memberships;
     struct wl_list link;
@@ -45,7 +46,7 @@ struct window {
     struct zcosmic_toplevel_handle_v1 *cosmic;
 };
 static struct wl_list windows;
-static int can_activate, can_minimize;
+static int can_activate, can_minimize, can_maximize;
 static struct window *focused;
 
 // Toplevel v3 can announce more than one workspace for the same window.
@@ -114,6 +115,17 @@ static struct space *empty_tail(struct space *from) {
     return last;
 }
 
+static void track_fullscreen(struct window *w, int full, int maximized) {
+    // COSMIC omits fullscreen and maximized flags while minimized.
+    if (w->minimized) return;
+    if (full!=w->fullscreen) {
+        if (full) w->was_maximized=w->maximized;
+        w->fullscreen=full;
+        w->pending=full || w->destination!=NULL;
+    }
+    if (!full) w->maximized=maximized;
+}
+
 // Use workspace identities, not indices: dynamic desktops can disappear and
 // renumber while a window is fullscreen. Reserve the destination until the
 // compositor publishes the move, so simultaneous requests never share it.
@@ -148,6 +160,10 @@ static void arrange_fullscreen(void) {
         }
         w->pending=0;
         zcosmic_toplevel_manager_v1_move_to_ext_workspace(manager,w->cosmic,to->handle,output);
+        // Moving a window drops the maximized state COSMIC just restored.
+        // Requests on the same connection run in order, before activation.
+        if (!w->fullscreen && w->was_maximized && can_maximize)
+            zcosmic_toplevel_manager_v1_set_maximized(manager,w->cosmic);
         if (w==focused && from->active)
             zcosmic_toplevel_manager_v1_activate(manager,w->cosmic,seat);
     }
@@ -228,6 +244,25 @@ static int check_cycle(void) {
     w[2].destination=&tail;
     if (empty_tail(&a)) return 1;
     w[2].destination=NULL;
+    // A fullscreen update, focus change or temporary minimization must
+    // never replace the state saved for this window at entry.
+    track_fullscreen(&w[2],0,1);
+    track_fullscreen(&w[2],1,0);
+    if (!w[2].pending || !w[2].was_maximized) return 1;
+    w[2].destination=&tail;
+    w[2].pending=0;
+    w[2].minimized=1;
+    track_fullscreen(&w[2],0,0);
+    if (!w[2].fullscreen || w[2].pending) return 1;
+    w[2].minimized=0;
+    track_fullscreen(&w[2],1,0);
+    track_fullscreen(&w[2],0,0);
+    if (!w[2].pending || !w[2].was_maximized) return 1;
+    w[2].destination=NULL;
+    track_fullscreen(&w[2],1,0);
+    if (w[2].was_maximized) return 1;
+    track_fullscreen(&w[2],0,0);
+    if (w[2].pending) return 1;
     enter(&w[1],tail.handle);
     if (empty_tail(&a)) return 1;
     wl_list_remove(&tail.link);
@@ -294,9 +329,10 @@ static int event(const void *ctx, void *target, uint32_t op,
         watch(w->cosmic,w);
     } else if (target==manager && !strcmp(msg->name,"capabilities")) {
         uint32_t *value;
-        can_activate=can_minimize=0;
+        can_activate=can_minimize=can_maximize=0;
         wl_array_for_each(value,args[0].a) {
             if (*value==ZCOSMIC_TOPLEVEL_MANAGER_V1_ZCOSMIC_TOPLELEVEL_MANAGEMENT_CAPABILITIES_V1_ACTIVATE) can_activate=1;
+            if (*value==ZCOSMIC_TOPLEVEL_MANAGER_V1_ZCOSMIC_TOPLELEVEL_MANAGEMENT_CAPABILITIES_V1_MAXIMIZE) can_maximize=1;
             if (*value==ZCOSMIC_TOPLEVEL_MANAGER_V1_ZCOSMIC_TOPLELEVEL_MANAGEMENT_CAPABILITIES_V1_MINIMIZE) can_minimize=1;
         }
     } else if (w && !strcmp(msg->name,"ext_workspace_enter")) {
@@ -314,19 +350,16 @@ static int event(const void *ctx, void *target, uint32_t op,
         w->known=1;
         if (focused==w) focused=NULL;
         uint32_t *value;
-        int full=0;
+        int full=0, maximized=0;
         w->sticky=w->minimized=0;
         wl_array_for_each(value,args[0].a) {
             if (*value==ZCOSMIC_TOPLEVEL_HANDLE_V1_STATE_ACTIVATED) focused=w;
+            if (*value==ZCOSMIC_TOPLEVEL_HANDLE_V1_STATE_MAXIMIZED) maximized=1;
             if (*value==ZCOSMIC_TOPLEVEL_HANDLE_V1_STATE_FULLSCREEN) full=1;
             if (*value==ZCOSMIC_TOPLEVEL_HANDLE_V1_STATE_STICKY) w->sticky=1;
             if (*value==ZCOSMIC_TOPLEVEL_HANDLE_V1_STATE_MINIMIZED) w->minimized=1;
         }
-        // COSMIC temporarily omits fullscreen while minimized.
-        if (!w->minimized && full!=w->fullscreen) {
-            w->fullscreen=full;
-            w->pending=full || w->destination!=NULL;
-        }
+        track_fullscreen(w,full,maximized);
     }
     return 0;
 }
