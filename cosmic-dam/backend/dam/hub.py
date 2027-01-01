@@ -6,7 +6,7 @@ from . import system, policy, widgets, shortcuts, native_blur
 from .engine import Manager, FAMILIES, put
 
 PATCH_GROUPS = {
-    '其他 COSMIC 组件': ('panel','files','notifications','tabler'),
+    '其他 COSMIC 组件': ('panel','files','notifications'),
     '应用适配': ('wps-ui',),
 }
 PATCHES = {key: group for group, keys in PATCH_GROUPS.items() for key in keys}

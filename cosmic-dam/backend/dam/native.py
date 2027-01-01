@@ -60,18 +60,6 @@ def summary(home):
                 rows[label] = features(data.get('features'))
         except (OSError,IndexError,KeyError,AttributeError,sp.SubprocessError):
             pass
-    tabler = lib/'cosmic-tabler-icons'
-    if tabler.is_dir():
-        data = read(tabler/'ready.json')
-        rows['通知历史'] = pending
-        try:
-            version = sp.check_output(['/usr/bin/dpkg-query','-W','-f=${Version} ${source:Version}',
-                                       'cosmic-applets'],text=True,timeout=5).split()
-            s = (tabler/'cosmic-applets').stat()
-            if data.get('package')==version and data.get('stamp')==[s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns]:
-                rows['通知历史'] = features(data.get('history'))+'，保留顶栏图标'
-        except (OSError,sp.SubprocessError):
-            pass
     wps = lib/'wps-xwayland/maintenance/maintain.py'
     if wps.is_file():
         label = 'WPS 选项与光标'
@@ -82,6 +70,8 @@ def summary(home):
         except (OSError, sp.SubprocessError):
             pass
     for label, marker, entry, binary, flags in (
+        ('顶栏网络、电池和通知中心','enabled','cosmic-shell-kit',lib/'cosmic-tabler-icons/launch',
+         ('disable-cosmic-shell-kit',)),
         ('工作区总览','overview','cosmic-workspaces',home/'.local/bin/cosmic-switcher',('disable-cosmic-icon-fix',)),
         ('桌面图标','desktop','cosmic-files-applet',lib/'cosmic-shell-kit/cosmic-overlays',
          ('disable-cosmic-quicklook','disable-cosmic-desktop-icons')),

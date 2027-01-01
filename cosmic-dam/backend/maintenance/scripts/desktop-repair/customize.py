@@ -1,8 +1,6 @@
 from pathlib import Path
 import json,hashlib
-import sys
-hist=sys.argv[1:]==['history']
-root,=Path('.').glob('cosmic-applets-*/' if hist else 'cosmic-notifications-*/')
+root,=Path('.').glob('cosmic-notifications-*/')
 report=Path('features.json')
 report.unlink(missing_ok=True)
 marker=Path('all-native')
@@ -25,15 +23,14 @@ def change(name,feature,changes):
  features[feature]='apply' if s!=before else 'upstream'
  if s!=before: pending[p]=s
 
-body='rich_text('+('markup::' if hist else '')+'html_to_spans(&n.body))'
-app='cosmic-applet-notifications/src/lib.rs' if hist else 'src/app.rs'
-suffix='' if hist else '.size(12.0)'
+body='rich_text(html_to_spans(&n.body))'
+app='src/app.rs'
+suffix='.size(12.0)'
 if (root/app).read_text().count(body)!=1:
  raise ValueError('Unknown notification body')
 change(app,'body',[(body+suffix,body+'.font(cosmic::font::default())'+suffix)])
-if not hist:
- change(app,'popup',[('radius_xs()', 'radius_s()'),('rad_xs','rad_s')])
-target=('vendor/' if hist else '')+'cosmic-notifications-util/src/markup.rs'
+change(app,'popup',[('radius_xs()', 'radius_s()'),('rad_xs','rad_s')])
+target='cosmic-notifications-util/src/markup.rs'
 changes=[('Color, Font,','Color,'),('let mut font = Font::default();','''let mut font = cosmic::font::default();
         if content.chars().next().is_some_and(is_han) {
             font.family = cosmic::iced::font::Family::Name("OPPO Sans");
@@ -67,9 +64,8 @@ elif font in mark:
 else:
  raise ValueError('Unknown notification span font')
 change(target,'han',[(font,new),*changes[2:]])
-if not hist:
- change('vendor/libcosmic/src/theme/style/iced.rs','button',[('Button::Card => corner_radii.radius_xs','Button::Card => corner_radii.radius_s')])
- change('vendor/libcosmic/src/widget/cards.rs','cards',[('radius_xs','radius_s')])
+change('vendor/libcosmic/src/theme/style/iced.rs','button',[('Button::Card => corner_radii.radius_xs','Button::Card => corner_radii.radius_s')])
+change('vendor/libcosmic/src/widget/cards.rs','cards',[('radius_xs','radius_s')])
 
 # Validate every source shape before writing to the disposable build tree.
 for p,s in pending.items():

@@ -21,7 +21,6 @@ class WeatherRelease(unittest.TestCase):
         self.debug.parent.mkdir(parents=True)
         self.staged.parent.mkdir()
         shutil.copy('/usr/bin/false', self.debug)
-        shutil.copy('/usr/bin/true', self.staged.with_name('cosmic-applets'))
         self.env = dict(os.environ, PATH=f'{self.root}:/usr/bin:/bin',
                         CARGO_TARGET_DIR=str(self.root/'shared'), JOBS='3')
 

@@ -20,6 +20,10 @@ case "$program" in
                             export XDG_DATA_DIRS="$kit:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
                             exec "/usr/bin/$program" "$@"
                         fi ;;
+                    cosmic-applet-network|cosmic-applet-battery)
+                        if [[ -x "$HOME/.local/bin/cosmic-shell-kit" ]]; then
+                            exec "$HOME/.local/bin/cosmic-shell-kit" "${program#cosmic-applet-}"
+                        fi ;;
                     cosmic-applet-notifications)
                         if [[ -x "$HOME/.local/bin/cosmic-shell-kit" && -n ${COSMIC_NOTIFICATIONS:-} ]]; then
                             exec "$HOME/.local/bin/cosmic-shell-kit" notifications
@@ -32,11 +36,6 @@ case "$program" in
                             esac
                         fi ;;
                 esac
-            fi
-            export COSMIC_TABLER_MANAGED=1
-            if /usr/bin/python3 -B "$base/maintenance/maintain.py" --valid; then
-                shopt -s execfail
-                exec -a "$program" "$base/cosmic-applets" "$@" || :
             fi
         fi
         # Never resolve a second customization from ~/.local/bin on failure.

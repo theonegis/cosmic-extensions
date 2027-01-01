@@ -4,8 +4,6 @@ FCITX = ('fcitx5', 'fcitx5-modules:amd64', 'libfcitx5core7:amd64',
 RECIPES = {
     'cosmic-local-build@drag': (('libinput10:amd64', 'cosmic-comp'),
         '%h/.local/lib/cosmic-local-build/build drag'),
-    'cosmic-local-build@tabler': (('cosmic-applets',),
-        '/usr/bin/python3 -B %h/.local/lib/cosmic-tabler-icons/maintenance/maintain.py'),
     'cosmic-local-build@files': (('cosmic-files',),
         '/bin/sh %h/.local/lib/desktop-appearance-manager/maintain-files'),
     'desktop-repair@wechat': (('wechat', 'fonts-noto-color-emoji', 'libfontconfig1:amd64'),
@@ -26,6 +24,7 @@ RECIPES = {
         '/usr/bin/python3 -B %h/.local/lib/wps-xwayland/maintenance/maintain.py'),
     'cosmic-local-build@clients': (('libgtk-4-1:amd64', 'libglib2.0-0t64:amd64',
         'libwayland-client0:amd64', 'libxkbcommon0:amd64', 'libpng16-16t64:amd64',
+        'network-manager', 'upower', 'system76-power', 'cosmic-settings-daemon', 'cosmic-applets',
         'libgbm1:amd64', 'libinput10:amd64', 'libudev1:amd64', 'libc6:amd64'),
         '/usr/bin/python3 -B -m dam.clients'),
 }

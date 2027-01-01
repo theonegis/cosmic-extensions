@@ -40,6 +40,8 @@ def linked(path):
 def build(project, name, local, stage):
     folder = project.name
     check = ['git','status','--porcelain','--',folder]
+    if folder == 'cosmic-shell-kit':
+        check.append('cosmic-tabler-icons')
     if folder == 'cosmic-tabler-icons':
         check.append('cosmic-weather')
     if subprocess.check_output(check, cwd=project.parent).strip():

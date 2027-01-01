@@ -6,21 +6,16 @@ import xml.etree.ElementTree as ET
 root=Path(__file__).resolve().parent
 os.chdir(root)
 assets=Path('assets')
-assets.mkdir(exist_ok=True)
-upstream=Path('build/package')
-if upstream.exists():
-    shutil.copyfile(upstream/'LICENSE', assets/'LICENSE')
+build=Path(sys.argv[2]) if sys.argv[1:2]==['--shell-kit'] else Path('build')
 
 def svg(name):
     file=assets/(name+'.svg')
-    if not file.exists():
-        shutil.copyfile(upstream/'icons/outline'/file.name,file)
     return file.read_text().replace('stroke-width="2"', 'stroke-width="1.9"')
 
 def extra(name, body):
     return svg(name).replace('</svg>', body+'</svg>')
 
-out=Path('build/icons')
+out=build/'icons'
 out.mkdir(parents=True,exist_ok=True)
 mapping={}
 def add(key, art):
@@ -94,7 +89,7 @@ for condition, icon in {
         add('weather-'+condition+'-night-symbolic',icon)
 
 def module(dest,weather):
-    lines=['fn topbar_icon(name: &str) -> cosmic::widget::icon::Handle {',
+    lines=['pub(crate) fn topbar_icon(name: &str) -> cosmic::widget::icon::Handle {',
            '    use cosmic::widget::icon;', '    let bytes: &[u8] = match name {']
     for name in sorted(mapping):
         if name.startswith('weather-') == weather:
@@ -104,7 +99,9 @@ def module(dest,weather):
             '    handle.symbolic = true;', '    handle','}']
     dest.write_text('\n'.join(lines)+'\n')
 
-module(Path('build/tabler.rs'),False)
+if '--shell-kit' in sys.argv:
+    module(build/'tabler.rs',False)
+    sys.exit(0)
 if '--applets-only' in sys.argv:
     sys.exit(0)
 w=Path('build/weather')

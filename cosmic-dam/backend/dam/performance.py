@@ -90,8 +90,6 @@ def configs():
     for key,cmd in BUILD.items():
         if key.endswith(('@comp','@files','@panel')) and not (UNITS/(key+'.service.d/auto.conf')).is_file():
             continue
-        if key.endswith('@tabler') and not (UNITS/(key+'.service.d/tabler.conf')).is_file():
-            continue
         yield key+'.service',build_options(cmd,lock,cpus)
     for k,(delay,period) in TIMER.items():
         yield k+'.timer',timer(delay,period)

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
+mod control;
+mod network;
 mod notify;
+mod power;
 use cosmic::{
     Element,
     app::{Core, Task},
@@ -13,6 +16,11 @@ use std::{collections::HashSet, process::Command as Child};
 #[derive(Clone, Debug)]
 enum Msg {
     Open,
+    Battery(power::Power),
+    PowerReady(tokio::sync::mpsc::Sender<Option<power::Action>>),
+    PowerAction(power::Action),
+    Network(network::Event),
+    Failure(Option<&'static str>),
     Close(Id),
     Surface(cosmic::surface::Action),
     New(Notice),
@@ -32,10 +40,16 @@ enum Mode {
     Notifications,
     Workspaces,
     Grid,
+    Battery,
+    Network,
 }
 #[derive(Default)]
 struct App {
     core: Core,
+    power: power::View,
+    power_tx: Option<tokio::sync::mpsc::Sender<Option<power::Action>>>,
+    network: network::View,
+    error: Option<&'static str>,
     mode: Mode,
     popup: Option<Id>,
     history: Vec<Notice>,
@@ -68,6 +82,8 @@ impl cosmic::Application for App {
     fn init(core: Core, _: ()) -> (Self, Task<Msg>) {
         let mode = match std::env::args().nth(1).as_deref() {
             Some("overview") => Mode::Workspaces,
+            Some("network") => Mode::Network,
+            Some("battery") => Mode::Battery,
             Some("grid") => Mode::Grid,
             _ => Mode::Notifications,
         };
@@ -81,6 +97,12 @@ impl cosmic::Application for App {
         )
     }
     fn subscription(&self) -> Subscription<Msg> {
+        if self.mode == Mode::Network {
+            return Subscription::run(control::network_events);
+        }
+        if self.mode == Mode::Battery {
+            return Subscription::run(control::power_events);
+        }
         if self.mode == Mode::Notifications {
             Subscription::run(notify::watch)
         } else {
@@ -92,6 +114,20 @@ impl cosmic::Application for App {
     }
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
+            Msg::Battery(p) => self.power.data = p,
+            Msg::PowerReady(tx) => {
+                self.power_tx = Some(tx);
+                self.error = None;
+            }
+            Msg::PowerAction(a) => self.power_action(a),
+            Msg::Network(e) => {
+                let cancel = self.popup.is_none() && matches!(e, network::Event::Ask(..));
+                self.network.update(e, &mut self.error);
+                if cancel {
+                    self.network.close();
+                }
+            }
+            Msg::Failure(s) => self.error = s,
             Msg::Surface(a) => {
                 return cosmic::task::message(cosmic::Action::Cosmic(
                     cosmic::app::Action::Surface(a),
@@ -100,16 +136,23 @@ impl cosmic::Application for App {
             Msg::Close(id) => {
                 if self.popup == Some(id) {
                     self.popup = None;
+                    self.end_drag();
+                    self.network.close();
                     self.expanded.clear()
                 }
             }
             Msg::Open => match self.mode {
                 Mode::Workspaces => launch("cosmic-workspaces", &[]),
                 Mode::Grid => launch("cosmic-app-library", &[]),
-                Mode::Notifications => {
+                Mode::Network | Mode::Battery | Mode::Notifications => {
                     if let Some(id) = self.popup {
+                        let _ = self.update(Msg::Close(id));
                         return self.update(Msg::Surface(destroy_popup(id)));
                     } else {
+                        if let Some(tx) = &self.power_tx {
+                            let _ = tx.try_send(None);
+                        }
+                        self.network.scan();
                         return self.update(Msg::Surface(app_popup::<Self>(
                             |_| Default::default(),
                             |app| {
@@ -162,7 +205,14 @@ impl cosmic::Application for App {
                 }
             }
             Msg::Settings => {
-                launch("cosmic-settings", &["notifications"]);
+                launch(
+                    "cosmic-settings",
+                    &[match self.mode {
+                        Mode::Network => "network",
+                        Mode::Battery => "power",
+                        _ => "notifications",
+                    }],
+                );
                 if self.popup.is_some() {
                     return self.update(Msg::Open);
                 }
@@ -179,6 +229,25 @@ impl cosmic::Application for App {
         Task::none()
     }
     fn view(&self) -> Element<'_, Msg> {
+        if matches!(self.mode, Mode::Battery | Mode::Network) {
+            let a = &self.core.applet;
+            let icon = if self.mode == Mode::Network {
+                control::art(self.network.icon())
+            } else {
+                control::art(&self.power.data.icon())
+            };
+            if self.mode == Mode::Battery
+                && let Some(percent) = self.percent()
+            {
+                let row = w::row([])
+                    .align_y(Alignment::Center)
+                    .spacing(4)
+                    .push(w::icon(icon).size(a.suggested_size(true).0))
+                    .push(a.text(percent));
+                return a.button_from_element(row, true).on_press(Msg::Open).into();
+            }
+            return a.icon_button_from_handle(icon).on_press(Msg::Open).into();
+        }
         macro_rules! svg {
             ($n:literal) => {
                 include_bytes!(concat!("../../cosmic-tabler-icons/assets/", $n, ".svg")).as_slice()
@@ -211,6 +280,12 @@ impl App {
         }
     }
     fn content(&self) -> Element<'_, Msg> {
+        if self.mode == Mode::Battery {
+            return self.battery_content();
+        }
+        if self.mode == Mode::Network {
+            return self.network.content(self.error);
+        }
         let header = w::row([])
             .align_y(Alignment::Center)
             .push(text::title3("通知中心").width(Length::Fill))

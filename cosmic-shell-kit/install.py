@@ -13,14 +13,14 @@ import deploy
 from dam.engine import put, digest
 from dam.clients import linked
 
-def install(home, binary, enable):
+def install(home, binary, enable, panel_only=False):
     local = home/'.local'
     kit = local/'lib/cosmic-shell-kit'
     target = local/'bin/cosmic-shell-kit'
     existing = local/'lib/cosmic-tabler-icons/launch'
     client = local/'lib/desktop-appearance-manager/dam/clients.py'
-    changes = [(existing, T/'launch', '2393906a82b02b5e8497e38f65a686809f82e34bae24e7d09c56ac2a5ead4a0c'),
-               (client, B/'cosmic-dam/backend/dam/clients.py', '04e960254716beeeab14c65f98e832307a3750ee7e6ea7e258065d1c20e337f1')]
+    changes = [(existing, T/'launch', 'd5e5917a8912ba7994f9f89fbec11fcebe9c61b8654eb227403916ac3a89f0fa'),
+               (client, B/'cosmic-dam/backend/dam/clients.py', '9e7a7c84eb71b000fbc1c9e667ef52a1adce73d58a82cd4ab8d03d77f2fa3429')]
     if kit.is_symlink() or target.is_symlink() or (target.exists() and not (kit/'managed').exists()):
         raise ValueError('安装路径已被占用')
     for path, source, previous in changes:
@@ -32,7 +32,8 @@ def install(home, binary, enable):
     if 'status/symbolic' not in theme.read_text():
         raise ValueError('需要安装 Colloid-Tabler')
     subprocess.run(['/usr/bin/python3','-B',T/'generate.py','--applets-only'],check=True)
-    deploy.stage(kit,put)
+    if not panel_only:
+        deploy.stage(kit,put)
     put(target,binary.read_bytes(),0o755)
     put(kit/'managed',b'shell-kit-v1\n',0o644)
     # Mirror the existing index to keep all other icon contexts intact.
@@ -54,5 +55,6 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('--binary',type=Path,default=ROOT/'target/release/cosmic-shell-kit')
     parser.add_argument('--enable-panel',action='store_true')
+    parser.add_argument('--panel-only',action='store_true',help='只更新顶栏，跳过工作区和桌面构建')
     args=parser.parse_args()
-    install(Path.home(),args.binary,args.enable_panel)
+    install(Path.home(),args.binary,args.enable_panel,args.panel_only)

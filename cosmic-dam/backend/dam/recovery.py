@@ -65,7 +65,6 @@ SYSTEM = ['/etc/greetd/cosmic-greeter.toml','/etc/cosmic/com.system76.CosmicComp
 RECEIPTS = {f'{LIB}/cosmic-auto-build/{key}.json':f'{LIB}/{folder}/cosmic-{key}' for key,folder in
             [('comp','blur-app-shell'),('panel','cosmic-panel-ime'),
              ('files','cosmic-quicklook')]}
-RECEIPTS[LIB+'/cosmic-tabler-icons/ready.json'] = LIB+'/cosmic-tabler-icons/cosmic-applets'
 
 
 # Earlier manual snapshots may include these two files and disabled switches.

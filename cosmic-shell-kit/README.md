@@ -4,7 +4,10 @@
 
 - 通知中心通过面板分配的专用连接接收通知，按应用折叠，支持展开、调用动作、单条或按组清除、全部清除和勿扰设置。最近 100 条记录只保存在内存中。应用名和正文显示为纯文本，不加载外部图片。每条至多显示两个附加按钮。系统仍负责接收通知和弹出横幅，现有横幅字体适配仍然有效。
 - 应用库和工作区按钮继续调用当前用户的 `cosmic-app-library` 与 `cosmic-workspaces` 入口。
-- 音频、蓝牙、电源菜单和平铺直接运行系统原版。仅为这四个进程优先加载专用的 Colloid-Tabler 图标目录。电池充电状态和网络扫描逻辑仍依赖现有组件，因此保留它们的构建和维护。天气、输入法和 Status Hub 不变。
+- 音频、蓝牙、电源菜单和平铺直接运行系统原版。仅为这四个进程优先加载专用的 Colloid-Tabler 图标目录。天气、输入法和 Status Hub 不变。
+- 网络通过 NetworkManager 读取当前连接、信号、地址和速率。支持无线网络、已保存连接、VPN、飞行模式和网络设置入口。350 毫秒内的接入点变化合并刷新。认证请求限于选中的连接，关闭弹窗会清除输入，旧式 WEP 和 OWE 网络请在系统设置中配置。
+- 电池通过 UPower 判断外接电源、充电和剩余时间。沿用原小程序的 `show_percentage` 设置。根据本机服务显示电源模式、充电上限、屏幕亮度和键盘背光。亮度在松开滑块时提交。没有独显进程列表。
+- 两个模式使用同一 Release 二进制。面板按原有 ID 分别启动，维持间距、顺序和各自的弹窗。图标在编译时嵌入，不依赖下载的源码包。
 
 ## 部署到已配置的桌面
 
@@ -15,7 +18,7 @@ cargo build --release --locked
 python3 -B install.py --enable-panel
 ```
 
-安装器核对已知的启动脚本和 DAM 客户端维护文件，遇到本地改动则保留并停止。已安装程序的缺库修复由 DAM 负责。不传 `--enable-panel` 时仅安装文件，不改变启用状态。顶栏在下一次启动时加载，不重启当前面板，不修改面板条目、桌面显示设置或快捷键。要暂时使用原组件，创建 `~/.config/disable-cosmic-shell-kit` 后重新登录。移除此文件可重新启用。
+已有部署仅升级顶栏时可用 `python3 -B install.py --panel-only`。安装器核对已知的启动脚本和 DAM 客户端维护文件，遇到本地改动则保留并停止。已安装程序的缺库修复由 DAM 负责。不传 `--enable-panel` 时仅安装文件，不改变启用状态。顶栏在下一次启动时加载，不重启当前面板，不修改面板条目、桌面显示设置或快捷键。要暂时使用原组件，创建 `~/.config/disable-cosmic-shell-kit` 后重新登录。移除此文件可重新启用。
 
 ## 接管工作区预览与桌面图标
 
@@ -39,10 +42,15 @@ python3 -B enable.py
 
 ```sh
 cargo test --release --locked
-XDG_CONFIG_HOME=$(mktemp -d /tmp/dam-shell-test-XXXXXXXX) dbus-run-session -- cargo test --release --locked -- --ignored
+XDG_CONFIG_HOME=$(mktemp -d /tmp/dam-shell-test-XXXXXXXX) dbus-run-session -- cargo test --release --locked panel_connection -- --ignored
 bash tests/nested.sh
 ```
 
 第二条使用私有 D-Bus 和模拟的面板连接验证通知传输。第三条需要上方安装步骤生成的 SVG、三个项目的 Release 构建、Xvfb、libXtst、Pillow、strace 和可启动嵌套会话的 cosmic-comp。测试在临时用户目录内检查图标显隐、文件重命名、工作区预览的清晰度和四角、拖放、四种系统组件实际加载的图标路径，以及两个按钮的启动。日志和测试截图保存在忽略的 build 目录中。该测试不向正在运行的桌面注入输入，也不替代真实登录后的面板联调。
 
 代码采用 GPL-3.0-only。图标来源和授权见 [Tabler 许可](../cosmic-tabler-icons/assets/LICENSE)。
+
+
+## 顶栏回归测试
+
+在本目录运行 `cargo test --locked --release`。已登录 COSMIC 时可用 `cargo test --locked --release host_read -- --ignored` 核对系统接口，不切换网络或电源状态。构建 Release 后运行 `tests/controls.sh`，通过 Xvfb、独立会话总线和临时用户目录启动嵌套桌面，验证两个图标绘制及菜单开合。测试需要 XTest、Pillow、xwininfo 和本机网络服务。打开网络菜单可能触发无线扫描。

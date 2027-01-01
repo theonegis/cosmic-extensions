@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")"
-./maintain.py --stage
+cargo build --manifest-path ../cosmic-shell-kit/Cargo.toml --locked --release
 mkdir -p build
 python3 generate.py
 python3 check.py
