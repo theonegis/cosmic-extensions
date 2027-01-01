@@ -13,6 +13,7 @@ import tempfile
 import time
 import tomllib
 from contextlib import contextmanager
+from functools import cache
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -67,7 +68,7 @@ def command(line):
     return words[0] if words else ''
 
 
-def framework(key, entry):
+def framework(key, entry, identify):
     line = entry.get('Exec', '')
     exe = command(line)
     name = Path(exe).name
@@ -95,6 +96,10 @@ def framework(key, entry):
                 return '未知'
     if (path.parent/'resources/app.asar').is_file() or (path.parent/'resources/electron.asar').is_file():
         return 'Electron'
+    return identify(path)
+
+
+def binary_family(path):
     with path.open('rb') as stream:
         if stream.read(4) != b'\x7fELF':
             return '未知'
@@ -170,14 +175,24 @@ class Manager:
             raise ValueError('无效的应用 ID')
         return self.apps/(key+'.desktop')
 
-    def discover(self):
-        self.entries = {}
+    def discover(self, only=None):
+        # Several desktop IDs may use the same executable. Never cache across scans.
+        identify = cache(binary_family)
+        entries = {}
         files = {}
-        for folder in [*self.sources, self.apps]:
-            for p in sorted(folder.glob('*.desktop')):
-                key = p.stem
-                if SAFE.fullmatch(key) and not key.startswith('.'):
-                    files.setdefault(key, []).append(p)
+        folders = [*self.sources, self.apps]
+        if only is not None:
+            name = self.target(only).name
+            for folder in folders:
+                p = folder/name
+                if p.exists() or p.is_symlink():
+                    files.setdefault(only, []).append(p)
+        else:
+            for folder in folders:
+                for p in sorted(folder.glob('*.desktop')):
+                    key = p.stem
+                    if SAFE.fullmatch(key) and not key.startswith('.'):
+                        files.setdefault(key, []).append(p)
         for key, group in files.items():
             own = self.data['owned'].get(key)
             user = self.target(key)
@@ -197,7 +212,7 @@ class Manager:
                 if d.get('Type')!='Application' or any(d.get(k,'').lower()=='true' for k in
                         ('Hidden','NoDisplay','X-CosmicApplet')) or not d.get('Exec'):
                     continue
-                family = framework(key, d)
+                family = framework(key, d, identify)
                 desc = d.get('Name[zh_CN]') or d.get('Name[zh]') or d.get('Name',key)
                 reason = ''
                 if key in SPECIAL or family=='COSMIC':
@@ -216,11 +231,16 @@ class Manager:
                     reason = '配置已排除'
                 if own and user.exists() and digest(user.read_bytes())!=own['hash']:
                     reason = '发现手动修改，已保护'
-                self.entries[key] = dict(name=desc, family=family, source=p, local=p==user,
+                entries[key] = dict(name=desc, family=family, source=p, local=p==user,
                                          fields=d, text=text, reason=reason)
             except (OSError, UnicodeError, ValueError, configparser.Error, KeyError, RuntimeError):
                 continue
-        return self.entries
+        if only is None:
+            self.entries = entries
+        else:
+            self.entries.pop(only, None)
+            self.entries.update(entries)
+        return entries
 
     def describe(self,key):
         a=self.entries[key]
@@ -341,8 +361,7 @@ class Manager:
 
     def change(self,key,mode):
         with self.locked():
-            self.discover()
-            if key not in self.entries:
+            if key not in self.discover(key):
                 raise ValueError('找不到应用')
             if mode=='undo':
                 if key not in self.data['owned']:

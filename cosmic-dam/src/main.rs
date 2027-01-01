@@ -146,14 +146,17 @@ impl Ui {
         self.refresh.set_sensitive(!yes);
         self.body.set_sensitive(!yes);
     }
-    fn fetch(self: &Rc<Self>, message: String) {
+    fn fetch(self: &Rc<Self>, message: String, app: Option<String>) {
         let page = PAGES[self.page.get()].0;
         self.running(true);
         self.note.set_label("正在读取…");
         let ui = self.clone();
         glib::spawn_future_local(async move {
+            let query = app.clone();
             let result = gio::spawn_blocking(move || {
-                let body = run(vec!["hub".into(), page.into()])?;
+                let mut args = vec!["hub".into(), page.into()];
+                args.extend(query);
+                let body = run(args)?;
                 serde_json::from_str::<Vec<Value>>(&body).map_err(|e| e.to_string())
             })
             .await
@@ -162,7 +165,14 @@ impl Ui {
             match result {
                 Ok(data) => {
                     let count = data.len();
-                    *ui.rows.borrow_mut() = data;
+                    if let Some(id) = app {
+                        let mut rows = ui.rows.borrow_mut();
+                        if let Some(i) = rows.iter().position(|row| row["id"] == id) {
+                            rows.splice(i..=i, data);
+                        }
+                    } else {
+                        *ui.rows.borrow_mut() = data;
+                    }
                     ui.render();
                     ui.note.set_label(
                         if message.is_empty() {
@@ -174,15 +184,17 @@ impl Ui {
                     );
                 }
                 Err(e) => {
-                    ui.rows.borrow_mut().clear();
-                    ui.render();
+                    if app.is_none() {
+                        ui.rows.borrow_mut().clear();
+                        ui.render();
+                    }
                     ui.note.set_label("读取失败，请刷新");
                     show_text(&ui.win, "无法加载此页", &e);
                 }
             }
         });
     }
-    fn execute(self: &Rc<Self>, title: String, kind: String, args: Args) {
+    fn execute(self: &Rc<Self>, title: String, kind: String, args: Args, app: Option<String>) {
         if self.busy.is_spinning() {
             return;
         }
@@ -224,7 +236,7 @@ impl Ui {
                         } else {
                             txt
                         };
-                    ui.fetch(summary);
+                    ui.fetch(summary, app);
                 }
                 Err(e) => {
                     ui.note.set_label("操作未完成");
@@ -240,6 +252,7 @@ impl Ui {
         parent: &gtk::Box,
         menu: Option<&gtk::Popover>,
     ) {
+        let app = item["id"].as_str().map(str::to_owned);
         let name = action["label"].as_str().unwrap_or_default();
         let title = item["title"].as_str().unwrap_or_default();
         let title = if item["menu"].is_string() {
@@ -283,7 +296,7 @@ impl Ui {
                 args.push(w.value_as_int().to_string());
             }
             if confirm.is_empty() {
-                ui.execute(title.clone(), kind.clone(), args);
+                ui.execute(title.clone(), kind.clone(), args, app.clone());
                 return;
             }
             let dlg = gtk::AlertDialog::builder()
@@ -295,9 +308,10 @@ impl Ui {
                 .default_button(0)
                 .build();
             let (title, kind, owner) = (title.clone(), kind.clone(), ui.clone());
+            let app = app.clone();
             dlg.choose(Some(&ui.win), None::<&gio::Cancellable>, move |r| {
                 if r == Ok(1) {
-                    owner.execute(title, kind, args);
+                    owner.execute(title, kind, args, app);
                 }
             });
         });
@@ -405,7 +419,7 @@ impl Ui {
         self.title.set_label(PAGES[i].1);
         self.sub.set_label(PAGES[i].3);
         self.render();
-        self.fetch(String::new());
+        self.fetch(String::new(), None);
     }
 }
 
@@ -529,7 +543,7 @@ fn build(app: &gtk::Application) -> Rc<Ui> {
     let weak = Rc::downgrade(&ui);
     ui.refresh.connect_clicked(move |_| {
         if let Some(u) = weak.upgrade() {
-            u.fetch(String::new())
+            u.fetch(String::new(), None)
         }
     });
     ui.nav.select_row(ui.nav.row_at_index(0).as_ref());

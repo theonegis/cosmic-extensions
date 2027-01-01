@@ -3,6 +3,8 @@ from tempfile import TemporaryDirectory
 import unittest
 import os
 import subprocess
+from unittest.mock import patch
+from dam import engine, hub
 from dam.engine import Manager,parse
 from dam.ui import fit
 
@@ -22,6 +24,45 @@ class ScanTests(unittest.TestCase):
         p=(folder or self.src)/(key+'.desktop')
         p.write_text('[Desktop Entry]\nType=Application\nName=Demo\nExec='+cmd+'\nIcon=demo\n'+extra)
         return p
+
+    def test_targeted_read_and_change_skip_unrelated_launchers(self):
+        self.example('New')
+        self.example('Noise','/bin/true')
+        with patch.object(engine,'binary_family',side_effect=AssertionError), \
+             patch.object(Path,'glob',side_effect=AssertionError), \
+             patch.object(hub,'Manager',return_value=self.m), \
+             patch.object(hub.system,'status',side_effect=AssertionError):
+            self.m.change('New','x11')
+            row, = hub.apps(self.home,'New')
+            self.assertEqual((row['id'],row['status']),('New','已适配'))
+            self.assertIn('Old',self.m.entries)
+            self.assertIn('x11',self.m.describe('New')[7])
+            self.assertFalse(self.m.discover('Missing'))
+            with self.assertRaises(ValueError):
+                self.m.discover('../New')
+            self.m.change('New','undo')
+            self.assertFalse(self.m.target('New').exists())
+
+    def test_target_preserves_override_and_detects_removed_original(self):
+        self.example('Old',folder=self.m.apps)
+        self.assertEqual(self.m.discover('Old')['Old']['reason'],'已有个人覆盖或链接')
+        self.example('New')
+        self.m.change('New','auto')
+        (self.src/'New.desktop').unlink()
+        self.assertNotIn('New',self.m.discover('New'))
+        self.assertNotIn('New',self.m.entries)
+
+    def test_shared_executable_is_inspected_once_per_scan(self):
+        self.example('First','/bin/true')
+        self.example('Second','/bin/true --second')
+        self.example('Override','env QT_QPA_PLATFORM=xcb /bin/true')
+        with patch.object(engine,'binary_family',side_effect=['GTK','Qt']) as inspect:
+            first=self.m.discover()
+            self.assertEqual(first['First']['family'],first['Second']['family'])
+            self.assertEqual(first['Override']['family'],'Qt')
+            self.assertEqual(inspect.call_count,1)
+            self.assertEqual(self.m.discover()['First']['family'],'Qt')
+            self.assertEqual(inspect.call_count,2)
 
     def test_baseline_and_auto(self):
         self.assertFalse(self.m.target('Old').exists())

@@ -31,7 +31,7 @@ if [[ ${1:-} == --monitor-only ]]; then
 fi
 if [[ ${1:-} == --hub-only ]]; then
     [[ -x "$base/desktop-appearance-manager" && -f "$base/dam/engine.py" ]] || { echo "请先安装 DAM"; exit 1; }
-    install -m644 dam/{__main__,policy,system,widgets,hub,shortcuts}.py "$base/dam/"
+    install -m644 dam/{__main__,engine,ui,policy,system,widgets,hub,shortcuts}.py "$base/dam/"
     install -m755 desktop-appearance-manager "$base/"
     "$bin/dam" hub tools >/dev/null
     exit

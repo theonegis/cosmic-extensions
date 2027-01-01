@@ -144,7 +144,8 @@ class Screen:
             self.pending=None
             if k=='y':
                 self.note=fn() or '已更新，下次启动应用生效'
-                self.refresh()
+                if self.page != 1:
+                    self.refresh()
             return
         if k in (c.KEY_UP,'k',c.KEY_DOWN,'j',c.KEY_NPAGE,c.KEY_PPAGE,c.KEY_HOME,c.KEY_END):
             step=max(1,self.win.getmaxyx()[0]-10)

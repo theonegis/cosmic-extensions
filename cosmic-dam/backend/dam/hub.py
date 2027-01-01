@@ -105,11 +105,16 @@ def tasks(home,page):
         yield row(group,title,desc,*task_buttons(key,state),key=key+' '+unit,status=state)
 
 
-def apps(home):
+def apps(home,only=None):
     m=Manager(home)
-    records=m.discover()
+    records=m.discover(only)
     special=set(PROFILES)|{'wechat'}|set(WPS)
-    states=system.status(keys={'wechat','fcitx-wps','app-profiles'})
+    tasks=set()
+    if 'wechat' in records:
+        tasks.add('wechat')
+    if records.keys() & PROFILES.keys():
+        tasks.add('app-profiles')
+    states=system.status(keys=tasks) if tasks else {}
     def order(key):
         return (0 if key in special else 1 if key in m.data['pending'] else 2,records[key]['name'].casefold())
     for key in sorted(records,key=order):
@@ -156,8 +161,10 @@ def apps(home):
         actions.append(action('查看详情','hub','describe',key,kind='view'))
         title='WPS Office' if key in WPS else a['name']
         icon=a['fields'].get('Icon','')
-        yield row('专项适配' if key in special else '其他应用',title,desc,*actions,
+        item=row('专项适配' if key in special else '其他应用',title,desc,*actions,
                   status=state,icon=icon if not icon.startswith('/') else '',key=' '.join(WPS) if key in WPS else key)
+        item['id']=key
+        yield item
 
 
 def desktop(home):
@@ -295,9 +302,12 @@ def main(args):
                 print('仅同步启动入口。实际效果取决于应用的 Wayland 支持。')
                 print('\n'.join(native_blur.sync(home)))
             return
+        case ['apps',key]:
+            print(json.dumps(list(apps(home,key)),ensure_ascii=False))
+            return
         case ['describe',key]:
             m=Manager(home)
-            if key not in m.discover():
+            if key not in m.discover(key):
                 raise ValueError('应用已移除')
             print('\n'.join(m.describe(key)))
             return
