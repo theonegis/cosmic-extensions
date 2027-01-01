@@ -1,5 +1,6 @@
 from pathlib import Path
 import os
+import json
 import subprocess
 from unittest import skipUnless
 from tempfile import TemporaryDirectory
@@ -132,3 +133,38 @@ class WpsModuleTests(TestCase):
             self.task.maintain()
         self.build.assert_not_called()
         self.assertEqual(legacy.read_bytes(), b'custom')
+
+    def test_retire_only_after_all_sessions_switch(self):
+        folder = self.task.root/'modules'
+        old = folder/self.version
+        old.mkdir(parents=True)
+        (folder/'ready.json').write_text(json.dumps({
+            'recipe':{'build-classicui':'a', 'classicui.patch':'b'}, 'packages':self.versions('fcitx-wps')}))
+        binary = old/'libclassicui.so'
+        binary.write_bytes(b'old')
+        checksum = old/'sha256'
+        checksum.write_text(f'{fcitx_modules.digest(binary)}  libclassicui.so\n')
+        proc = self.home/'proc'
+        with mock.patch.object(self.task, 'active', side_effect=lambda v: fcitx_modules.Task.active(self.task,v,proc)):
+            self.task.maintain()
+            self.assertTrue(binary.exists())
+            new = self.task.path(self.version)
+            line = f'00-ff r--p 00000000 00:01 {new.stat().st_ino} {new}\n'
+            for pid in ('1','2'):
+                (proc/pid).mkdir(parents=True)
+                (proc/pid/'comm').write_text('fcitx5\n')
+            (proc/'1/maps').write_text(line)
+            (proc/'2/maps').write_text(line.replace(str(new),str(binary)))
+            self.task.maintain()
+            self.assertTrue(binary.exists())
+            (proc/'2/maps').write_text(line + line.replace(str(new),str(binary)))
+            self.task.maintain()
+            self.assertTrue(binary.exists())
+            (proc/'2/maps').write_text(line)
+            binary.write_bytes(b'custom')
+            self.task.maintain()
+            self.assertEqual(binary.read_bytes(),b'custom')
+            binary.write_bytes(b'old')
+            self.task.maintain()
+            self.assertFalse(folder.exists())
+            self.assertTrue(new.exists())

@@ -99,7 +99,7 @@ DAM 跟踪面板、PipeWire、WirePlumber、Portal、systemd 和 Flatpak 的版�
 
 [Status Hub](../../cosmic-status-hub/) 直接显示 WowType 中文、英文和美式键盘的「中」「A」「US」图标，使用原版 Fcitx 5 托盘。DAM 的 clients 任务检查 Status Hub 运行库。WowType 设置维护候选窗和标签，无需为托盘编译插件。
 
-已使用 [WPS 候选窗启动器](https://github.com/theonegis/linux-config-tweak/tree/main/wps-office/README.md#wowtype-候选窗缩放) 的用户运行 `./install.sh` 后，DAM 在「自动维护」中按 Fcitx 版本管理独立候选窗插件，支持 XWayland 缩放和鼠标选词。首次成功构建后才清理已知的旧版模块。用 `dam logs fcitx-wps` 查看日志，`dam run fcitx-wps` 手动检查。用 `dam disable fcitx-wps` 暂停，`dam enable fcitx-wps` 恢复。插件使用公开开发库编译，无需下载或修改 Fcitx 源码。当前输入法会话保持运行，重启输入法或重新登录后加载新插件。
+已使用 [WPS 候选窗启动器](https://github.com/theonegis/linux-config-tweak/tree/main/wps-office/README.md#wowtype-候选窗缩放) 的用户运行 `./install.sh` 后，DAM 在「自动维护」中按 Fcitx 版本管理独立候选窗插件，支持 XWayland 缩放和鼠标选词。下次维护确认运行中的 Fcitx 5 会话均已加载新版插件后，才按安装记录及校验值清理旧版 Classic UI 模块。未加载、校验不符或存在自定义文件时保留原文件。用 `dam logs fcitx-wps` 查看日志，`dam run fcitx-wps` 手动检查。用 `dam disable fcitx-wps` 暂停，`dam enable fcitx-wps` 恢复。插件使用公开开发库编译，无需下载或修改 Fcitx 源码。当前输入法会话保持运行，重启输入法或重新登录后加载新插件。
 
 ## 软件包更新与补丁状态
 

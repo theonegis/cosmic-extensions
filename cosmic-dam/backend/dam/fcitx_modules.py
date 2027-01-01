@@ -131,6 +131,64 @@ class Task:
         return (self.wrapper.is_file() and os.access(self.wrapper, os.X_OK)
                 and b'wps-fcitx5/candidates/' in self.wrapper.read_bytes())
 
+    def active(self, version, proc=Path('/proc')):
+        """Defer retirement until all running input sessions use this exact build."""
+        path = self.path(version)
+        stat = path.stat()
+        seen = False
+        for process in proc.glob('[0-9]*'):
+            try:
+                if process.stat().st_uid != os.getuid() or (process/'comm').read_bytes() != b'fcitx5\n':
+                    continue
+            except OSError:
+                continue
+            try:
+                maps = (process/'maps').read_bytes().splitlines()
+            except OSError:
+                return False
+            if any(os.fsencode(self.root) + b'/' in line and b'/libclassicui.so' in line for line in maps):
+                return False
+            if not any(line.endswith(b' '+os.fsencode(path)) and
+                       line.split(None, 5)[4] == str(stat.st_ino).encode() for line in maps):
+                return False
+            seen = True
+        return seen
+
+    def retire_classic_ui(self, version):
+        folder = self.root/'modules'
+        legacy = self.root/'libclassicui.so'
+        if not (legacy.exists() or folder.exists()) or not self.active(version):
+            return
+        if legacy.is_file() and not legacy.is_symlink() and digest(legacy) == self.addon.legacy:
+            legacy.unlink()
+        receipt = folder/'ready.json'
+        if folder.is_symlink() or receipt.is_symlink() or not receipt.is_file():
+            return
+        try:
+            data = json.loads(receipt.read_bytes())
+            if set(data['recipe']) != {'classicui.patch', 'build-classicui'}:
+                return
+            key = data['packages']['fcitx5-modules'][0].replace(':', '_')
+            if not key or key in ('.', '..') or '/' in key:
+                return
+        except (ValueError, KeyError, TypeError, IndexError, AttributeError):
+            return
+        directory = folder/key
+        binary, check = directory/'libclassicui.so', directory/'sha256'
+        if directory.is_symlink() or not directory.is_dir() or set(directory.iterdir()) != {binary, check}:
+            return
+        if any(p.is_symlink() or not p.is_file() for p in (binary, check)):
+            return
+        if check.read_bytes() != f'{digest(binary)}  libclassicui.so\n'.encode():
+            return
+        binary.unlink()
+        check.unlink()
+        directory.rmdir()
+        receipt.unlink()
+        if not any(folder.iterdir()):
+            folder.rmdir()
+        print('新版 WPS 候选窗已加载，已清理旧版 Classic UI 模块')
+
     def maintain(self):
         if packages.installing():
             raise RuntimeError('系统仍在安装软件包，稍后重试')
@@ -167,8 +225,7 @@ class Task:
                 raise ValueError('输入法模块发布校验失败')
             put(self.ready, receipt)
             print(self.addon.title, '已安装，下次启动输入法时加载', version)
-        if legacy.is_file() and not legacy.is_symlink() and digest(legacy) == self.addon.legacy:
-            legacy.unlink()
+        self.retire_classic_ui(version)
 
 
 if __name__ == '__main__':
