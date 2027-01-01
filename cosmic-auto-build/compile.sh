@@ -25,8 +25,4 @@ if [[ $1 == cosmic-comp ]]; then
 fi
 export RUSTUP_TOOLCHAIN=stable CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_OPT_LEVEL=2
 export CARGO_TARGET_DIR="$PWD/target"
-if [[ $1 == cosmic-files-applet ]]; then
-    cargo build --release --frozen -j3 -p cosmic-files-applet --bin cosmic-files-applet
-else
-    cargo build --release --frozen -j3 --bin "$1"
-fi
+cargo build --release --frozen -j3 --bin "$1"

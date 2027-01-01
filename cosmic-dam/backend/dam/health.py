@@ -15,8 +15,7 @@ HOME = Path.home()
 STATE = HOME/'.local/state/desktop-appearance-manager'
 AUTO = HOME/'.local/lib/cosmic-auto-build'
 FLAGS = {'comp': ['disable-blur-app-shell'], 'panel': ['disable-cosmic-panel-ime'],
-         'files': ['disable-cosmic-quicklook','disable-cosmic-files-window'],
-         'files-applet': ['disable-cosmic-quicklook','disable-cosmic-desktop-icons']}
+         'files': ['disable-cosmic-quicklook','disable-cosmic-files-window']}
 LABELS = {'apply':'应用', 'upstream':'上游源码已包含', 'tested':'原版对照通过',
           'off':'未启用', 'unknown':'待核验'}
 EXTRA = packages.EXTRA
@@ -152,11 +151,12 @@ def visual_state(components):
     if not test.get('ok'):
         return '上次未通过，请查看 '+test.get('run','')
     binaries = test.get('binaries',{})
-    for key in ('comp','files-applet'):
+    for key in ('comp',):
         row = components.get(key,{})
         if not row.get('binary') or row['binary']!=binaries.get(row['target']):
             return '程序有变动，需重新测试'
-    for key,path in [('cosmic-overlays','.local/lib/cosmic-search-light/cosmic-overlays'),
+    for key,path in [('desktop-icons','.local/lib/cosmic-shell-kit/cosmic-overlays'),
+                     ('cosmic-overlays','.local/lib/cosmic-search-light/cosmic-overlays'),
                      ('cosmic-switcher','.local/bin/cosmic-switcher')]:
         if not (HOME/path).is_file() or binaries.get(key)!=digest(HOME/path):
             return '浮层组件变动，需重新测试'

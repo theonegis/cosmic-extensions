@@ -81,23 +81,23 @@ def compositor():
 
 
 def fingerprint():
-    paths = [compositor(), LIB/'cosmic-quicklook/cosmic-files-applet',
+    paths = [compositor(),
              Path.home()/'.local/bin/cosmic-switcher', LIB/'cosmic-search-light/cosmic-overlays']
     def sha(path):
         with path.open('rb') as f:
             return hashlib.file_digest(f, 'sha256').hexdigest()
-    return {p.name: sha(p) for p in paths}
+    return {p.name: sha(p) for p in paths} | {'desktop-icons':sha(LIB/'cosmic-shell-kit/cosmic-overlays')}
 
 
 def capture(folder):
     (folder/'images').mkdir()
     before = fingerprint()
-    for k in (('files-applet',) if compositor().parent==Path('/usr/bin') else ('comp','files-applet')):
-        subprocess.run(['/usr/bin/python3','-B',AUTO/'maintain.py',k,'--valid'],check=True)
+    if compositor().parent!=Path('/usr/bin'):
+        subprocess.run(['/usr/bin/python3','-B',AUTO/'maintain.py','comp','--valid'],check=True)
     env = dict(PATH=f'/usr/bin:/bin:{AUTO}/probe-tools', LC_ALL='C.UTF-8', PYTHONDONTWRITEBYTECODE='1',
                TEST_COMP=str(compositor()),
                TEST_LIGHT=str(LIB/'cosmic-search-light/cosmic-overlays'),
-               TEST_FILES=str(LIB/'cosmic-quicklook/cosmic-files-applet'))
+               TEST_FILES=str(LIB/'cosmic-shell-kit/cosmic-overlays'))
     source = HERE/'fixtures' if (HERE/'fixtures').is_dir() else HERE.parent
     outcomes = {}
     with tempfile.TemporaryDirectory(prefix='dam-visual-') as temp:

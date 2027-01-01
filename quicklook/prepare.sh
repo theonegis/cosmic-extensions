@@ -9,21 +9,11 @@ echo "8152de3edf9888d9730f4f9147e3221285c2f8d20df5f0670c61cf0413f05a52  $archive
 mkdir -p build
 work=$(mktemp -d "$PWD/build/prepare.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
-for kind in files files-applet; do
-    mkdir "$work/$kind"
-    if [[ $kind == files ]]; then
-        tar xf "$archive" -C "$work/$kind" --strip-components=1
-        patches=(preview unified default-open)
-        (cd "$work/$kind" && tar xf vendor.tar && rm -- vendor.tar)
-    else
-        tar xf "$archive" -C "$work/$kind" --strip-components=1 --exclude=vendor.tar
-        patches=(default-open rename-dialog desktop)
-        cp -r "$work/files/.cargo" "$work/$kind/"
-        ln -s ../files/vendor "$work/$kind/vendor"
-    fi
-    for patchname in "${patches[@]}"; do
-        patch -d "$work/$kind" --batch --forward -F0 -p1 < "$patchname.patch"
-    done
+mkdir "$work/files"
+tar xf "$archive" -C "$work/files" --strip-components=1
+(cd "$work/files" && tar xf vendor.tar && rm -- vendor.tar)
+for patchname in preview unified default-open; do
+    patch -d "$work/files" --batch --forward -F0 -p1 < "$patchname.patch"
 done
 if [[ -e build/split ]]; then
     mv build/split "$work.old"

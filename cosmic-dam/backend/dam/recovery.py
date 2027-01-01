@@ -20,18 +20,18 @@ STATE = health.STATE
 STORE = STATE/'snapshots'
 UNITS = '.config/systemd/user'
 LIB = '.local/lib'
-FLAGS = ['cosmic-stock-core','disable-cosmic-native-drag','disable-three-finger-only']
+FLAGS = ['cosmic-stock-core','disable-cosmic-native-drag','disable-three-finger-only','disable-cosmic-icon-fix','disable-cosmic-desktop-icons']
 FLAGS += [f for flags in health.FLAGS.values() for f in flags]
 OPTIONAL = {'.config/'+f for f in FLAGS}
 TREES = [
     '.config/'+s for s in ('desktop-appearance-manager','cosmic-desktop-widgets','cosmic-weather',
         'blur-app-shell','fontconfig/conf.d','qq-fonts','wechat-fonts','wemeet-fonts','flatpak-fonts')
 ] + ['.config/cosmic/com.system76.Cosmic'+s for s in (
-    'Comp','Panel','Panel.Dock','Panel.Panel','AppletTime','Settings.Shortcuts','Settings.WindowRules',
+    'Comp','Files','Panel','Panel.Dock','Panel.Panel','AppletTime','Settings.Shortcuts','Settings.WindowRules',
     'Theme.Light','Theme.Dark','Theme.Light.Builder','Theme.Dark.Builder','Theme.Mode','Tk','Term',
     'AppList','Notifications','ThemeBundle.cosmic-light.Theme','ThemeBundle.cosmic-light.Builder')
 ] + [LIB+'/'+s for s in (
-    'blur-app-shell','cosmic-auto-build','cosmic-colloid-icons','cosmic-icon-fix','cosmic-input-memory',
+    'blur-app-shell','cosmic-auto-build','cosmic-colloid-icons','cosmic-shell-kit','cosmic-input-memory',
     'cosmic-local-build','cosmic-native-drag','cosmic-notification-style','cosmic-panel-ime',
     'cosmic-quicklook','cosmic-quickshot','cosmic-app-grid','cosmic-search-light','cosmic-show-desktop',
     'cosmic-tabler-icons','cosmic-wowtype-settings','desktop-appearance-manager',
@@ -64,7 +64,7 @@ SYSTEM = ['/etc/greetd/cosmic-greeter.toml','/etc/cosmic/com.system76.CosmicComp
           '/etc/systemd/system/dam-*','/etc/fonts/conf.d/*oppo*','/etc/modprobe.d/*goodix*']
 RECEIPTS = {f'{LIB}/cosmic-auto-build/{key}.json':f'{LIB}/{folder}/cosmic-{key}' for key,folder in
             [('comp','blur-app-shell'),('panel','cosmic-panel-ime'),
-             ('files','cosmic-quicklook'),('files-applet','cosmic-quicklook')]}
+             ('files','cosmic-quicklook')]}
 RECEIPTS[LIB+'/cosmic-tabler-icons/ready.json'] = LIB+'/cosmic-tabler-icons/cosmic-applets'
 
 

@@ -81,17 +81,15 @@ def summary(home):
                 rows[label] = '版本与安装文件已核验，加载受各自开关控制'
         except (OSError, sp.SubprocessError):
             pass
-    overview = lib/'cosmic-icon-fix/maintenance/maintain.py'
-    if overview.is_file():
-        label = '工作区总览'
-        rows[label] = pending
-        try:
-            if (home/'.config/disable-cosmic-icon-fix').exists() or not (home/'.local/bin/cosmic-workspaces').is_file():
-                rows[label] = '已停用，使用系统版本'
-            elif sp.run(['/usr/bin/python3', '-B', overview, 'status'], capture_output=True, timeout=5).returncode == 0:
-                rows[label] = '已校验，保留预览图标与 12px 窗口圆角'
-        except (OSError, sp.SubprocessError):
-            pass
+    for label, marker, entry, binary, flags in (
+        ('工作区总览','overview','cosmic-workspaces',home/'.local/bin/cosmic-switcher',('disable-cosmic-icon-fix',)),
+        ('桌面图标','desktop','cosmic-files-applet',lib/'cosmic-shell-kit/cosmic-overlays',
+         ('disable-cosmic-quicklook','disable-cosmic-desktop-icons')),
+    ):
+        if (lib/'cosmic-shell-kit'/marker).is_file():
+            disabled=any((home/'.config'/f).exists() for f in ('cosmic-stock-core',*flags))
+            ready=binary.is_file() and (home/'.local/bin'/entry).is_file()
+            rows[label]='使用系统版本' if disabled else ('独立客户端已安装' if ready else pending)
     resolve = lib/'cosmic-local-build/resolve'
     if resolve.is_file():
         rows['触控板手势'] = pending

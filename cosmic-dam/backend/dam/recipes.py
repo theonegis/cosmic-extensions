@@ -22,8 +22,6 @@ RECIPES = {
     'cosmic-local-build@privacy': (('cosmic-panel', 'pipewire-bin', 'wireplumber',
         'xdg-desktop-portal', 'xdg-desktop-portal-cosmic', 'systemd', 'flatpak'),
         '/usr/bin/python3 -B %h/.local/lib/cosmic-privacy/maintain.py'),
-    'cosmic-local-build@workspaces': (('cosmic-workspaces',),
-        '/usr/bin/python3 -B %h/.local/lib/cosmic-icon-fix/maintenance/maintain.py'),
     'cosmic-local-build@wps-ui': (('wps-office', 'libxcursor1:amd64', 'libxcb1:amd64',
         'libxcb-render0:amd64', 'libc6:amd64', 'libstdc++6:amd64'),
         '/usr/bin/python3 -B %h/.local/lib/wps-xwayland/maintenance/maintain.py'),

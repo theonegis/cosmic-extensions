@@ -19,7 +19,7 @@ class TestDispatch(TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             p.publish({'cosmic-workspaces': 'installed\t1'}, 1, root)
-            self.assertEqual(p.publish({'cosmic-workspaces': 'installed\t2'}, 2, root), ['workspaces'])
+            self.assertEqual(p.publish({'cosmic-workspaces': 'installed\t2'}, 2, root), [])
             self.assertEqual(p.publish({'cosmic-workspaces': 'installed\t2'}, 3, root), [])
 
     def test_privacy_independent_updates(self):

@@ -52,7 +52,7 @@ Flatpak 沿用本机已有共享字体和主题配置。保留专用启动项、
 
 ## Bennu 文件管理器
 
-使用 Bennu 时，可在「源码补丁」停用「文件管理器补丁」或执行 `dam hub flag files-window off`。DAM 随后仅维护桌面图标，保留右键菜单与默认应用打开。使用 `dam hub flag files-window on` 恢复。请保留 `files` 自动任务。
+使用 Bennu 时，可在「源码补丁」停用「文件管理器补丁」或执行 `dam hub flag files-window off`。DAM 随后跳过普通文件窗口构建，保留右键菜单与默认应用打开。使用 `dam hub flag files-window on` 恢复。请保留 `files` 自动任务。
 
 Super+E 和文件夹打开操作使用发行版提供的 Bennu，DAM 不再为它安装补丁或监听更新。官方 0.6.2 版不读取目录中的 `.hidden` 名单，名单仍可保留，Ctrl+H 可切换显示点号开头的文件。
 
@@ -84,9 +84,8 @@ dam tasks
 
 ### 工作区总览
 
-按 [工作区预览补丁说明](https://github.com/theonegis/cosmic-extensions/tree/main/cosmic-icon-fix) 安装图标和 12 像素圆角修复。把窗口拖到顶部最后一张空白缩略图，COSMIC 会补充新的空白工作区。图钉仍用于保留空工作区。
+[独立工作区预览与桌面图标](../../cosmic-shell-kit/) 的开关在「常驻功能」。将窗口拖到顶部最后一张空白缩略图可触发系统动态创建工作区，图钉可保留空工作区。运行 `dam run clients` 检查依赖，原 `workspaces` 源码重建任务已退役。
 
-工作区预览包更新后，DAM 的 `workspaces` 任务校验发行版源包、测试和安装 Release 版。每 6 小时补查一次。可用 `dam run workspaces` 手动检查、`dam logs workspaces` 查看日志，或用 `dam disable workspaces` 暂停维护。系统版本不匹配时启动器回退原版。重建不会修改工作区配置，下次启动总览进程时加载新版本。
 
 ### 顶栏隐私指示器
 
@@ -104,7 +103,7 @@ DAM 跟踪面板、PipeWire、WirePlumber、Portal、systemd 和 Flatpak 的版�
 
 ## 软件包更新与补丁状态
 
-用 `dam patches` 只读查看合成器、面板、文件窗口和桌面图标的构建记录。它会检查安装包、配方、二进制和启动开关。此处显示下一次启动会使用的版本，已打开的窗口不会切换。用 `dam logs drag` 查看独立的触控板原版对照。
+用 `dam patches` 只读查看合成器、面板和文件窗口的构建记录。它会检查安装包、配方、二进制和启动开关。此处显示下一次启动会使用的版本，已打开的窗口不会切换。用 `dam logs drag` 查看独立的触控板原版对照。
 
 用户会话由 `dam-packages.path` 统一监听 dpkg。短时任务等待状态文件稳定，读取一次软件包清单，只有输入改变时才更新对应的构建标记。合成器包也影响触控板，cosmic-applets 由 Tabler 统一处理网络图标和通知历史。标记由各自已启用的路径单元接收，暂停的任务不会因此启动。独立的程序文件、配置及 Flatpak 监听仍然生效。扫描和策略任务接收通用标记，保留同版本重装和新应用适配。登录和定时检查继续兜底，耗时任务沿用共享构建锁。系统级登录与硬件维护仍由系统服务管理。
 

@@ -58,15 +58,13 @@ class TestMaintenance(unittest.TestCase):
         folder = self.home / ".local/bin"
         comp = folder / "cosmic-comp"
         m.atomic(comp, (SOURCE / "comp.v1.block").read_bytes()+b'exec /usr/bin/cosmic-comp "$@"', 0o755)
-        for kind in ("panel", "files", "files-applet"):
+        for kind in ("panel", "files"):
             launcher = (SOURCE / (kind.split("-")[0]+".launcher")).read_bytes()
             launcher = launcher.replace(b'   [ ! -e "$HOME/.config/disable-cosmic-files-window" ] &&\n', b'')
-            if kind == "files-applet":
-                launcher = launcher.replace(b"/cosmic-files", b"/cosmic-files-applet")
             m.atomic(folder / ("cosmic-"+kind), install.previous_launcher(launcher), 0o755)
         with patch.object(install, "HOME", self.home):
             updated = install.launchers()
-            self.assertEqual(len(updated), 4)
+            self.assertEqual(len(updated), 3)
             for path, data in updated.items():
                 self.assertIn(b"cosmic-stock-core", data)
                 m.atomic(path, data, 0o755)
@@ -141,27 +139,9 @@ class TestMaintenance(unittest.TestCase):
         self.assertEqual(self.launch("panel"), "system a b")
         self.assertFalse(t.ready.exists())
 
-    def test_desktop_independent_of_preview(self):
-        desktop = self.fixture("files-applet")
-        regular = self.fixture("files")
-        desktop.maintain()
-        regular.maintain()
-        self.assertEqual(self.launch("files-applet"), "custom a b")
-        self.assertEqual(self.launch("files"), "custom a b")
-        (m.ROOT / "preview.patch").write_bytes(b"changed")
-        self.assertTrue(desktop.valid(full=True))
-        self.assertFalse(regular.valid())
-        self.assertEqual(self.launch("files"), "system a b")
-        regular.maintain()
-        desktop.binary.write_bytes(b"damaged")
-        self.assertFalse(desktop.valid(full=True))
-        self.assertTrue(regular.valid(full=True))
-        desktop.maintain()
-        flag = self.home / ".config/disable-cosmic-desktop-icons"
-        flag.parent.mkdir()
-        flag.touch()
-        self.assertEqual(self.launch("files-applet"), "system a b")
-        self.assertEqual(self.launch("files"), "custom a b")
+    def test_desktop_is_a_standalone_client(self):
+        self.assertNotIn("files-applet", m.PATCHES)
+        self.assertNotIn("desktop", m.RULES)
 
     def test_cube_is_scoped_to_horizontal_transition_recipe(self):
         comp = m.Task("comp")
@@ -169,7 +149,7 @@ class TestMaintenance(unittest.TestCase):
         self.assertIn(cube, comp.patches)
         self.assertEqual(comp.patches.count(cube), 1)
         self.assertEqual(m.RULES[cube.stem][0], "功能定制")
-        for kind in ("panel", "files", "files-applet"):
+        for kind in ("panel", "files"):
             self.assertNotIn(cube, m.Task(kind).patches)
         for path in comp.patches:
             m.atomic(path, b"test")
@@ -243,11 +223,11 @@ class TestMaintenance(unittest.TestCase):
         src = self.home / "src"
         src.mkdir()
         (src/"item").write_text("a\n")
-        paths = [src/"default-open.patch",src/"desktop.patch"]
+        paths = [src/"default-open.patch",src/"unified.patch"]
         paths[0].write_text("incompatible original")
         paths[1].write_text("--- a/item\n+++ b/item\n@@ -1 +1 @@\n-a\n+b\n")
         self.assertEqual(m.apply_patches(src, paths, native_open=True),
-                         {"default-open.patch":"tested","desktop.patch":"apply"})
+                         {"default-open.patch":"tested","unified.patch":"apply"})
         self.assertEqual((src/"item").read_text(), "b\n")
 
     def test_coverage(self):

@@ -46,14 +46,7 @@ def launchers():
     if files.read_bytes() not in (launcher, legacy, previous_launcher(legacy),
                                   (ROOT.parent / "quicklook/cosmic-files").read_bytes()):
         raise ValueError("无法识别 cosmic-files 启动器")
-    applet = files.with_name("cosmic-files-applet")
-    desktop = (ROOT / "files-applet.launcher").read_bytes()
-    old_desktop = legacy.replace(b"/cosmic-files", b"/cosmic-files-applet")
-    if applet.is_symlink() or (applet.exists() and applet.read_bytes() not in
-            (desktop, old_desktop, previous_launcher(old_desktop),
-             (ROOT.parent / "quicklook/cosmic-files-applet").read_bytes())):
-        raise ValueError("无法识别 cosmic-files-applet 启动器")
-    return {**({} if stock else {comp:script.encode()}), files: launcher, applet: desktop, **panel_launcher()}
+    return {**({} if stock else {comp:script.encode()}), files: launcher, **panel_launcher()}
 
 
 def visual_files():
@@ -83,7 +76,7 @@ def deploy():
         for dest, src in visual_files():
             atomic(BASE / dest, src.read_bytes())
         patches = set()
-        for kind in [*kinds, "files-applet"]:
+        for kind in kinds:
             patches.update(PATCHES[kind])
         for patch in sorted(patches):
             atomic(BASE / Path(patch).name, (ROOT.parent / patch).read_bytes())

@@ -72,6 +72,6 @@ cargo clippy --locked --all-targets -- -D warnings
 
 在桌面空白处右键，选择「添加桌面小组件」→「天气」「月历」「系统监控」或「设备状态」（英文界面为 Add Desktop Widget → Weather / Calendar / System Monitor / Device Status）。在卡片上右键选择「删除小组件」。每种卡片保留一个实例，重新添加会恢复位置并将其移到桌面图标上方。删除只改变 visible.json 中的显示状态，不会清除城市或布局。全部删除后进程仍监听添加请求。
 
-桌面菜单由本仓库 [Quick Look 补丁](../quicklook/desktop.patch) 中的 cosmic-files-applet 提供，检测到 ~/.local/bin/cosmic-desktop-widgets 后显示。原版 COSMIC Files 不含此菜单。也可以运行 `cosmic-desktop-widgets --add weather` 或 `cosmic-desktop-widgets --remove calendar`，两种操作都接受 weather、calendar、monitor 和 status。使用 `cosmic-desktop-widgets --add status` 可单独添加设备状态卡片。
+桌面菜单由本仓库 [独立桌面图标层](../cosmic-overlays/#独立桌面图标) 提供，检测到 ~/.local/bin/cosmic-desktop-widgets 后显示。原版 COSMIC Files 不含此菜单。也可以运行 `cosmic-desktop-widgets --add weather` 或 `cosmic-desktop-widgets --remove calendar`，两种操作都接受 weather、calendar、monitor 和 status。使用 `cosmic-desktop-widgets --add status` 可单独添加设备状态卡片。
 
 安装至默认用户目录后，`make autostart` 启用并启动由 cosmic-session.target 管理的用户服务。用 `systemctl --user status cosmic-desktop-widgets` 查看状态。更新程序后可使用 `systemctl --user restart cosmic-desktop-widgets`。卸载前先用 `make disable-autostart` 停用服务。

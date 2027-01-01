@@ -32,16 +32,15 @@ TASKS = {
     'icons': ('Colloid 父主题图标', 'cosmic-colloid-icons', '面板、Dock 和通知区图标'),
     'wowtype': ('WowType 输入法', 'cosmic-wowtype-settings', '候选窗主题与 7 个候选词'),
 
-    'workspaces': ('工作区总览', 'cosmic-local-build@workspaces', '更新工作区预览图标与 12px 窗口圆角，保留动态工作区'),
     'privacy': ('顶栏隐私指示器', 'cosmic-local-build@privacy', '面板、媒体和桌面门户升级后重建独立隐私组件'),
     'fcitx-wps': ('WPS 输入法候选窗', 'cosmic-local-build@fcitx-wps', '按 Fcitx 版本重建 XWayland 候选窗缩放和鼠标选词补丁'),
     'wps-ui': ('WPS 选项与光标', 'cosmic-local-build@wps-ui', 'WPS 升级后验证并按需重建主题与光标，保留各自开关'),
-    'clients': ('桌面组件依赖检查', 'cosmic-local-build@clients', '刷新状态中心托盘图标，检查状态中心、网格、搜索、切换器和桌面组件。缺库时尝试修复，下次启动生效'),
+    'clients': ('桌面组件依赖检查', 'cosmic-local-build@clients', '刷新状态中心托盘图标，检查状态中心、网格、搜索、切换器、工作区预览和桌面图标。缺库时尝试修复，下次启动生效'),
     'wechat': ('微信数字与表情', 'desktop-repair@wechat', '修复 ASCII 数字，保留 Emoji 和键帽符号'),
     'notifications': ('通知弹窗', 'desktop-repair@notifications', 'OPPO Sans 中英文正文及主题圆角'),
     'tabler': ('Tabler 顶栏图标', 'cosmic-local-build@tabler', '更新后检查 cosmic-applets，按需重建顶栏图标补丁'),
     'panel': ('COSMIC 面板', 'cosmic-local-build@panel', '升级后重建顶栏弹窗首帧和 Wayland 中文输入补丁，下次登录生效，失败时使用原版'),
-    'files': ('桌面图标与文件窗口', 'cosmic-local-build@files', '维护桌面图标和文件关联，按开关构建文件窗口的空格预览'),
+    'files': ('COSMIC Files 窗口', 'cosmic-local-build@files', '按开关维护普通窗口的默认应用与空格预览'),
     'drag': ('触控板手势', 'cosmic-local-build@drag', '三指拖动，四指横滑换工作区、上滑预览、下滑最小化，五指捏合打开应用网格、张开显示桌面'),
     'memory': ('输入法状态记忆', 'cosmic-input-memory', '新应用默认英文，切回时恢复上次输入法，同一应用的窗口共享状态'),
 }
@@ -175,7 +174,7 @@ def backup(m):
     files += [m.target(k) for k in m.data['owned']]
     files += [m.home/'.config'/k for k in ('qq-fonts','wechat-fonts','wemeet-fonts','flatpak-fonts','fontconfig/conf.d','environment.d/86-bibata.conf','fcitx5/conf/classicui.conf','fcitx5/conf/wowtype.conf')]
     files += [m.apps/(k+'.desktop') for k in ('wechat','qq','wemeetapp','aurora-pdf','chatgpt','dev.warp.Warp')]
-    for d in ('cosmic-colloid-icons','cosmic-wowtype-settings','cosmic-local-build','cosmic-tabler-icons','cosmic-auto-build','cosmic-panel-ime','cosmic-input-memory','desktop-repair'):
+    for d in ('cosmic-shell-kit','cosmic-colloid-icons','cosmic-wowtype-settings','cosmic-local-build','cosmic-tabler-icons','cosmic-auto-build','cosmic-panel-ime','cosmic-input-memory','desktop-repair'):
         files.append(m.home/'.local/lib'/d)
     files += list((m.home/'.local/bin').glob('cosmic-*'))
     files += [m.home/'.local/bin'/x for x in ('chatgpt','warp-terminal','wemeet-wayland')]

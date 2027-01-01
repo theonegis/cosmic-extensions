@@ -16,6 +16,8 @@ if sys.argv[1]=='key':
         t.XTestFakeKeyEvent(d,int(sys.argv[2]),value,75)
 else:
     start, sy, end, ey = map(int,sys.argv[1:])
+    # The first absolute move from the desktop edge only enters the layer.
+    t.XTestFakeMotionEvent(d,0,start-10,sy,80)
     t.XTestFakeMotionEvent(d,0,start,sy,100)
     t.XTestFakeButtonEvent(d,1,1,100)
     for i in range(1,6):

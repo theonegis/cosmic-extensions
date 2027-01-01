@@ -17,10 +17,23 @@ python3 -B install.py --enable-panel
 
 安装器核对已知的启动脚本和 DAM 客户端维护文件，遇到本地改动则保留并停止。已安装程序的缺库修复由 DAM 负责。不传 `--enable-panel` 时仅安装文件，不改变启用状态。顶栏在下一次启动时加载，不重启当前面板，不修改面板条目、桌面显示设置或快捷键。要暂时使用原组件，创建 `~/.config/disable-cosmic-shell-kit` 后重新登录。移除此文件可重新启用。
 
-## 独立试用
+## 接管工作区预览与桌面图标
 
-- [独立工作区预览](../cosmic-switcher) 运行 `cosmic-switcher --overview`。支持 12 像素圆角预览和拖放，尚无整屏工作区缩略图、键入搜索和工作区排序。原有手势和按钮继续使用既有入口。
-- [桌面图标](../cosmic-overlays) 运行 `~/.local/lib/cosmic-shell-kit/cosmic-overlays desktop`。读取现有桌面显示设置。若原本关闭图标，运行后仍不显示。仅在没有其他桌面图标程序运行时试用。尚未接管多显示器布局和原有右键菜单，不添加自启动。
+在已有 DAM、常驻 Switcher 和上述 Shell Kit 的机器上，运行以下命令。升级时先同步 [DAM 后端](../cosmic-dam/backend) 和 [自动维护配方](../cosmic-auto-build/)，避免旧任务恢复已退役的补丁。
+
+```sh
+make -C ../cosmic-switcher release
+(cd ../cosmic-overlays && ./build-local build --release --locked)
+bash tests/nested.sh
+make -C ../cosmic-switcher update
+python3 -B install.py
+python3 -B enable.py
+```
+
+`enable.py` 核对 Release 二进制、用户服务和已有入口。遇到其他人改过的启动器会保留原文件并停止。重新登录后，原来的 `cosmic-workspaces` 和 `cosmic-files-applet` 用户入口分别连接常驻切换器和独立图标层。系统程序、顶栏、手势、快捷键及桌面显示选项保持不变。DAM「常驻功能」分别控制这两项，`dam run clients` 检查运行库。
+
+- [工作区预览](../cosmic-switcher/#独立工作区预览) 可用四指上滑、顶栏按钮或 `cosmic-switcher --overview` 打开。点击切换，拖动缩略图排序，把窗口拖进最后一张空白缩略图创建新工作区。输入搜索跟随系统的「键入时」设置。
+- [桌面图标](../cosmic-overlays/#独立桌面图标) 按显示器布局。即使全部图标关闭，仍能右键添加桌面组件。拖放复制，剪切后粘贴移动。批量框选、压缩解压和清空回收站请使用文件管理器。
 
 ## 验证
 

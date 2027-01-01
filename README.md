@@ -12,7 +12,7 @@ DAM 通过 input-remapper 将 `Super+C`、`Super+V` 分别映射为 `Ctrl+Shift+
 
 `Super+F` 切换当前窗口全屏。DAM 把进入全屏的窗口送到同屏独立工作区，应用自行全屏也适用。退出后优先返回仍可用的原工作区。
 
-Super+E 调用官方 Bennu 文件管理器。DAM 不再构建 Bennu，COSMIC Files 的桌面图标维护可单独保留。
+Super+E 调用官方 Bennu 文件管理器。DAM 不再构建 Bennu，桌面图标独立运行。
 
 在 **DAM → 快捷键** 按组自定义窗口位置、跨屏操作和截图。Super+方向键贴边或调整平铺排列。Super+Shift+方向键沿用原版 Move 动作。Super+S 打开交互截图，Super+Ctrl+S 截取当前屏幕，Super+Alt+S 截取当前窗口。配合方向键，Super+Ctrl 移动光标，Super+Alt 移动窗口，Ctrl+Alt 同时移动两者。Super+0 到 Super+9 切换第 1 到第 10 个已有工作区。
 
@@ -26,7 +26,7 @@ Super+E 调用官方 Bennu 文件管理器。DAM 不再构建 Bennu，COSMIC Fil
 | --- | --- |
 | [DAM 桌面外观管理器](cosmic-dam/) | 用一个入口管理按需工具、常驻功能、自动维护、源码补丁、桌面组件、顶栏组件、应用适配和快捷键。采用 Rust 和 GTK 4，按页读取，关闭后不常驻。 |
 | [Blur App Shell](blur-app-shell/) | 为 Wayland 应用设置背景磨砂，自动跳过可识别的启动闪屏，独立处理 Warp 最大化和全屏四角。分别调整应用网格、Search Light 和 Switcher 的磨砂开关及底板不透明度。 |
-| [COSMIC Auto Build](cosmic-auto-build/) | 升级后逐项检查补丁，按需重建合成器、文件管理器、桌面图标和已接入的面板。支持原版回退与视觉回归测试。 |
+| [COSMIC Auto Build](cosmic-auto-build/) | 升级后逐项检查补丁，按需重建启用的文件窗口和面板补丁。支持原版回退与视觉回归测试。 |
 | [COSMIC App Grid](cosmic-app-grid/) | 按 `Super + Space` 或点击顶栏「应用程序」唤醒常驻的磨砂网格。每行 10 个应用，按行调整高度，最高占屏幕 80%。顶部可直接搜索，长名称悬停时原位展开。右键可立即隐藏图标，或勾选「固定到应用托盘」将应用加入 Dock。 |
 | [COSMIC Search Light](cosmic-search-light/) | 按 `Alt + Space` 唤醒常驻搜索面板。根据近期搜索频率动态推荐应用，默认最多显示 7 个，单击即可启动，按 Tab 可调整数量。支持搜索应用、设置和文件，计算或运行命令。单按 Super 和 Super+/ 已禁用。 |
 | [监视器和系统设置图标](cosmic-dam/backend/#系统监视器的应用图标) | 配合 Colloid-Tabler，监视器应用列表用彩色图标，面板和程序坞的小部件设置用单色线框。只在监视器启动时读取应用元数据。 |
@@ -83,7 +83,8 @@ Super+E 调用官方 Bennu 文件管理器。DAM 不再构建 Bennu，COSMIC Fil
 
 - **[工作区指示器](cosmic-desktop-widgets/README.md#顶栏工作区指示器)** 用圆点表示可见工作区，长条标记当前工作区。点击圆点即可切换，工作区增删时自动更新。按默认路径安装桌面组件后，在 `cosmic-desktop-widgets/` 运行 `make panel`，指示器会插入顶栏左侧前两个图标之后。用 `make remove-panel` 可单独移除。
 - **电池图标** 根据 UPower 分别判断外接供电和实际充电状态。只有接通外部电源且正在充电时才显示闪电。充满或暂停充电后，即使电量百分比没变，图标也会更新。
-- **独立工作区预览与桌面图标** 可通过 [Shell Kit 的试用入口](cosmic-shell-kit/#独立试用) 使用。`cosmic-switcher --overview` 支持实时预览和拖放。为保留原有工作区缩略图、搜索和排序，默认手势保持不变。独立桌面图标读取现有显示开关，暂未替代右键菜单和多屏布局。
+- **[独立工作区预览与桌面图标](cosmic-shell-kit/)** 继续使用原来的快捷键、顶栏按钮和四指上滑。总览支持实时工作区缩略图、拖动重排、按设置键入搜索和 12px 窗口圆角。桌面图标支持多屏、右键添加组件、默认应用、重命名与拖放复制。两个入口在 DAM 的「常驻功能」管理，由 `clients` 检查依赖。
+
 - **Dock 右键菜单** 使用 DAM 的 [主题圆角配置](cosmic-dam/backend/policy/corner_radii)。菜单项半径为 12，外框半径为 13，匹配 1 个逻辑像素的内缩。共享中号圆角的控件也会生效。
 - **原版通知历史** 的字体补丁检查结果会随 [Tabler 顶栏图标](cosmic-tabler-icons/) 的构建记录保存。构建生成检测报告时，可在 `ready.json` 的 `history` 字段查看。
 - **小程序弹窗** 等待首帧内容就绪后再显示背景和文字，避免先闪出空白磨砂面板。[面板补丁](cosmic-panel-ime/) 将这项修复与中文输入转发分开维护。
@@ -107,9 +108,9 @@ Super+E 调用官方 Bennu 文件管理器。DAM 不再构建 Bennu，COSMIC Fil
 | --- | --- |
 | COSMIC Files | 按 `空格` 用 Peek 预览，按 `Ctrl + 空格` 打开详情侧栏。 |
 | 桌面文件或文件夹 | 按 `空格` 或 `F2` 重命名，按 `Enter` 打开。重命名框自动选中扩展名前的名称，尺寸不再受文件选择器的历史记录影响。 |
-| 桌面空白处 | 安装 [桌面组件](cosmic-desktop-widgets/) 和 [桌面图标补丁](quicklook/desktop.patch) 后，右键选择「添加桌面小组件」。 |
+| 桌面空白处 | 安装 [桌面组件](cosmic-desktop-widgets/) 和 [独立图标层](cosmic-overlays/#独立桌面图标) 后，右键选择「添加桌面小组件」。 |
 
-桌面图标从每台显示器的右上角向下排列，满一列再向左。文件名使用透明背景和文字阴影，悬停和选中时保留系统高亮。详见 [Quicklook 安装和验证说明](quicklook/README.md)。
+桌面图标从每台显示器的右上角向下排列，满一列再向左。文件名使用透明背景和文字阴影，悬停和选中时保留系统高亮。详见 [独立桌面图标说明](cosmic-overlays/#独立桌面图标)。
 
 ### 快速切换、实时预览与图标
 
@@ -128,7 +129,7 @@ Super+E 调用官方 Bennu 文件管理器。DAM 不再构建 Bennu，COSMIC Fil
 
 - **窗口最大化记忆** 随 [Switcher](cosmic-switcher/) 安装。[Blur App Shell](blur-app-shell/) 使用原版合成器提供的 Wayland 协议。
 - **天气小程序需要手动添加到顶栏。** 安装后打开「COSMIC 设置 → 桌面 → 面板 → 配置面板小程序」，添加「天气」。原生中文候选窗还需要面板提供文字输入协议。
-- **升级系统前请核对版本。** 面板、文件管理器和工作区补丁分别针对特定版本的 `cosmic-panel`、`cosmic-files` 和 `cosmic-workspaces`。版本不匹配时，用户级启动器会回退到系统程序。各项目的适配版本和回退步骤见对应目录。
+- **升级系统前请核对版本。** 面板与普通文件窗口补丁分别针对特定版本的 `cosmic-panel` 和 `cosmic-files`。版本不匹配时，用户级启动器会回退到系统程序。各项目的适配版本和回退步骤见对应目录。
 
 ### 自动维护与回退
 
@@ -138,12 +139,12 @@ DAM 复用软件包变动通知和定时检查，覆盖 WPS 选项主题与光�
 
 已安装 Blur App Shell 和 Quicklook，并使用 Desktop Appearance Manager（DAM）时，可按 [COSMIC Auto Build 安装说明](cosmic-auto-build/) 启用自动维护。已安装本项目面板启动器时，还可接入面板维护。更新仓库中的补丁后，在仓库根目录运行 `python3 -B cosmic-auto-build/install.py` 同步到用户目录。
 
-系统包变更、登录和每六小时的定时检查都会触发校验。维护器逐项检查补丁，跳过上游已合入的修复。文件管理器与桌面图标分别构建、验证和回退。测试环境可用时，还会对照系统原版检查文件能否交给默认应用打开。
+系统包变更、登录和每六小时的定时检查都会触发校验。维护器逐项检查补丁，跳过上游已合入的修复。桌面图标不再依赖文件管理器补丁。测试环境可用时，还会对照系统原版检查文件能否交给默认应用打开。
 
 | 需要做什么 | DAM 命令 |
 | --- | --- |
 | 查看下次启动使用的版本及各补丁的处理结果 | `dam patches` |
-| 手动检查独立磨砂、文件管理器与桌面图标、面板 | 分别运行 `dam hub blur sync`、`dam run files`、`dam run panel` |
+| 手动检查独立磨砂、文件窗口、桌面图标与工作区、面板 | 分别运行 `dam hub blur sync`、`dam run files`、`dam run clients`、`dam run panel` |
 | [检查界面变化](cosmic-auto-build/README.md#视觉回归) | 首次用 `dam visual --baseline` 建立基准，之后运行 `dam visual`。测试在隔离桌面上对比搜索和切换浮层、重命名框等画面，差异图保存在本机。 |
 
 构建期间或校验失败时，受影响的程序下次启动会回退到系统原版。维护器不会关闭当前会话。构建成功后，重启文件管理器进程即可加载更新，重新登录可让桌面图标和面板一并更新。需要排查问题时，可按[原版核心程序诊断说明](cosmic-auto-build/README.md#原版核心程序诊断)临时切回系统版本，保留桌面配置。

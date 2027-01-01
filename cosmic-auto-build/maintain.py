@@ -12,11 +12,10 @@ import tomllib
 
 ROOT = Path(__file__).resolve().parent
 LIB = Path.home() / ".local/lib"
-DEST = {"comp": "blur-app-shell", "files": "cosmic-quicklook", "files-applet": "cosmic-quicklook", "panel": "cosmic-panel-ime"}
+DEST = {"comp": "blur-app-shell", "files": "cosmic-quicklook", "panel": "cosmic-panel-ime"}
 PATCHES = {
     "comp": ["cosmic-window-state/snap-size.patch", "blur-app-shell/workspace-cube.patch", "blur-app-shell/app-blur.patch", "cosmic-window-state/nudge.patch"],
     "panel": ["cosmic-panel-ime/cosmic-panel-ime.patch", "cosmic-panel-ime/popup-frame.patch"],
-    "files-applet": ["quicklook/default-open.patch", "quicklook/rename-dialog.patch", "quicklook/desktop.patch"],
     "files": ["quicklook/preview.patch", "quicklook/unified.patch", "quicklook/default-open.patch"],
 }
 
@@ -31,18 +30,14 @@ RULES = {
     "cosmic-panel-ime": ("Bug 修复", "面板转发文字输入"),
     "popup-frame": ("Bug 修复", "弹窗首帧等待内容"),
     "default-open": ("Bug 修复", "使用默认应用"),
-    "rename-dialog": ("本地兼容", "桌面重命名焦点和窗口记忆隔离"),
-    "desktop": ("功能定制", "图标布局、组件菜单和快捷键"),
     "preview": ("功能定制", "Peek 预览"),
     "unified": ("本地兼容", "统一预览快捷键和图库入口"),
 }
 
 
-def probe_open(kind, binary, *, stock):
+def probe_open(binary, *, stock):
     """Only an explicit PASS in a private display proves native behavior."""
     cmd = ["bash", ROOT / "test-default.sh"]
-    if kind == "files-applet":
-        cmd.append("--desktop")
     env = dict(PATH=f"/usr/bin:/bin:{ROOT}/probe-tools", LC_ALL="C.UTF-8",
                TEST_PROBE="1", TEST_FILES=str(binary))
     if stock:
@@ -131,7 +126,7 @@ class Task:
         self.decisions = {}
         self.name = "cosmic-" + kind
         self.binary = LIB / DEST[kind] / self.name
-        self.package = "cosmic-files" if kind == "files-applet" else self.name
+        self.package = self.name
         self.ready = ROOT / (kind + ".json")
         self.patches = [ROOT / Path(p).name for p in PATCHES[kind]]
 
@@ -166,8 +161,6 @@ class Task:
         elif self.kind == "panel":
             # Panel has no version mode. Never connect a verification process to the desktop.
             subprocess.run(["grep", "-aFq", "zwp_text_input_manager_v3", path], check=True)
-        elif self.kind == "files-applet":
-            subprocess.run(["grep", "-aFq", "cosmic-desktop-widgets", path], check=True)
         elif path.name == self.name:
             subprocess.run(["grep", "-aFq", "org.gnome.NautilusPreviewer2", path], check=True)
 
@@ -186,7 +179,7 @@ class Task:
         result = "unknown"
         native_open = False
         if self.package == "cosmic-files":
-            result = probe_open(self.kind, Path("/usr/bin") / self.name, stock=True)
+            result = probe_open(Path("/usr/bin") / self.name, stock=True)
             print(self.name, "原版打开方式对照", result, flush=True)
             native_open = result == "pass"
         self.decisions = apply_patches(src, self.patches, native_open)
@@ -197,7 +190,7 @@ class Task:
             return None
         subprocess.run(["bash", ROOT / "compile.sh", self.name], cwd=src, check=True)
         candidate = src / "target/release" / self.name
-        if result in ("pass", "fail") and probe_open(self.kind, candidate, stock=False) != "pass":
+        if result in ("pass", "fail") and probe_open(candidate, stock=False) != "pass":
             raise ValueError("候选程序的默认应用对照测试未通过")
         return candidate
 
@@ -260,8 +253,7 @@ def status():
             continue
         record = json.loads(task.ready.read_bytes())
         flags = {"comp": ["disable-blur-app-shell"], "panel": ["disable-cosmic-panel-ime"],
-                 "files": ["disable-cosmic-quicklook", "disable-cosmic-files-window"],
-                 "files-applet": ["disable-cosmic-quicklook", "disable-cosmic-desktop-icons"]}
+                 "files": ["disable-cosmic-quicklook", "disable-cosmic-files-window"]}
         opted_out = any((Path.home()/".config"/name).exists()
                         for name in ["cosmic-stock-core", *flags[kind]])
         print(task.name, record["inputs"][0], "启动时使用系统版" if opted_out or record.get("native")
@@ -285,20 +277,16 @@ def main():
     if sys.argv[2:]:
         return 2
     os.environ.update(PATH=str(Path.home() / ".cargo/bin") + ":/usr/bin:/bin", LC_ALL="C.UTF-8")
-    # Reuse the files unit, but give each binary independent inputs and recovery.
-    kinds = ("files-applet", "files") if kind == "files" else (kind,)
-    result = 0
+    task = Task(kind)
     with (ROOT / "build.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        for key in kinds:
-            task = Task(key)
-            try:
-                task.maintain()
-            except Exception as exc:
-                task.ready.unlink(missing_ok=True)
-                print(task.name, "维护失败，下次启动使用系统原版", exc, file=sys.stderr)
-                result = 1
-    return result
+        try:
+            task.maintain()
+        except Exception as exc:
+            task.ready.unlink(missing_ok=True)
+            print(task.name, "维护失败，下次启动使用系统原版", exc, file=sys.stderr)
+            return 1
+    return 0
 
 
 if __name__ == "__main__":

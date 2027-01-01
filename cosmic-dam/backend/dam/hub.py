@@ -6,7 +6,7 @@ from . import system, policy, widgets, shortcuts, native_blur
 from .engine import Manager, FAMILIES, put
 
 PATCH_GROUPS = {
-    '其他 COSMIC 组件': ('panel','files','workspaces','notifications','tabler'),
+    '其他 COSMIC 组件': ('panel','files','notifications','tabler'),
     '输入设备与输入法': ('drag','fcitx-wps'),
     '应用适配': ('wps-ui',),
 }
@@ -14,13 +14,13 @@ PATCHES = {key: group for group, keys in PATCH_GROUPS.items() for key in keys}
 PROFILES = {'qq':'qq','chatgpt':'chatgpt','wemeetapp':'wemeetapp',
             'aurora-pdf':'aurora-pdf','ai.storyteller.wordcraft':'wordcraft'}
 APP_TASKS = {'wechat':'wechat',
-             'com.system76.CosmicFiles':'files','com.system76.CosmicWorkspaces':'workspaces'}
+             'com.system76.CosmicFiles':'files'}
 WPS = ('wps-office-wps','wps-office-et','wps-office-wpp','wps-office-pdf')
 FLAGS = {
     'native-blur': ('.config/blur-app-shell/disable-native','独立磨砂','停用后保留已有配置，Warp 仍使用独立扩展修复四角。'),
-    'overview': ('.config/disable-cosmic-icon-fix','工作区预览修复','图标与圆角，重新打开总览生效'),
+    'overview': ('.config/disable-cosmic-icon-fix','独立工作区预览','实时缩略图、拖动重排、12px 窗口圆角，重新登录生效'),
     'files-window': ('.config/disable-cosmic-files-window','文件管理器补丁','停用后不再构建窗口补丁，保留桌面图标维护'),
-    'files-desktop': ('.config/disable-cosmic-desktop-icons','桌面图标补丁','图标排列和桌面菜单，重新登录生效'),
+    'files-desktop': ('.config/disable-cosmic-desktop-icons','独立桌面图标','图标排列和桌面菜单，重新登录生效'),
     'panel-ime': ('.config/disable-cosmic-panel-ime','面板扩展','中文输入与弹窗首帧，重新登录生效'),
     'wps-cursor': ('.local/lib/wps-xwayland/cursor.so.disabled','系统光标','用系统光标替换 WPS 自绘指针'),
     'wps-options': ('.local/lib/wps-xwayland/options.so.disabled','选项窗口主题','统一文字、表格、演示的旧版 Qt 控件'),
@@ -89,6 +89,10 @@ def tasks(home,page):
         yield row('版本与构建','补丁核验','核对软件包、构建版本、已应用及上游已修复的补丁',
                   action('查看清单','patches',kind='view'),icon='emblem-system-symbolic')
     if page=='live':
+        for name in ('overview','files-desktop'):
+            rel,title,desc=FLAGS[name]
+            yield row('独立桌面扩展',title,desc,flag(home,name),
+                      status='已停用' if (home/rel).exists() else '允许加载')
         yield row('交互设置','应用与面板磨砂','调节 Wayland 应用和三个浮层的不透明度，磨砂强度跟随主题',
                   action('打开设置','blur-app-shell',kind='launch'),icon='preferences-desktop-theme-symbolic')
         if (home/native_blur.BINARY).is_file():
@@ -115,7 +119,7 @@ def tasks(home,page):
             group=PATCHES[key]
         yield row(group,title,desc,*task_buttons(key,state),key=key+' '+unit,status=state)
     if page=='patches':
-        for name in ('panel-ime','overview','files-window','files-desktop'):
+        for name in ('panel-ime','files-window'):
             rel,title,desc=FLAGS[name]
             yield row('加载开关',title,desc,flag(home,name),
                       status='已停用' if (home/rel).exists() else '允许加载')

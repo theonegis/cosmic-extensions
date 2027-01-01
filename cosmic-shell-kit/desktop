@@ -1,0 +1,10 @@
+#!/bin/sh
+# Keep the COSMIC session entry. Never start a second icon provider.
+cfg=${XDG_CONFIG_HOME:-"$HOME/.config"}
+kit="$HOME/.local/lib/cosmic-shell-kit"
+if [ "$#" -eq 0 ] && [ -x "$kit/cosmic-overlays" ] && [ -f "$kit/desktop" ] &&
+   [ ! -e "$cfg/cosmic-stock-core" ] && [ ! -e "$cfg/disable-cosmic-quicklook" ] &&
+   [ ! -e "$cfg/disable-cosmic-desktop-icons" ]; then
+    "$kit/cosmic-overlays" desktop && exit 0
+fi
+exec /usr/bin/cosmic-files-applet "$@"
