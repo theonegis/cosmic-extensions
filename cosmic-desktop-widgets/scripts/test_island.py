@@ -220,6 +220,20 @@ try:
             assert snap('released') == first
             frames('hover',470,128)
             assert snap('after-drag') == expanded
+            # The clear area between the clock and date should show the low
+            # frequency wallpaper color, without stripes or painted highlights.
+            from PIL import ImageStat
+            def tint(name, box):
+                x,y = box[:2]
+                with Image.open(log/f'island-{name}.png') as im:
+                    sample = ImageStat.Stat(im.crop((x+174,y+9,x+248,y+47)))
+                assert max(sample.stddev) < 3, (name, sample.stddev)
+                return sample.mean
+            before = tint('reopened', expanded)
+            away = tint('expanded-moved', moved)
+            back = tint('after-drag', expanded)
+            assert max(abs(a-b) for a,b in zip(before,away)) > 2, (before, away)
+            assert max(abs(a-b) for a,b in zip(before,back)) < 1, (before, back)
             frames('hover',895,610)
             assert snap('returned') == first
             player.terminate()

@@ -296,72 +296,13 @@ fn header(i: &Island) -> El {
         .center_y(Fill)
         .into()
 }
-// The compositor blurs the backdrop. Draw the diagonal reflections below
-// the content, with a separate inset highlight that never touches the text.
-fn aero(theme: &Theme, sheen: f32) -> iced::widget::container::Style {
-    let (mut base, rim) = glass(theme);
-    let mut style = crate::glass::style(theme, [super::RADIUS as f32; 4], (base, rim));
-    if base.a >= 1. {
-        return style;
-    }
-    let t = theme.cosmic();
-    let ink = t.on_bg_color().into();
-    let accent: Color = t.accent_color().into();
-    base.a = (base.a + sheen).min(1.);
-    let reflect = |strength: f32| {
-        // Keep the readability floor of the shared glass surface, including
-        // for custom dark palettes over bright wallpaper.
-        let mut k = strength;
-        while k > 0.001 {
-            let channel = |b: f32, c: f32| b + (0.86 + 0.14 * c - b) * k;
-            let tint = Color::from_rgba(
-                channel(base.r, accent.r),
-                channel(base.g, accent.g),
-                channel(base.b, accent.b),
-                (base.a + 0.45 * k).min(1.),
-            );
-            if crate::glass::contrast(ink, tint, t.is_dark) >= 4.5 {
-                return tint;
-            }
-            k *= 0.5;
-        }
-        base
-    };
-    let glint = if t.is_dark { 0.14 } else { 0.42 };
-    let mut gradient = iced::gradient::Linear::new(2.12);
-    for (offset, intensity) in [
-        (0., 0.82),
-        (0.21, 0.25),
-        (0.215, 1.),
-        (0.35, 0.52),
-        (0.355, 0.02),
-        (0.68, 0.),
-        (0.69, 0.46),
-        (1., 0.08),
-    ] {
-        gradient = gradient.add_stop(offset, reflect(intensity * glint));
-    }
-    style.background = Some(gradient.into());
-    style.border.color = Color {
-        a: 0.28,
-        ..Color::BLACK
-    };
-    style
-}
-fn bevel(theme: &Theme) -> iced::widget::container::Style {
-    if theme.cosmic().is_high_contrast {
-        return Default::default();
-    }
-    let shine = Color {
-        a: if theme.cosmic().is_dark { 0.32 } else { 0.68 },
-        ..Color::WHITE
-    };
+// Only the compositor knows what is behind the island at its current location.
+// Keep the tint uniform so the light and shade move with the backdrop.
+fn backdrop(theme: &Theme) -> iced::widget::container::Style {
+    let (base, rim) = glass(theme);
     iced::widget::container::Style {
-        border: iced::Border::default()
-            .color(shine)
-            .width(1.)
-            .rounded(super::RADIUS as f32 - 1.),
-        ..Default::default()
+        background: Some(base.into()),
+        ..crate::glass::style(theme, [super::RADIUS as f32; 4], (base, rim))
     }
 }
 pub fn card(app: &App) -> El {
@@ -421,21 +362,13 @@ pub fn card(app: &App) -> El {
                 .push(body),
         );
     }
-    // Tint the entire layer during a tab change. Also invalidates old canvas
-    // pixels on renderers that track partial damage between different tabs.
-    let sheen = i.marker.start.map_or(0., |t| {
-        ((t.elapsed().as_secs_f32() / 0.245).min(1.) * std::f32::consts::PI).sin() * 0.055
-    });
     let (width, height) = i.dims();
     let pad = super::padding((width, height));
-    let inner = w::container(w::Space::new().width(Fill).height(Fill))
-        .class(theme::Container::custom(bevel));
-    let edge = w::container(inner).padding(1).width(Fill).height(Fill);
-    let panel = w::container(iced::widget::stack![edge, content].width(Fill).height(Fill))
+    let panel = w::container(content)
         .width(width as u16)
         .height(height as u16)
         .clip(true)
-        .class(theme::Container::custom(move |theme| aero(theme, sheen)));
+        .class(theme::Container::custom(backdrop));
     iced::widget::pin(panel)
         .x(pad.left as f32)
         .y(pad.top as f32)
@@ -812,8 +745,7 @@ fn durations_cover_long_videos() {
 }
 
 #[test]
-fn reflections_protect_text_and_disable_for_high_contrast() {
-    use iced::{Background, Gradient};
+fn backdrop_is_uniform_and_respects_contrast() {
     for theme in [
         Theme::light(),
         Theme::dark(),
@@ -821,20 +753,10 @@ fn reflections_protect_text_and_disable_for_high_contrast() {
         Theme::dark_hc(),
     ] {
         let t = theme.cosmic();
-        match aero(&theme, 0.).background.unwrap() {
-            Background::Gradient(Gradient::Linear(line)) => {
-                assert!(!t.is_high_contrast);
-                for stop in line.stops.iter().flatten() {
-                    assert!(
-                        crate::glass::contrast(t.on_bg_color().into(), stop.color, t.is_dark)
-                            >= 4.5
-                    );
-                }
-            }
-            Background::Color(color) => {
-                assert_eq!(color.a, 1.);
-                assert_eq!(bevel(&theme).border.width, 0.);
-            }
-        }
+        let Some(iced::Background::Color(base)) = backdrop(&theme).background else {
+            panic!("the island should not paint its own lighting");
+        };
+        assert_eq!(base.a == 1., t.is_high_contrast);
+        assert!(crate::glass::contrast(t.on_bg_color().into(), base, t.is_dark) >= 4.5);
     }
 }
