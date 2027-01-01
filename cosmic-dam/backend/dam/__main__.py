@@ -120,7 +120,8 @@ def main():
     if a=='tui':
         from .ui import open_ui
         open_ui(m)
-    elif a in ('watch','scan'):print(m.scan())
+    elif a=='watch':print(m.scan())
+    elif a=='scan':print(system.scan(m))
     elif a=='status':
         for name,current,target in system.check(m):print('✓' if current==target else '!',name,current,'  目标',target)
         print(f"已登记 {len(m.data['known'])} 个应用，管理 {len(m.data['owned'])} 个覆盖，待确认 {len(m.data['pending'])} 个")

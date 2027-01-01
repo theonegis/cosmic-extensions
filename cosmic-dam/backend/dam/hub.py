@@ -255,7 +255,7 @@ def tools(home):
               action('托管清单','hub','icons','status',kind='view'),icon='view-app-grid-symbolic')
     yield row('应用与外观','应用与面板磨砂','搜索应用并设置磨砂开关和不透明度',
               action('打开设置','blur-app-shell',kind='launch'),icon='preferences-desktop-theme-symbolic')
-    yield row('应用与外观','扫描新应用','为新应用适配字体、光标和图标，更新已管理的启动项，保留手动修改',
+    yield row('应用与外观','扫描新应用','检查启动项、字体和光标，同步应用、主题和托盘图标，保留手动修改',
               action('扫描','scan'),icon='edit-find-symbolic')
     yield row('检查与记录','扩展状态','检查系统组件、独立扩展和应用适配的安装状态',
               action('查看清单','patches',kind='view'),icon='emblem-system-symbolic')

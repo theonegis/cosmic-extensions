@@ -161,7 +161,7 @@ class Screen:
             self.refresh()
         elif k=='r':self.refresh()
         elif k=='s':
-            self.note=self.m.scan()
+            self.note=system.scan(self.m)
             self.refresh()
         elif k=='b':
             self.note='备份  '+system.backup(self.m)

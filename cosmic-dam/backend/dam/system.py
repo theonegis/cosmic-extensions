@@ -93,6 +93,31 @@ def status(faults=None,keys=None):
     return result
 
 
+def scan(manager):
+    """Manual scans wait for the same post-processing as automatic discovery."""
+    unit = TASKS['scan'][1]+'.service'
+    path = manager.home/'.config/systemd/user'/unit
+    # A standalone CLI or disposable HOME must never start another user's unit.
+    if not path.is_file() or 'COSMIC' not in os.environ.get('XDG_CURRENT_DESKTOP','').upper().split(':'):
+        return manager.scan()
+    info = output('systemctl','--user','show',unit,'-p','LoadState,FragmentPath')
+    fields = dict(line.split('=',1) for line in info.splitlines() if '=' in line)
+    state = fields.get('LoadState')
+    if state in (None, 'not-found'):
+        return manager.scan()
+    if state != 'loaded' or fields.get('FragmentPath') != str(path):
+        raise ValueError(f'{unit} 状态或安装位置异常，请检查服务配置')
+    # Never hold the inventory lock while the service runs "dam watch".
+    manager.reload()
+    before = manager.data
+    result = subprocess.run(['systemctl','--user','start',unit], capture_output=True,text=True,timeout=120)
+    if result.returncode:
+        raise ValueError('扫描服务未完成，请查看 dam logs scan。'+result.stderr.strip())
+    manager.reload()
+    added = set(manager.data['known']).difference(before['known']) if before['initialized'] else set()
+    return manager.scan_summary(len(added))
+
+
 def control(action,k):
     scope = '--system' if k in ROOT_TASKS else '--user'
     if action=='logs':

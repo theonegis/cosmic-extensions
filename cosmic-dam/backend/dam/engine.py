@@ -423,4 +423,9 @@ class Manager:
                 self.record(f'已登记现有应用  {len(self.entries)} 个，保留原配置')
             self.data.update(known=sorted(self.entries),initialized=True,pending=sorted(pending))
             self.save()
-            return f'应用 {len(self.entries)}   新增 {len(add)}   已适配 {len(owned)}   待确认 {len(pending)}'
+            return self.scan_summary(len(add))
+
+    def scan_summary(self, added):
+        data = self.data
+        return (f"应用 {len(data['known'])}   新增 {added}   "
+                f"已适配 {len(data['owned'])}   待确认 {len(data['pending'])}")

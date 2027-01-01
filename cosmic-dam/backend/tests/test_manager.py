@@ -4,7 +4,7 @@ import unittest
 import os
 import subprocess
 from unittest.mock import patch
-from dam import engine, hub
+from dam import engine, hub, system
 from dam.engine import Manager,parse
 from dam.ui import fit
 
@@ -63,6 +63,51 @@ class ScanTests(unittest.TestCase):
             self.assertEqual(inspect.call_count,1)
             self.assertEqual(self.m.discover()['First']['family'],'Qt')
             self.assertEqual(inspect.call_count,2)
+
+    def scan_service(self):
+        unit=self.home/'.config/systemd/user/dam-scan.service'
+        unit.parent.mkdir(parents=True)
+        unit.touch()
+        return f'LoadState=loaded\nFragmentPath={unit}'
+
+    @patch.dict(os.environ, XDG_CURRENT_DESKTOP='COSMIC')
+    def test_manual_scan_waits_for_service_and_reports_new_apps(self):
+        self.example('New')
+        def service(cmd,**kwargs):
+            self.assertEqual(cmd,['systemctl','--user','start','dam-scan.service'])
+            # Simulate dam watch using a separate inventory reader.
+            Manager(self.home,[self.src]).scan()
+            return subprocess.CompletedProcess(cmd,0)
+        with patch.object(system,'output',return_value=self.scan_service()), \
+             patch.object(self.m,'scan',side_effect=AssertionError), \
+             patch('dam.system.subprocess.run',side_effect=service) as start, \
+             patch('dam.engine.shutil.which',return_value=None):
+            self.assertEqual(system.scan(self.m),'应用 2   新增 1   已适配 1   待确认 0')
+            start.assert_called_once()
+            self.assertIn('New',self.m.data['owned'])
+
+    @patch.dict(os.environ, XDG_CURRENT_DESKTOP='COSMIC')
+    def test_failed_or_masked_service_never_repeats_locally(self):
+        with patch.object(system,'output',return_value=self.scan_service()) as probe, \
+             patch('dam.system.subprocess.run',return_value=subprocess.CompletedProcess([],1,stderr='failed')) as start, \
+             patch.object(self.m,'scan',side_effect=AssertionError):
+            with self.assertRaisesRegex(ValueError,'dam logs scan'):
+                system.scan(self.m)
+            for info in ('LoadState=masked','LoadState=loaded\nFragmentPath=/other/dam-scan.service'):
+                probe.return_value=info
+                with self.assertRaises(ValueError):
+                    system.scan(self.m)
+            start.assert_called_once()
+
+    @patch.dict(os.environ, XDG_CURRENT_DESKTOP='COSMIC')
+    def test_standalone_scan_without_service(self):
+        with patch.object(system,'output',return_value='') as probe, \
+             patch.object(self.m,'scan',return_value='local'):
+            self.assertEqual(system.scan(self.m),'local')
+            probe.assert_not_called()
+            self.scan_service()
+            self.assertEqual(system.scan(self.m),'local')
+            probe.assert_called_once()
 
     def test_baseline_and_auto(self):
         self.assertFalse(self.m.target('Old').exists())
