@@ -1,18 +1,22 @@
 use crate::{devices, media::Graph, model::*, portal::Portal};
+use nix::libc;
 use nix::sys::socket::{self, ControlMessageOwned, MsgFlags};
 use serde_json::Value;
 use std::{
     collections::BTreeSet,
     fs,
     io::{self, BufReader, IoSliceMut},
-    os::{fd::AsRawFd, unix::net::UnixDatagram},
+    os::{
+        fd::{AsRawFd, FromRawFd, OwnedFd},
+        unix::net::UnixDatagram,
+    },
     process::{Command, Stdio},
-    sync::mpsc::{self, SyncSender},
     thread,
     time::Duration,
 };
+use tokio::{io::unix::AsyncFd, sync::mpsc, task::JoinSet};
 
-pub type Tx = SyncSender<Event>;
+pub type Tx = mpsc::Sender<Event>;
 pub enum Event {
     Devices(Vec<Item>),
     Graph(Vec<Item>),
@@ -27,7 +31,7 @@ fn monitor(tx: &Tx, source: &'static str, mut cmd: Command) -> io::Result<()> {
     let stream = BufReader::new(child.stdout.take().unwrap());
     let mut graph = Graph::default();
     let mut portal = Portal::default();
-    let _ = tx.send(Event::Ready(source));
+    let _ = tx.blocking_send(Event::Ready(source));
     for data in serde_json::Deserializer::from_reader(stream).into_iter::<Value>() {
         let Ok(data) = data else { break };
         let event = if source == "PipeWire" {
@@ -35,11 +39,11 @@ fn monitor(tx: &Tx, source: &'static str, mut cmd: Command) -> io::Result<()> {
             Event::Graph(graph.items())
         } else {
             if let Some(shot) = portal.process(&data) {
-                let _ = tx.send(Event::Pulse(shot));
+                let _ = tx.blocking_send(Event::Pulse(shot));
             }
             Event::Portal(portal.items())
         };
-        if tx.send(event).is_err() {
+        if tx.blocking_send(event).is_err() {
             break;
         }
     }
@@ -52,7 +56,7 @@ fn clear_requests(tx: &Tx) -> io::Result<()> {
     let _ = fs::remove_file(&path);
     let sock = UnixDatagram::bind(path)?;
     socket::setsockopt(&sock, socket::sockopt::PassCred, &true)?;
-    let _ = tx.send(Event::Ready("历史记录"));
+    let _ = tx.blocking_send(Event::Ready("历史记录"));
     let own = std::env::current_exe()?;
     let mut buf = [0u8; 256];
     let mut cmsg = nix::cmsg_space!(socket::UnixCredentials);
@@ -78,7 +82,7 @@ fn clear_requests(tx: &Tx) -> io::Result<()> {
             continue;
         };
         if sender == own && s == "clear" {
-            let _ = tx.send(Event::Clear);
+            let _ = tx.blocking_send(Event::Clear);
         }
     }
 }
@@ -86,20 +90,74 @@ fn retry(tx: Tx, name: &'static str, run: impl Fn(&Tx) -> io::Result<()> + Send 
     thread::spawn(move || {
         loop {
             let _ = run(&tx);
-            if tx.send(Event::Unavailable(name)).is_err() {
+            if tx.blocking_send(Event::Unavailable(name)).is_err() {
                 break;
             }
             thread::sleep(Duration::from_secs(5))
         }
     });
 }
+// A pidfd stays tied to the original process even if Linux reuses its PID.
+// Drop all outstanding waits when the portal publishes a new session list.
+#[derive(Default)]
+struct Owners {
+    waits: JoinSet<io::Result<u32>>,
+    fallback: bool,
+}
+impl Owners {
+    fn track(&mut self, items: &[Item]) {
+        *self = Self::default();
+        for pid in items
+            .iter()
+            .map(|i| i.pid)
+            .filter(|p| *p != 0)
+            .collect::<BTreeSet<_>>()
+        {
+            // SAFETY: successful pidfd_open returns a new, owned descriptor.
+            let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, pid, 0u32) };
+            if fd < 0 {
+                self.fallback = true;
+                continue;
+            }
+            let fd = unsafe { OwnedFd::from_raw_fd(fd as i32) };
+            self.waits.spawn(async move {
+                let fd = AsyncFd::new(fd)?;
+                let _ready = fd.readable().await?;
+                Ok(pid)
+            });
+        }
+    }
+    fn delay(&self, state: &Tracker, at: u64) -> Option<Duration> {
+        state
+            .pulses
+            .values()
+            .map(|(_, expiry)| expiry.saturating_sub(at))
+            .chain(self.fallback.then_some(30))
+            .min()
+            .map(Duration::from_secs)
+    }
+}
+
 pub fn run() -> io::Result<()> {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?
+        .block_on(listen())
+}
+async fn listen() -> io::Result<()> {
     let dir = runtime();
     fs::create_dir_all(&dir)?;
     let lock = fs::File::create(dir.join("monitor.lock"))?;
     lock.try_lock().map_err(io::Error::other)?;
-    let (tx, rx) = mpsc::sync_channel(128);
+    let (tx, mut rx) = mpsc::channel(128);
+    let mut owners = Owners::default();
     let mut state = Tracker::default();
+    // A live upgrade can retain the private runtime directory for handover.
+    // Only carry completed activities over. Rebuild live streams from events.
+    if let Ok(previous) = Snapshot::read() {
+        state.last.recent = previous.recent;
+        state.last.recent.truncate(20);
+    }
     state.last.publish()?;
     retry(tx.clone(), "PipeWire", |tx| {
         let mut cmd = Command::new("/usr/bin/pw-dump");
@@ -115,50 +173,92 @@ pub fn run() -> io::Result<()> {
     loop {
         let at = now();
         let mut clear = false;
-        let wait = state
-            .pulses
-            .values()
-            .map(|(_, expiry)| expiry.saturating_sub(at))
-            .min()
-            .unwrap_or(30)
-            .min(30);
-        match rx.recv_timeout(Duration::from_secs(wait)) {
-            Ok(Event::Devices(items)) => {
+        let delay = owners.delay(&state, at);
+        let event = tokio::select! {
+            event = rx.recv() => Some(event.ok_or_else(||io::Error::other("watchers stopped"))?),
+            _ = tokio::time::sleep(delay.unwrap_or_default()), if delay.is_some() => None,
+            result = owners.waits.join_next(), if !owners.waits.is_empty() => {
+                match result {
+                    Some(Ok(Ok(pid))) => {
+                        if let Some(items) = state.sources.get_mut("Portal") {
+                            items.retain(|i| i.pid != pid);
+                        }
+                    }
+                    _ => owners.fallback = true,
+                }
+                None
+            }
+        };
+        match event {
+            Some(Event::Devices(items)) => {
                 unavailable.remove("V4L2");
                 state.sources.insert("V4L2", items);
             }
-            Ok(Event::Graph(items)) => {
+            Some(Event::Graph(items)) => {
                 state.sources.insert("PipeWire", items);
             }
-            Ok(Event::Portal(items)) => {
+            Some(Event::Portal(items)) => {
+                owners.track(&items);
                 state.sources.insert("Portal", items);
             }
-            Ok(Event::Pulse(item)) => {
+            Some(Event::Pulse(item)) => {
                 state.pulse(item, now());
             }
-            Ok(Event::Clear) => {
+            Some(Event::Clear) => {
                 state.last.recent.clear();
                 clear = true;
             }
-            Ok(Event::Unavailable(key)) => {
+            Some(Event::Unavailable(key)) => {
+                if key == "Portal" {
+                    owners = Owners::default();
+                }
                 unavailable.insert(key);
                 state.sources.remove(key);
             }
-            Ok(Event::Ready(key)) => {
+            Some(Event::Ready(key)) => {
                 unavailable.remove(key);
             }
-            Err(mpsc::RecvTimeoutError::Disconnected) => {
-                return Err(io::Error::other("watchers stopped"));
-            }
-            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            None => {}
         }
-        if let Some(items) = state.sources.get_mut("Portal") {
+        if owners.fallback
+            && let Some(items) = state.sources.get_mut("Portal")
+        {
             items.retain(|i| {
                 i.pid == 0 || std::path::Path::new(&format!("/proc/{}", i.pid)).exists()
             });
+            if items.iter().all(|i| i.pid == 0) {
+                owners = Owners::default();
+            }
         }
         if state.update(now(), unavailable.iter().map(|s| s.to_string()).collect()) || clear {
             state.last.publish()?
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[tokio::test]
+    async fn idle_has_no_deadline_and_exit_is_immediate() {
+        let mut owners = Owners::default();
+        let mut state = Tracker::default();
+        assert_eq!(owners.delay(&state, 0), None);
+        let mut child = Command::new("cat").stdin(Stdio::piped()).spawn().unwrap();
+        let item = Item::new(Kind::Screen, "test", child.id(), "Portal");
+        owners.track(&[item.clone(), item.clone()]);
+        assert_eq!(owners.waits.len(), 1);
+        assert_eq!(owners.delay(&state, 0), None);
+        child.stdin.take();
+        let result = tokio::time::timeout(Duration::from_secs(2), owners.waits.join_next()).await;
+        child.wait().unwrap();
+        assert_eq!(result.unwrap().unwrap().unwrap().unwrap(), child.id());
+        owners.fallback = true;
+        assert_eq!(owners.delay(&state, 0), Some(Duration::from_secs(30)));
+        state.pulse(item, 100);
+        assert_eq!(owners.delay(&state, 103), Some(Duration::from_secs(2)));
+        owners.track(&[]);
+        state.update(105, vec![]);
+        assert_eq!(owners.delay(&state, 105), None);
     }
 }

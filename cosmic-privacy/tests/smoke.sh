@@ -37,3 +37,17 @@ kill "$rec";wait "$rec" || true;unset rec
 sleep 5.5
 python3 -c 'import json,sys; s=json.load(sys.stdin);assert not s["active"] and not s["unavailable"] and len(s["recent"])>=3,s' <"$d/cosmic-privacy/status.json"
 echo 'PASS: synthetic recording and idle cleanup'
+kill "$mon"; wait "$mon" || true; unset mon
+cp "$d/cosmic-privacy/status.json" "$d/before.json"
+"$bin" --daemon >"$d/restart.log" 2>&1 & mon=$!
+sleep 1
+kill -0 "$mon"
+python3 - "$d" <<'PYTHON'
+import json, sys
+from pathlib import Path
+d=Path(sys.argv[1])
+before=json.loads((d/'before.json').read_bytes())
+after=json.loads((d/'cosmic-privacy/status.json').read_bytes())
+assert before['recent']==after['recent'] and not after['active'] and not after['unavailable']
+PYTHON
+echo 'PASS: live upgrade retains only completed activities'

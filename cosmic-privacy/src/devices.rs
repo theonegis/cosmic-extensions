@@ -49,7 +49,7 @@ pub fn watch(tx: &crate::daemon::Tx) -> std::io::Result<()> {
     )?;
     loop {
         if tx
-            .send(crate::daemon::Event::Devices(camera_users()))
+            .blocking_send(crate::daemon::Event::Devices(camera_users()))
             .is_err()
         {
             return Ok(());

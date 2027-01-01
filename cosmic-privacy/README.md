@@ -2,6 +2,8 @@
 
 Rust 和 libcosmic 编写的顶栏隐私指示器，位于顶栏中央的天气组件之后。空闲时隐藏图标。麦克风、摄像头、共享屏幕、截图、键鼠控制、系统声音通过当前主题加载六枚单色图标，随面板明暗变化。安装 [Colloid-Tabler](https://github.com/theonegis/linux-config-tweak/tree/main/colloid-tabler-icons) 后使用 Tabler 线框图案。Portal 截图保留约 5 秒提示，连续事件会续期。
 
+监测服务空闲时阻塞等待事件。截图提示按到期时间唤醒，Portal 会话通过关闭通知和 Linux pidfd 跟踪调用进程退出。仅在无法监听相关进程时，每 30 秒复核仍在活动的进程。更新时若保留了会话运行目录，沿用已结束的记录并重新识别实时活动。
+
 ## 查看和管理
 
 单击图标打开面板。空闲时可在 DAM 打开「常驻功能 → 隐私活动」，或运行 `~/.local/bin/cosmic-privacy --manage`。
