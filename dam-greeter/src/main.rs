@@ -1,3 +1,4 @@
+mod avatar;
 mod session;
 use greetd_ipc::{AuthMessageType as Auth, Request, Response};
 use gtk::{Align::*, Orientation::*, gdk, gio, glib, prelude::*};
@@ -10,46 +11,6 @@ use std::{
 
 fn label(style: &str) -> gtk::Label {
     gtk::Label::builder().css_classes([style]).build()
-}
-
-fn portrait() -> gtk::DrawingArea {
-    let area = gtk::DrawingArea::builder()
-        .width_request(96)
-        .height_request(96)
-        .halign(Center)
-        .build();
-    area.set_draw_func(|_, c, _, _| {
-        use std::f64::consts::TAU;
-        c.arc(48., 48., 46., 0., TAU);
-        let sky = gtk::cairo::LinearGradient::new(30., 0., 64., 93.);
-        sky.add_color_stop_rgb(0., 0.46, 0.77, 0.98);
-        sky.add_color_stop_rgb(0.62, 0.83, 0.92, 0.96);
-        sky.add_color_stop_rgb(1., 1., 0.81, 0.55);
-        let _ = c.set_source(&sky);
-        let _ = c.fill_preserve();
-        c.clip();
-        c.set_source_rgb(1., 0.96, 0.77);
-        c.arc(62., 32., 10., 0., TAU);
-        let _ = c.fill();
-        for (x, y, r, g, b) in [
-            (22., 31., 0.25, 0.49, 0.64),
-            (82., 43., 0.09, 0.38, 0.50),
-            (9., 55., 0.07, 0.25, 0.39),
-        ] {
-            c.set_source_rgb(r, g, b);
-            c.move_to(-2., y + 27.);
-            c.line_to(x, y);
-            c.line_to(98., y + 34.);
-            c.line_to(99., 99.);
-            c.line_to(-2., 99.);
-            let _ = c.fill();
-        }
-        c.set_source_rgba(1., 1., 1., 0.75);
-        c.arc(48., 48., 45., 0., TAU);
-        c.set_line_width(2.);
-        let _ = c.stroke();
-    });
-    area
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -65,6 +26,7 @@ struct Login {
     stage: Cell<Step>,
     data: Vec<session::Session>,
     chooser: gtk::DropDown,
+    portrait: gtk::DrawingArea,
     name: gtk::Label,
     info: gtk::Label,
     secret: gtk::PasswordEntry,
@@ -74,8 +36,18 @@ struct Login {
     app: gtk::Application,
 }
 impl Login {
+    fn set_user(&self, user: Option<&str>) {
+        self.name.set_text(user.unwrap_or("其他用户"));
+        let image = user.and_then(avatar::load);
+        self.portrait.set_draw_func(move |_, c, _, _| {
+            let _ = avatar::draw(c, image.as_ref());
+        });
+    }
     fn show(&self, stage: Step, prompt: &str) {
         self.stage.set(stage);
+        if stage == Step::User {
+            self.set_user(None);
+        }
         let secret = stage == Step::Secret;
         self.secret.set_text("");
         self.text.set_text("");
@@ -99,7 +71,7 @@ impl Login {
                 if user.is_empty() {
                     return;
                 }
-                self.name.set_text(&user);
+                self.set_user(Some(&user));
                 Request::CreateSession { username: user }
             }
             Step::Visible => Request::PostAuthMessageResponse {
@@ -146,7 +118,6 @@ impl Login {
                         return;
                     }
                     Response::Success if cancel => {
-                        ui.name.set_text("其他用户");
                         ui.info.set_text("");
                         ui.show(Step::User, "输入用户名");
                         break;
@@ -158,7 +129,6 @@ impl Login {
                         }
                         ui.info.set_text("登录未成功，请重试");
                         if retry || !submitted {
-                            ui.name.set_text("其他用户");
                             ui.show(Step::User, "输入用户名");
                             break;
                         }
@@ -259,9 +229,13 @@ fn open(app: &gtk::Application, base: &std::path::Path, user: &str) {
         .halign(Center)
         .margin_top(94)
         .build();
-    center.append(&portrait());
+    let portrait = gtk::DrawingArea::builder()
+        .width_request(96)
+        .height_request(96)
+        .halign(Center)
+        .build();
+    center.append(&portrait);
     let name = label("user");
-    name.set_text(user);
     center.append(&name);
     let field = gtk::Box::builder()
         .halign(Center)
@@ -331,6 +305,7 @@ fn open(app: &gtk::Application, base: &std::path::Path, user: &str) {
         stage: Cell::new(Step::Busy),
         data,
         chooser,
+        portrait,
         name,
         info,
         secret,
@@ -339,6 +314,7 @@ fn open(app: &gtk::Application, base: &std::path::Path, user: &str) {
         switch,
         app: app.clone(),
     });
+    ui.set_user(Some(user));
     let a = ui.clone();
     ui.secret.connect_activate(move |_| a.submit());
     let a = ui.clone();
@@ -362,7 +338,23 @@ fn main() {
         libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0);
     }
     let base = env::current_exe().unwrap().parent().unwrap().to_path_buf();
-    let user = if env::args().nth(1).as_deref() == Some("--check") {
+    let mode = env::args().nth(1);
+    if mode.as_deref() == Some("--check-avatar") {
+        let user = env::args()
+            .nth(2)
+            .or_else(|| fs::read_to_string(base.join("user")).ok());
+        if user
+            .as_deref()
+            .and_then(|name| avatar::load(name.trim()))
+            .is_none()
+        {
+            eprintln!("未能加载系统头像，将使用默认头像");
+            std::process::exit(1);
+        }
+        println!("系统头像加载成功");
+        return;
+    }
+    let user = if mode.as_deref() == Some("--check") {
         assert!(session::sessions().iter().any(|s| s.name == "COSMIC"));
         return;
     } else {

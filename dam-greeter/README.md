@@ -2,7 +2,8 @@
 
 独立 Rust + GTK 4 全屏登录前端，沿用 Pop!_OS 的 `cosmic-greeter.service`、系统 `cosmic-comp`、[greetd IPC](https://docs.rs/greetd_ipc/) 及既有 PAM 配置。无需 gtkgreet、额外桌面或合成器补丁。锁屏仍由系统负责。
 
-- 上方显示本地日期和时间，中间为山景头像、默认用户名和认证输入框。按回车或点击箭头提交，左下角可切换用户名。账号默认取安装时运行 sudo 的桌面用户。不会自动填入密码。
+- 上方显示本地日期和时间，中间为账号头像、默认用户名和认证输入框。按回车或点击箭头提交，左下角可切换用户名。账号默认取安装时运行 sudo 的桌面用户。不会自动填入密码。
+- 启动和提交新用户名时，从 `/var/lib/AccountsService/icons/<用户名>` 读取系统头像，居中裁为圆形。仅支持不超过 2 MiB 的 PNG 或 JPEG 普通文件，不跟随符号链接，也不访问用户家目录。切换账号时清空上一个头像。没有可用图片时显示山景，登录流程保持不变。
 - 右下角列出系统 `/usr/share/wayland-sessions` 下可用的 Wayland 桌面入口，COSMIC 排在首位。只支持简单命令和参数，不执行用户填写的启动命令。未适配 X11 会话、特殊启动参数及多屏同步登录。
 - `prepare.py` 以普通用户读取 COSMIC 当前明暗模式的统一壁纸，导出一份去除元数据的模糊 JPEG。登录时只读这份静态图片，输入框使用高对比度半透明背景。更换壁纸后重新生成并安装，系统登录界面不会实时访问家目录。
 - 登录前端与系统原版分开安装。旧的 US 标签程序和维护任务在迁移时按安装记录校验、清理。标准字体和光标维护继续独立运行。DAM 性能维护及登录前检查会验证程序能启动、能枚举 COSMIC 会话。管理员安装的程序需手动更新。检查失败时启动脚本尝试调用发行版登录器。
@@ -13,12 +14,15 @@
 
 ```bash
 ./build.sh
+build/dam-greeter --check-avatar "$USER"  # 可选，仅检查头像解码，不启动登录流程
 python3 -B prepare.py                   # 也可传入一张本地壁纸的路径
 python3 -I -B install.py                # 不写系统
 cargo test --locked --release
 python3 -B -m unittest discover -s tests
 bash tests/mock.sh
 ```
+
+安装后可运行 `/usr/local/lib/dam-greeter/dam-greeter --check-avatar` 检查默认账号。返回值 1 表示将使用山景，不影响登录。
 
 图形测试使用 Xvfb、xwininfo、XTest、Pillow、独立 D-Bus 会话和嵌套系统合成器。测试使用虚构账号及临时 Unix 套接字，模拟认证失败、重试、切换账号和交接。不会调用真实 PAM。预览保存在 `build/greeter.png`。真实冷启动、认证和指纹等仍需实际登录验证。
 
