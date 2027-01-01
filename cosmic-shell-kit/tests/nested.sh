@@ -24,7 +24,7 @@ fi
 log=$PWD/cosmic-shell-kit/build
 mkdir -p "$log"
 /usr/bin/cosmic-comp --no-xwayland >"$log/comp.log" 2>&1 & comp=$!
-trap 'kill ${icons:-} ${bg:-} ${fg:-} ${app:-} "$comp" 2>/dev/null || :' EXIT
+trap 'kill ${wall:-} ${icons:-} ${bg:-} ${fg:-} ${app:-} "$comp" 2>/dev/null || :' EXIT
 sleep 2
 socket=$(find "$XDG_RUNTIME_DIR" -type s -name 'wayland-*' -print -quit)
 [[ -n "$socket" ]]
@@ -70,6 +70,9 @@ echo '(show_content:false,)' >"$dir/desktop"
 snap disabled
 kill -0 "$icons"
 fi
+NO_AT_BRIDGE=1 python3 cosmic-shell-kit/tests/overview.py wallpaper & wall=$!
+snap wallpaper
+kill -0 "$wall"
 python3 blur-app-shell/tests/window.py Backdrop & bg=$!
 sleep .6
 python3 blur-app-shell/tests/window.py Foreground & fg=$!
@@ -108,7 +111,7 @@ cat "$HOME/search"
 grep -qx 'input a' "$HOME/search"
 kill -0 "$app"
 python3 - "$log" <<'PY'
-from PIL import Image,ImageChops
+from PIL import Image,ImageChops,ImageStat
 import os,sys
 def pic(n):
  return Image.open(sys.argv[1]+'/'+n+'.png').convert('RGB')
@@ -121,26 +124,27 @@ assert ImageChops.difference(pic("overview"),pic("moved")).getbbox()[2]>900
 def edges(scene,x):
  shot=pic(scene).convert('L')
  row=[shot.getpixel((x+i,125)) for i in range(0,120,2)]
- return sum(abs(a-b)>100 for a,b in zip(row,row[1:]))
+ return sum(abs(a-b)>175 for a,b in zip(row,row[1:]))
 assert edges('moved',390)>15 and edges('moved',570)<6
 assert edges('reordered',390)<6 and edges('reordered',570)>15
-# The nested compositor has a uniform backdrop. Compare with pixels outside
-# the overview surface, both between cards and under the empty-state label.
+# No residual blur around cards or below the empty-state label.
+wall=pic('wallpaper')
 overview=pic('overview')
 switched=pic('switched')
 for scene,boxes in [
-    (overview,[(80,100,340,180),(636,260,644,670),(100,700,1180,730)]),
+    (overview,[(80,100,340,180),(636,260,644,670),(100,700,1180,730),(60,249,62,251)]),
     (switched,[(300,315,940,650)]),
 ]:
-    backdrop=scene.getpixel((0,0))
     for box in boxes:
-        assert scene.crop(box).getextrema() == tuple((v,v) for v in backdrop),box
-# The workspace and window titles and empty-state message all have a local backing.
-card = overview.getpixel((80,410))
-assert card != overview.getpixel((0,0))
-assert (card[0] > 128) == (os.environ.get('OVERVIEW_LIGHT') == '1')
-assert card == overview.getpixel((550,276)) == overview.getpixel((690,195))
-assert card == switched.getpixel((530,263))
+        assert not ImageChops.difference(scene.crop(box),wall.crop(box)).getbbox(),box
+# The colored wallpaper tints the glass, while its fine stripes disappear.
+for scene,box in [(overview,(280,261,520,278)),(overview,(490,80,600,87)),
+                  (switched,(560,253,696,258))]:
+    glass=ImageStat.Stat(scene.crop(box))
+    assert min(ImageStat.Stat(wall.crop(box)).stddev) > 10,box
+    assert max(glass.stddev) < 8, (box,glass.stddev)
+    assert max(glass.mean)-min(glass.mean) > 6, (box,glass.mean)
+    assert (glass.mean[0] > 128) == (os.environ.get('OVERVIEW_LIGHT') == '1')
 im=overview.convert('L')
 box=im.crop((0,290,606,704)).point(lambda x:255 if x>244 else 0).getbbox()
 x,y,right,bottom=box
@@ -148,7 +152,7 @@ y+=290
 bottom+=290
 assert right-x>400 and bottom-y>300
 for a,b,dx,dy in [(x,y,1,1),(right-1,y,-1,1),(x,bottom-1,1,-1),(right-1,bottom-1,-1,-1)]:
-    assert im.getpixel((a,b))==im.getpixel((x-8,y)) and im.getpixel((a+12*dx,b))>244
+    assert abs(im.getpixel((a,b))-im.getpixel((a+8*dx,b-4*dy))) < 8 and im.getpixel((a+12*dx,b))>244
     assert im.getpixel((a,b+12*dy))>244
 assert im.getpixel(((x+right)//2,(y+bottom)//2))==255
 # The second window must still have crisp dark and light stripes.

@@ -13,11 +13,15 @@ const PREVIEW_INSET: f32 = 8.;
 
 // Wayland blur regions are unions of integer rectangles in surface coordinates.
 pub(super) fn frost_region(bounds: Rectangle) -> Vec<Rectangle> {
+    rounded_region(bounds, RADIUS)
+}
+
+pub(super) fn rounded_region(bounds: Rectangle, radius: f32) -> Vec<Rectangle> {
     let x = bounds.x.round();
     let y = bounds.y.round();
     let width = bounds.width.round();
     let height = bounds.height.round();
-    let r = RADIUS.min(width / 2.).min(height / 2.).floor();
+    let r = radius.min(width / 2.).min(height / 2.).floor();
     let mut rects = Vec::with_capacity(2 * r as usize + 1);
     if height > 2. * r {
         rects.push(Rectangle {

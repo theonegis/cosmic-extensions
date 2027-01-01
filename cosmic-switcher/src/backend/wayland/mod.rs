@@ -26,6 +26,7 @@ use std::sync::Arc;
 use std::thread;
 
 mod buffer;
+pub mod glass;
 use buffer::Buffer;
 mod capture;
 use capture::Capture;
@@ -209,6 +210,7 @@ fn start(conn: Connection) -> mpsc::Receiver<Event> {
     let (globals, mut event_queue) = registry_queue_init(&conn).unwrap();
     let qh = event_queue.handle();
 
+    glass::Glass::bind(&globals, &qh);
     let dmabuf_state = DmabufState::new(&globals, &qh);
     if let Err(err) = dmabuf_state.get_default_feedback(&qh) {
         log::warn!("dmabuf feedback not supported, only shm: {}", err);

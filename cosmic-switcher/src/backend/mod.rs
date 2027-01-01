@@ -5,7 +5,7 @@ use cosmic::iced::platform_specific::shell::subsurface_widget::SubsurfaceBuffer;
 mod wayland;
 use crate::overview::SpaceId;
 pub use cosmic::cctk::toplevel_info::ToplevelInfo;
-pub use wayland::subscription;
+pub use wayland::{glass, subscription};
 pub use wayland_protocols::ext::foreign_toplevel_list::v1::client::ext_foreign_toplevel_handle_v1::ExtForeignToplevelHandleV1 as Handle;
 #[derive(Default, Debug, Clone, PartialEq)]
 pub struct CaptureFilter {
@@ -26,6 +26,7 @@ pub struct CaptureImage {
 
 #[derive(Clone, Debug)]
 pub enum Event {
+    Glass(Option<glass::Glass>),
     Spaces(Vec<crate::overview::Space>),
     CmdSender(calloop::channel::Sender<Cmd>),
     Ready,

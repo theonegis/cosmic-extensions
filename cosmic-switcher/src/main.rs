@@ -164,6 +164,7 @@ struct App {
     icon_generation: u64,
     icons: HashMap<String, DesktopInfo>,
     session: Option<Session>,
+    glass: Option<backend::glass::Glass>,
     overview: Option<overview::Board>,
     overview_bus: Option<zbus::Connection>,
     spaces: Vec<overview::Space>,
@@ -449,6 +450,7 @@ impl App {
 
     fn backend(&mut self, event: Event) -> Effect {
         match event {
+            Event::Glass(glass) => self.glass = glass,
             Event::Spaces(list) => {
                 self.spaces = list;
                 self.captures();

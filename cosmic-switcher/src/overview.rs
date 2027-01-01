@@ -2,7 +2,8 @@
 //! An explicit overview command reuses the switcher's event loop and capture pools.
 use super::*;
 pub use cosmic::cctk::wayland_protocols::ext::workspace::v1::client::ext_workspace_handle_v1::ExtWorkspaceHandleV1 as SpaceId;
-use cosmic::iced::{Alignment, Length, Size};
+use cosmic::iced::core::widget::{self, Operation, operation};
+use cosmic::iced::{Alignment, Length, Rectangle, Size, Vector};
 use cosmic::{Element, widget as w};
 #[derive(Debug, Clone)]
 pub struct Space {
@@ -22,6 +23,7 @@ pub enum Change {
 }
 #[derive(Debug, Clone)]
 pub enum Input {
+    Measure(Id),
     Step(bool),
     Confirm,
     Grab(Handle),
@@ -68,22 +70,97 @@ pub struct Screen {
     pub id: Id,
     pub(super) out: WlOutput,
     size: (i32, i32),
+    cards: widget::Id,
+    glass: std::sync::Arc<std::sync::Mutex<backend::glass::Surface>>,
 }
+
+const RADIUS: f32 = 12.;
+
+// A widget operation sees the actual logical coordinates, including scrolling.
+// Mark just this output's cards and scrollable. The fixed strip precedes the grid.
+struct Measure {
+    cards: widget::Id,
+    scroll: Option<(Rectangle, Vector)>,
+    region: Vec<Rectangle>,
+}
+
+impl Operation<Vec<Rectangle>> for Measure {
+    fn traverse(&mut self, visit: &mut dyn FnMut(&mut dyn Operation<Vec<Rectangle>>)) {
+        visit(self);
+    }
+
+    fn scrollable(
+        &mut self,
+        id: Option<&widget::Id>,
+        viewport: Rectangle,
+        _: Rectangle,
+        offset: Vector,
+        _: &mut dyn operation::Scrollable,
+    ) {
+        if id == Some(&self.cards) {
+            // Only include whole logical pixels inside a fractional viewport.
+            let x = viewport.x.ceil();
+            let y = viewport.y.ceil();
+            let viewport = Rectangle {
+                x,
+                y,
+                width: (viewport.x + viewport.width).floor() - x,
+                height: (viewport.y + viewport.height).floor() - y,
+            };
+            self.scroll = Some((viewport, offset));
+        }
+    }
+
+    fn container(&mut self, id: Option<&widget::Id>, bounds: Rectangle) {
+        if id != Some(&self.cards) {
+            return;
+        }
+        if let Some((viewport, offset)) = self.scroll {
+            let bounds = bounds - offset;
+            if bounds.intersects(&viewport) {
+                // Clip after rounding so a partially visible edge stays straight.
+                self.region.extend(
+                    view::rounded_region(bounds, RADIUS)
+                        .into_iter()
+                        .filter_map(|r| r.intersection(&viewport)),
+                );
+            }
+        } else {
+            self.region.extend(view::rounded_region(bounds, RADIUS));
+        }
+    }
+
+    fn finish(&self) -> operation::Outcome<Vec<Rectangle>> {
+        operation::Outcome::Some(self.region.clone())
+    }
+}
+
 fn page_range(total: usize, active: usize, capacity: usize) -> std::ops::Range<usize> {
     let start = active
         .saturating_sub(capacity / 2)
         .min(total.saturating_sub(capacity));
     start..(start + capacity).min(total)
 }
-// Keep titles legible over desktop widgets without tinting the space between cards.
+// Tint only the card backing. Thumbnails, controls and text remain at full opacity.
 fn card(active: bool) -> cosmic::theme::Container<'static> {
     cosmic::theme::Container::custom(move |theme| {
         let colors = theme.cosmic();
         let mut style = cosmic::theme::Container::primary(colors, false);
+        style.background = Some(
+            iced::Color {
+                a: if colors.is_dark { 0.66 } else { 0.72 },
+                ..colors.primary(false).base.into()
+            }
+            .into(),
+        );
+        style.border.radius = RADIUS.into();
         style.border.color = if active {
             colors.accent_color().into()
         } else {
-            colors.primary_container_divider().into()
+            iced::Color {
+                a: 0.32,
+                ..iced::Color::WHITE
+            }
         };
         style.border.width = if active { 2. } else { 1. };
         style
@@ -138,7 +215,8 @@ impl Screen {
     pub fn view<'a>(&self, app: &'a App) -> Element<'a, Msg> {
         let mut tabs = w::row([]).spacing(12).align_y(Alignment::Center);
         let frame = Size::new(156., 96.);
-        for s in self.page(app) {
+        let page = self.page(app);
+        for s in &page {
             let mut icons = w::row([]).spacing(6).height(30);
             for win in app
                 .windows
@@ -176,6 +254,7 @@ impl Screen {
                 .center_x(frame.width)
                 .center_y(frame.height);
             let tab = w::container(w::column([]).spacing(4).push(shot).push(title))
+                .id(self.cards.clone())
                 .class(card(s.active))
                 .width(176)
                 .padding(10);
@@ -195,6 +274,7 @@ impl Screen {
             grid = grid.push(
                 w::container(w::text::title3("当前工作区暂无窗口"))
                     .padding([10, 16])
+                    .id(self.cards.clone())
                     .class(card(false)),
             );
         }
@@ -227,6 +307,7 @@ impl Screen {
                     w::container(w::column([]).push(title).push(hit))
                         .padding(10)
                         .width(width as f32)
+                        .id(self.cards.clone())
                         .class(card(false)),
                 );
             }
@@ -240,8 +321,17 @@ impl Screen {
             .padding(18)
             .spacing(24)
             .push(strip)
-            .push(w::scrollable(grid).height(Length::Fill));
-        w::mouse_area(content.width(Length::Fill).height(Length::Fill))
+            .push(
+                w::scrollable(grid)
+                    .id(self.cards.clone())
+                    .on_scroll(move |_| Msg::Overview(Input::Measure(id)))
+                    .height(Length::Fill),
+            );
+        let content = iced::widget::sensor(content.width(Length::Fill).height(Length::Fill))
+            .key((page.len(), list.len(), self.size, app.glass.is_some()))
+            .on_show(move |_| Msg::Overview(Input::Measure(id)))
+            .on_resize(move |_| Msg::Overview(Input::Measure(id)));
+        w::mouse_area(content)
             .on_release(Msg::Overview(Input::Reset))
             .into()
     }
@@ -261,6 +351,8 @@ impl App {
             let id = Id::unique();
             screens.push(Screen {
                 id,
+                cards: widget::Id::unique(),
+                glass: Default::default(),
                 out: out.clone(),
                 size,
             });
@@ -315,6 +407,19 @@ impl App {
         };
 
         match input {
+            Input::Measure(id) => {
+                if let Some(screen) = b.screens.iter().find(|s| s.id == id)
+                    && let Some(glass) = self.glass.clone()
+                {
+                    let surface = screen.glass.clone();
+                    return iced::runtime::task::widget(Measure {
+                        cards: screen.cards.clone(),
+                        scroll: None,
+                        region: Vec::new(),
+                    })
+                    .then(move |region| glass.apply(id, surface.clone(), region));
+                }
+            }
             Input::Change(c) => {
                 self.overview.as_mut().unwrap().drag = None;
                 self.send(Cmd::Change(c))
@@ -408,15 +513,52 @@ impl App {
 mod tests {
     use super::*;
     #[test]
-    fn cards_stay_opaque_when_theme_transparency_is_enabled() {
+    fn only_card_backgrounds_are_translucent() {
         use iced::widget::container::Catalog;
         for mut theme in [cosmic::Theme::light(), cosmic::Theme::dark()] {
             theme.transparent = true;
             for active in [false, true] {
                 let style = theme.style(&card(active));
-                assert!(matches!(style.background, Some(iced::Background::Color(c)) if c.a == 1.));
+                let alpha = if theme.cosmic().is_dark { 0.66 } else { 0.72 };
+                assert!(
+                    matches!(style.background, Some(iced::Background::Color(c)) if c.a == alpha)
+                );
+                assert_eq!(style.text_color.unwrap().a, 1.);
+                assert_eq!(style.icon_color.unwrap().a, 1.);
             }
         }
+    }
+    #[test]
+    fn blur_tracks_scrolling_without_leaking_into_gaps_or_other_outputs() {
+        let id = widget::Id::unique();
+        let rect = |x, y, width, height| Rectangle {
+            x,
+            y,
+            width,
+            height,
+        };
+        let mut measure = Measure {
+            cards: id.clone(),
+            scroll: None,
+            region: Vec::new(),
+        };
+        measure.container(Some(&id), rect(10., 8., 100., 76.));
+        measure.scroll = Some((rect(0., 100., 340., 180.), Vector::new(0., 40.25)));
+        for y in [100., 216., 332.] {
+            measure.container(Some(&id), rect(10., y, 100., 100.));
+        }
+        measure.container(Some(&widget::Id::unique()), rect(120., 140., 100., 100.));
+        let inside = |x, y| {
+            measure
+                .region
+                .iter()
+                .any(|r| r.contains(iced::Point::new(x, y)))
+        };
+        assert!(inside(40., 12.) && !inside(10., 8.));
+        assert!(inside(10., 100.) && !inside(50., 99.));
+        assert!(inside(40., 159.) && !inside(40., 160.));
+        assert!(!inside(10., 176.) && inside(40., 176.));
+        assert!(!inside(40., 300.) && !inside(160., 120.));
     }
     #[test]
     fn bounded_pages_always_include_active() {
