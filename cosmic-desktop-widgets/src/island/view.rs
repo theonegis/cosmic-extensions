@@ -216,15 +216,7 @@ pub fn card(app: &App) -> El {
                 .font(cosmic::font::bold()),
         )
         .push(gap())
-        .push(text(date).size(14))
-        .push(symbol(
-            if i.open {
-                "pan-up-symbolic"
-            } else {
-                "pan-down-symbolic"
-            },
-            16,
-        ));
+        .push(text(date).size(14));
     let header = w::container(clock)
         .padding([0, 18])
         .width(Fill)

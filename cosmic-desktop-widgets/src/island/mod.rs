@@ -27,7 +27,7 @@ pub enum Tab {
 }
 #[derive(Clone, Debug)]
 pub enum Action {
-    Toggle,
+    Hover(Instant, bool),
     Choose(Tab),
     Frame,
     Minute,
@@ -59,9 +59,14 @@ impl Motion {
     fn advance(&mut self, ms: f32, bounce: f32) {
         let Some(start) = self.start else { return };
         let t = (start.elapsed().as_secs_f32() * 1000. / ms).min(1.);
-        // Ease out, overshooting just enough for a short spring settle.
-        let x = t - 1.;
-        self.value = self.target + (self.target - self.from) * x * x * ((bounce + 1.) * x + bounce);
+        // Ease both ends of the contraction, including reversals mid-expansion.
+        if bounce == 0. {
+            self.value = self.from + (self.target - self.from) * t * t * (3. - 2. * t);
+        } else {
+            let x = t - 1.;
+            self.value =
+                self.target + (self.target - self.from) * x * x * ((bounce + 1.) * x + bounce);
+        }
         if t >= 1. {
             self.start = None;
             self.value = self.target;
@@ -71,6 +76,8 @@ impl Motion {
 #[derive(Default)]
 pub struct Island {
     pub open: bool,
+    hover: Option<Instant>,
+    paused: Option<Instant>,
     tab: Tab,
     expand: Motion,
     marker: Motion,
@@ -84,6 +91,37 @@ pub struct Island {
     feedback: &'static str,
 }
 impl Island {
+    pub fn hover(&mut self, inside: bool) -> Task<Msg> {
+        // Invalidate delayed events on re-entry, quick passes and pointer grabs.
+        self.hover = None;
+        if self.open == inside || self.paused.is_some() {
+            return Task::none();
+        }
+        let ticket = Instant::now();
+        self.hover = Some(ticket);
+        cosmic::task::future(async move {
+            tokio::time::sleep(Duration::from_millis(if inside { 120 } else { 140 })).await;
+            Msg::Island(Action::Hover(ticket, inside))
+        })
+    }
+    pub fn grab(&mut self) {
+        self.hover = None;
+        self.paused = Some(Instant::now());
+    }
+    pub fn release(&mut self) {
+        if let Some(time) = self.paused.take()
+            && let Some(start) = &mut self.expand.start
+        {
+            *start += time.elapsed();
+        }
+    }
+    fn transition(&mut self, ticket: Instant, inside: bool) {
+        if self.hover == Some(ticket) {
+            self.hover = None;
+            self.open = inside;
+            self.expand.aim(if inside { 1. } else { 0. });
+        }
+    }
     pub fn active(&self, tab: Tab) -> bool {
         self.open && self.tab == tab
     }
@@ -93,14 +131,22 @@ impl Island {
     }
     pub fn origin(&self, anchor: Pos, screen: (i32, i32)) -> Pos {
         let (w, h) = self.dims();
-        let mut p = anchor;
-        p.x -= (w - SMALL.0) / 2;
-        p.y -=
-            (self.expand.value * (anchor.y + LARGE.1 + 70 - screen.1).max(0) as f32).round() as i32;
-        clamp(p, screen, (w, h))
+        self.limit(
+            Pos {
+                x: anchor.x - (w - SMALL.0) / 2,
+                y: anchor.y,
+            },
+            screen,
+            (w, h),
+        )
+    }
+    fn limit(&self, p: Pos, screen: (i32, i32), dims: (i32, i32)) -> Pos {
+        // Reserve space above the dock progressively, including while dragging.
+        let bottom = (70. * self.expand.value.min(1.)).round() as i32;
+        clamp(p, (screen.0, screen.1 - bottom), dims)
     }
     fn playing(&self) -> bool {
-        self.active(Tab::Media) && self.players.first().is_some_and(|p| p.playing)
+        self.tab == Tab::Media && self.players.first().is_some_and(|p| p.playing)
     }
     pub fn subscriptions(&self, list: &mut Vec<Subscription<Msg>>) {
         // Wake on the wall-clock minute boundary and recheck after suspend.
@@ -111,7 +157,7 @@ impl Island {
         if self.recording {
             list.push(Subscription::run(clips::watch).map(Msg::Island))
         }
-        if self.expand.start.is_some() || self.marker.start.is_some() {
+        if self.paused.is_none() && (self.expand.start.is_some() || self.marker.start.is_some()) {
             list.push(
                 iced::time::every(Duration::from_millis(16)).map(|_| Msg::Island(Action::Frame)),
             )
@@ -162,7 +208,23 @@ impl App {
         Task::batch([
             set_size(id, Some(w as u32), Some(h as u32)),
             set_margin(id, p.y, 0, 0, p.x),
+            set_size(self.island_handle, Some(w as u32), Some(SMALL.1 as u32)),
+            set_margin(self.island_handle, p.y, 0, 0, p.x),
         ])
+    }
+    pub fn move_island(&mut self, pos: Pos) -> Task<Msg> {
+        let screen = self.outputs[0].1;
+        let dims = self.island.dims();
+        let next = self.island.limit(pos, screen, dims);
+        self.pos[INDEX] = clamp(
+            Pos {
+                x: next.x + (dims.0 - SMALL.0) / 2,
+                y: next.y,
+            },
+            screen,
+            SMALL,
+        );
+        set_margin(self.ids[INDEX], next.y, 0, 0, next.x)
     }
     pub fn island_event(&mut self, event: Action) -> Task<Msg> {
         if !self.visible[INDEX] || self.outputs.is_empty() {
@@ -170,15 +232,7 @@ impl App {
         }
         let i = &mut self.island;
         match event {
-            Action::Toggle => {
-                i.feedback = "";
-                i.open = !i.open;
-                i.expand.aim(if i.open { 1. } else { 0. });
-                if !i.open {
-                    i.players.clear();
-                    i.top = Default::default();
-                }
-            }
+            Action::Hover(ticket, inside) => i.transition(ticket, inside),
             Action::Choose(tab) => {
                 if tab != i.tab {
                     i.tab = tab;
@@ -188,14 +242,19 @@ impl App {
                     i.players.clear();
                 }
             }
-            Action::Frame => {
+            Action::Frame if i.paused.is_none() => {
                 i.marker.advance(245., 0.8);
 
                 if i.expand.start.is_some() {
                     if i.open {
                         i.expand.advance(380., 0.85)
                     } else {
-                        i.expand.advance(255., 0.)
+                        i.expand.advance(300., 0.);
+                        if i.expand.start.is_none() {
+                            i.players.clear();
+                            i.top = Default::default();
+                            i.feedback = "";
+                        }
                     }
                     return self.island_layout();
                 }
@@ -258,6 +317,32 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn hover_cancels_on_fast_pass_reentry_and_drag() {
+        let mut island = Island::default();
+        let _ = island.hover(true);
+        let enter = island.hover.unwrap();
+        let _ = island.hover(false);
+        island.transition(enter, true);
+        assert!(!island.open);
+        let _ = island.hover(true);
+        island.transition(island.hover.unwrap(), true);
+        assert!(island.open);
+        let _ = island.hover(false);
+        let leave = island.hover.unwrap();
+        let _ = island.hover(true);
+        island.transition(leave, false);
+        assert!(island.open);
+        let _ = island.hover(false);
+        let leave = island.hover.unwrap();
+        island.grab();
+        island.transition(leave, false);
+        assert!(island.open);
+        island.release();
+        let _ = island.hover(false);
+        island.transition(island.hover.unwrap(), false);
+        assert!(!island.open);
+    }
     #[test]
     fn capsule_stays_on_screen() {
         assert_eq!(crate::kind::KINDS[INDEX], crate::kind::Kind::Island);

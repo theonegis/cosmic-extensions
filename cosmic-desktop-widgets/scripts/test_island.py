@@ -60,6 +60,31 @@ driver = ['python3','cosmic-shell-kit/tests/overview.py']
 def click(x, y, ex=None, ey=None):
     subprocess.run([*driver, *map(str, [x, y, ex or x, ey or y])], check=True)
 
+def frames(*args):
+    boxes = []
+    with subprocess.Popen([*driver, *map(str, args)]) as action:
+        until = time.monotonic() + 1.25
+        while time.monotonic() < until:
+            im = ImageGrab.grab(xdisplay=os.environ['DISPLAY'])
+            diff = ImageChops.difference(base, im)
+            box = diff.getbbox()
+            assert box, "blank frame"
+            l,t,r,b = box
+            # The released capsule can begin expanding before sampling ends.
+            # Check the full round caps through the last actual drag position.
+            dragging = (len(args) == 4 and args[0] != args[2]) or (
+                args[0] == "grab" and first not in boxes)
+            if dragging:
+                for x in (l, r-5):
+                    for y in (t, b-5):
+                        assert not diff.crop((x,y,x+5,y+5)).getbbox(), (args,box,x,y)
+            if not boxes or box != boxes[-1]:
+                boxes.append(box)
+            time.sleep(.01)
+        assert action.wait() == 0
+    print(args, len(boxes), "positions", boxes[0], "→", boxes[-1])
+    return boxes
+
 def snap(name):
     time.sleep(.85)
     im = ImageGrab.grab(xdisplay=os.environ['DISPLAY'])
@@ -68,6 +93,8 @@ def snap(name):
 
 wall = subprocess.Popen([*driver, 'wallpaper'], env=dict(os.environ, NO_AT_BRIDGE='1'))
 player = subprocess.Popen([sys.executable, __file__, 'player'])
+(home/'Desktop').mkdir()
+icons = subprocess.Popen(['cosmic-overlays/target/release/cosmic-overlays', 'desktop'])
 try:
     time.sleep(1)
     base = ImageGrab.grab(xdisplay=os.environ['DISPLAY'])
@@ -78,15 +105,8 @@ try:
             time.sleep(1)
             first = snap('clock')
             assert first == (342, 100, 618, 156), first
-            click(470,128)
-            frames = set()
-            for n in range(15):
-                im = ImageGrab.grab(xdisplay=os.environ['DISPLAY'])
-                frames.add(ImageChops.difference(base, im).getbbox())
-                time.sleep(.018)
-            print('Animation frames', len(frames))
-            assert len(frames) > 1
-            time.sleep(1)
+            assert icons.poll() is None
+            assert len(frames("hover",470,128)) > 2
             expanded = snap('device')
             assert expanded == (260,100,700,454), expanded
             for x, tab in [(625, 'apps'), (421, 'media'), (530, 'clips')]:
@@ -120,13 +140,34 @@ try:
                 assert subprocess.check_output(['wl-paste','-n','--type',mime],timeout=3)==payload, mime
             snap('mixed')
             click(470,128)
+            assert snap('header') == expanded
+            assert len(frames('hover',802,490)) > 2
             assert snap('closed') == first
-            click(470,128,610,200)
-            assert snap('moved') == (482,172,758,228)
+            frames('hover',470,128)
+            assert snap('reopened') == expanded
+            drag = frames(470,128,610,200)
+            moved = snap('expanded-moved')
+            assert moved == (400,172,840,526), moved
+            assert all((r-l,b-t)==(440,354) for l,t,r,b in drag)
+            closing = frames(895,610,895,610)
+            assert len(closing) > 2
+            assert snap('dismissed') == (482,172,758,228)
+            click(895,610)
+            assert snap('still-closed') == (482,172,758,228)
+            quick = frames('grab',610,200,470,128)
+            assert first in quick, quick
+            assert all((r-l, b-t) == (276,56) for l,t,r,b in quick[:quick.index(first)])
+            frames('hover',895,610)
+            assert snap('released') == first
+            frames('hover',470,128)
+            assert snap('after-drag') == expanded
+            frames('hover',895,610)
+            assert snap('returned') == first
             assert app.poll() is None
-            print('PASS tabs, media commands, clipboard, collapse and drag')
+            print('PASS hover, tabs, media, clipboard, rounded drag and collapse')
         finally:
             app.terminate()
 finally:
+    icons.terminate()
     wall.terminate()
     player.terminate()

@@ -93,6 +93,7 @@ impl CosmicFlags for Flags {
 enum Msg {
     Island(island::Action),
     Output(OutputEvent, WlOutput),
+    Hover(Id, bool),
     Move(Id, Point),
     Press(Id),
     Release,
@@ -116,6 +117,7 @@ struct Drag {
     origin: Pos,
     source: Id,
     pending: Option<Point>,
+    moved: bool,
 }
 impl Drag {
     fn next_position(&mut self) -> Option<Pos> {
@@ -134,6 +136,8 @@ struct App {
     sizes: [Size; KINDS.len()],
     outputs: Vec<(WlOutput, (i32, i32))>,
     island: island::Island,
+    island_handle: Id,
+    island_inside: [bool; 2],
     monitor: Monitor,
     status: status::Readings,
     frost_pending: Option<Id>,
@@ -243,36 +247,65 @@ impl App {
             self.pos[i] = self.pos[i].clamp(*screen, size);
             (self.pos[i], (size.width(), size.height()), size.radius())
         };
-        surface::surface_task::<Msg>(simple_layer_shell::<Msg>(
-            move || LiveSettings {
-                padding: Some(Default::default()),
-                blur: (!shaped).then_some(true),
-                corners: (!shaped).then_some(CornerRadius {
-                    top_left: radius,
-                    top_right: radius,
-                    bottom_left: radius,
-                    bottom_right: radius,
-                }),
-            },
-            move || SctkLayerSurfaceSettings {
-                id,
-                namespace: format!("cosmic-desktop-{}", kind.name()),
-                input_zone: shaped.then(|| shape.input()),
-                layer: Layer::Bottom,
-                anchor: Anchor::TOP | Anchor::LEFT,
-                keyboard_interactivity: KeyboardInteractivity::None,
-                output: IcedOutput::Output(output.clone()),
-                exclusive_zone: -1,
-                size: Some((Some(width as u32), Some(height as u32))),
-                margin: IcedMargin {
-                    left: p.x,
-                    top: p.y,
+        // An invisible header owns the implicit grab. Its visual partner moves
+        // without being remapped and only receives input below the header.
+        let layer = |id, handle: bool| {
+            let output = output.clone();
+            let height = if handle { island::SMALL.1 } else { height };
+            surface::surface_task::<Msg>(simple_layer_shell::<Msg>(
+                move || LiveSettings {
+                    padding: Some(Default::default()),
+                    blur: (!shaped).then_some(!handle),
+                    corners: (!shaped && !handle).then_some(CornerRadius {
+                        top_left: radius,
+                        top_right: radius,
+                        bottom_left: radius,
+                        bottom_right: radius,
+                    }),
+                },
+                move || SctkLayerSurfaceSettings {
+                    id,
+                    namespace: format!("cosmic-desktop-{}", kind.name()),
+                    input_zone: if i == island::INDEX && !handle {
+                        Some(vec![iced::Rectangle {
+                            x: 0.,
+                            y: island::SMALL.1 as f32,
+                            width: 1024.,
+                            height: 1024.,
+                        }])
+                    } else {
+                        shaped.then(|| shape.input())
+                    },
+                    layer: Layer::Bottom,
+                    anchor: Anchor::TOP | Anchor::LEFT,
+                    keyboard_interactivity: KeyboardInteractivity::None,
+                    output: IcedOutput::Output(output.clone()),
+                    exclusive_zone: -1,
+                    size: Some((Some(width as u32), Some(height as u32))),
+                    margin: IcedMargin {
+                        left: p.x,
+                        top: p.y,
+                        ..Default::default()
+                    },
                     ..Default::default()
                 },
-                ..Default::default()
-            },
-            None::<fn() -> Element<'static, cosmic::Action<Msg>>>,
-        ))
+                None::<fn() -> Element<'static, cosmic::Action<Msg>>>,
+            ))
+        };
+        let visual = layer(id, false);
+        if i == island::INDEX {
+            self.island_handle = Id::unique();
+            self.island_inside = [false; 2];
+            return Task::batch([visual, layer(self.island_handle, true)]);
+        }
+        visual
+    }
+    fn close_card(&self, i: usize) -> Task<Msg> {
+        let close = destroy_layer_surface(self.ids[i]);
+        if i == island::INDEX {
+            return Task::batch([close, destroy_layer_surface(self.island_handle)]);
+        }
+        close
     }
     fn resize(&mut self, i: usize, size: Size) -> Task<Msg> {
         if !KINDS[i].sizes().contains(&size) || self.sizes[i] == size || self.outputs.is_empty() {
@@ -318,7 +351,7 @@ impl App {
         }
         let finish = self.end_drag();
         let close = if was_visible && !self.outputs.is_empty() {
-            destroy_layer_surface(self.ids[i])
+            self.close_card(i)
         } else {
             Task::none()
         };
@@ -343,11 +376,17 @@ impl App {
         set_margin(self.ids[i], p.y, 0, 0, p.x)
     }
     fn end_drag(&mut self) -> Task<Msg> {
-        if let Some(d) = self.drag.take()
-            && d.source != self.ids[d.index]
-        {
-            self.cursor = None;
-            return destroy_layer_surface(d.source);
+        if let Some(d) = self.drag.take() {
+            if d.index == island::INDEX {
+                self.island.release();
+                if d.moved && !self.outputs.is_empty() && self.visible[d.index] {
+                    let p = self.island.origin(self.pos[d.index], self.outputs[0].1);
+                    return set_margin(self.island_handle, p.y, 0, 0, p.x);
+                }
+            } else if d.source != self.ids[d.index] {
+                self.cursor = None;
+                return destroy_layer_surface(d.source);
+            }
         }
         Task::none()
     }
@@ -359,20 +398,16 @@ impl App {
             && let Some(pos) = d.next_position()
         {
             let i = d.index;
-            let pos = if i == island::INDEX {
-                if self.ids[i] == d.source
-                    && pos.x.abs_diff(d.origin.x) < 5
-                    && pos.y.abs_diff(d.origin.y) < 5
-                {
+            if i == island::INDEX {
+                if !d.moved && pos.x.abs_diff(d.origin.x) < 5 && pos.y.abs_diff(d.origin.y) < 5 {
                     return Task::none();
                 }
-                island::clamp(pos, self.outputs[0].1, island::SMALL)
-            } else {
-                pos
-            };
+                d.moved = true;
+                return self.move_island(pos);
+            }
             let mut aligned = pos;
             for j in 0..KINDS.len() {
-                if i == j || !self.visible[j] || i == island::INDEX || j == island::INDEX {
+                if i == j || !self.visible[j] || j == island::INDEX {
                     continue;
                 }
                 let q = size::snap(
@@ -460,6 +495,8 @@ impl cosmic::Application for App {
             visible: visibility(),
             sizes: sizes(),
             island: Default::default(),
+            island_handle: Id::unique(),
+            island_inside: [false; 2],
             monitor: Monitor::default(),
             status: status::Readings::default(),
             frost_pending: None,
@@ -486,6 +523,8 @@ impl cosmic::Application for App {
             iced::Event::PlatformSpecific(iced::event::PlatformSpecific::Wayland(
                 WaylandEvent::Output(event, out),
             )) => Some(Msg::Output(event, out)),
+            iced::Event::Mouse(mouse::Event::CursorEntered) => Some(Msg::Hover(id, true)),
+            iced::Event::Mouse(mouse::Event::CursorLeft) => Some(Msg::Hover(id, false)),
             iced::Event::Mouse(mouse::Event::CursorMoved { position }) => {
                 Some(Msg::Move(id, position))
             }
@@ -572,7 +611,7 @@ impl cosmic::Application for App {
                                     .into_iter()
                                     .enumerate()
                                     .filter(|(i, _)| self.visible[*i])
-                                    .map(|(_, id)| destroy_layer_surface(id)),
+                                    .map(|(i, _)| self.close_card(i)),
                             );
                             if self.outputs.is_empty() {
                                 return Task::batch([finish, close]);
@@ -598,6 +637,13 @@ impl cosmic::Application for App {
                     }
                 }
             }
+            Msg::Hover(id, entered) => {
+                if id == self.ids[island::INDEX] || id == self.island_handle {
+                    // Iced can deliver the two surfaces' enter/leave pair in either order.
+                    self.island_inside[usize::from(id == self.island_handle)] = entered;
+                    return self.island.hover(self.island_inside.contains(&true));
+                }
+            }
             Msg::Move(id, p) => {
                 self.cursor = Some((id, p));
                 if let Some(d) = &mut self.drag
@@ -609,12 +655,24 @@ impl cosmic::Application for App {
             Msg::Press(id) => {
                 if let Some((surface, grab)) = self.cursor
                     && id == surface
-                    && let Some(index) = self.ids.iter().position(|s| *s == id)
+                    && let Some(index) = if id == self.island_handle {
+                        Some(island::INDEX)
+                    } else {
+                        self.ids[..island::INDEX].iter().position(|s| *s == id)
+                    }
                 {
+                    if index == island::INDEX {
+                        self.island.grab();
+                    }
                     self.drag = Some(Drag {
+                        moved: false,
                         index,
                         grab,
-                        origin: self.pos[index],
+                        origin: if index == island::INDEX {
+                            self.island.origin(self.pos[index], self.outputs[0].1)
+                        } else {
+                            self.pos[index]
+                        },
                         source: id,
                         pending: None,
                     })
@@ -623,19 +681,24 @@ impl cosmic::Application for App {
             Msg::Frame => return self.move_card(),
             Msg::Release if self.drag.is_some() => {
                 let task = self.move_card();
-                let toggle = self.drag.as_ref().is_some_and(|d| {
-                    d.index == island::INDEX
-                        && d.source == self.ids[d.index]
-                        && (!self.island.open || d.grab.y <= 56.)
-                });
+                let island = self
+                    .drag
+                    .as_ref()
+                    .filter(|d| d.index == island::INDEX)
+                    .map(|d| d.moved);
                 let finish = self.end_drag();
-                if toggle {
-                    return self.island_event(island::Action::Toggle);
+                let hover = if island.is_some() {
+                    self.island.hover(self.island_inside.contains(&true))
+                } else {
+                    Task::none()
+                };
+                if island == Some(false) {
+                    return hover;
                 }
                 if let Err(e) = save("layout.json", &self.pos) {
                     eprintln!("布局保存失败 {e}")
                 }
-                return Task::batch([task, finish]);
+                return Task::batch([task, finish, hover]);
             }
             Msg::Release => {}
             Msg::Tick => {
@@ -680,7 +743,7 @@ impl cosmic::Application for App {
         cosmic::widget::Space::new().into()
     }
     fn view_window(&self, id: Id) -> Element<'_, Msg> {
-        if !self.ids.contains(&id) {
+        if !self.ids.contains(&id) && id != self.island_handle {
             return self.view();
         }
         view::card(self, id)
@@ -718,6 +781,7 @@ mod tests {
     fn drag_consumes_each_offset_once() {
         let mut drag = Drag {
             index: 1,
+            moved: false,
             grab: Point::new(12., 36.),
             origin: Pos { x: 10, y: 50 },
             source: Id::unique(),

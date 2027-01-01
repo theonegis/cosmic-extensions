@@ -91,11 +91,16 @@ pub fn glass(theme: &cosmic::Theme) -> (Color, Color) {
     (base, rim)
 }
 pub fn card(app: &App, id: Id) -> Element<'_, Msg> {
-    let index = app.ids.iter().position(|&s| s == id).unwrap();
+    let index = app
+        .ids
+        .iter()
+        .position(|&s| s == id)
+        .unwrap_or(crate::island::INDEX);
     let kind = KINDS[index];
     let size = app.sizes[index];
     let scale = size.scale();
     let content: Element<'_, Msg> = match kind {
+        Kind::Island if id == app.island_handle => w::Space::new().width(Fill).height(Fill).into(),
         Kind::Island => crate::island::card(app),
         Kind::Weather => weather(app, scale),
         Kind::Calendar => calendar(app, scale),

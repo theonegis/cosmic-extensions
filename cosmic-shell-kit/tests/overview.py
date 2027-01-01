@@ -43,15 +43,20 @@ t = CDLL('libXtst.so.6')
 d = c_void_p(x.XOpenDisplay(None))
 win = int(subprocess.check_output(["xwininfo", "-name", "Smithay"]).decode().split("Window id: ")[1].split()[0],16)
 x.XSetInputFocus(d,win,2,0)
-if sys.argv[1]=='key':
+if sys.argv[1] == 'hover':
+    px, py = map(int, sys.argv[2:])
+    t.XTestFakeMotionEvent(d,0,px-10,py,50)
+    t.XTestFakeMotionEvent(d,0,px,py,60)
+elif sys.argv[1]=='key':
     for value in (1,0):
         t.XTestFakeKeyEvent(d,int(sys.argv[2]),value,75)
 else:
-    start, sy, end, ey = map(int,sys.argv[1:])
+    quick = sys.argv[1] == 'grab'
+    start, sy, end, ey = map(int,sys.argv[2:] if quick else sys.argv[1:])
     # The first absolute move from the desktop edge only enters the layer.
     t.XTestFakeMotionEvent(d,0,start-10,sy,80)
-    t.XTestFakeMotionEvent(d,0,start,sy,100)
-    t.XTestFakeButtonEvent(d,1,1,100)
+    t.XTestFakeMotionEvent(d,0,start,sy,20 if quick else 100)
+    t.XTestFakeButtonEvent(d,1,1,20 if quick else 100)
     for i in range(1,6):
         t.XTestFakeMotionEvent(d,0,start+(end-start)*i//5,sy+(ey-sy)*i//5,60)
     t.XTestFakeButtonEvent(d,1,0,140)
