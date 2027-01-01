@@ -145,6 +145,8 @@ WPS 窗口样式和光标通过运行时模块实现，候选窗使用 Fcitx 插
 | `dam report` | 写入 reports/latest.md 及同名 JSON，记录升级前后版本、构建结果、视觉对照与维护状态 |
 | `dam visual` | 在临时 HOME、私有 D-Bus 和 Xvfb 中运行六组视觉对照，差异图在 visual/运行编号/diff |
 
+旧恢复点含补丁或旧版替换库时，使用 `dam restore 编号 --config-only` 预览，确认差异后再加 `--apply`。DAM 跳过已退役的状态中心配置、旧网络小程序和废弃的定时器，保留当前启动入口。未知配置路径仍会中止恢复。恢复点本身保持原样。
+
 ### 升级记录
 
 相关包变化、依赖检查和构建结果由 dam-report.path 合并触发报告。检查期间收到的请求保留到下一轮，结果位于 ~/.local/state/desktop-appearance-manager/reports/。

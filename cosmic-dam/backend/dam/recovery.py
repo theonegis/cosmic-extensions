@@ -31,7 +31,7 @@ TREES = [
     'AppList','Notifications','ThemeBundle.cosmic-light.Theme','ThemeBundle.cosmic-light.Builder')
 ] + [LIB+'/'+s for s in (
     'blur-app-shell','cosmic-auto-build','cosmic-colloid-icons','cosmic-shell-kit','cosmic-input-memory',
-    'cosmic-local-build','cosmic-notification-style','cosmic-panel-frost',
+    'cosmic-local-build','cosmic-panel-frost',
     'cosmic-quickshot','cosmic-app-grid','cosmic-search-light','cosmic-show-desktop',
     'cosmic-tabler-icons','cosmic-wowtype-settings','desktop-appearance-manager',
     'desktop-repair','unite-app-icons','wps-fcitx5','wps-xwayland')]
@@ -67,28 +67,41 @@ SYSTEM = ['/etc/greetd/cosmic-greeter.toml','/etc/cosmic/com.system76.CosmicComp
 RETIRED_BUILDS = tuple('cosmic-local-build@'+k+'.' for k in ('comp','panel','files','bennu'))
 
 
+# A disabled entry from an older snapshot is harmless. Never enable an unknown unit.
+RETIRED_TASKS = ('dam-policy@picker','desktop-repair@history','cosmic-local-build@wifi')
+RETIRED_TIMERS = {'dam-dwt.timer','dam-shortcuts.timer'}
+RETIRED = RETIRED_TIMERS | {unit+suffix for unit in RETIRED_TASKS for suffix in ('.path','.timer')}
+RETIRED_FILES = {
+    *(UNITS+'/'+unit for unit in RETIRED_TIMERS),
+    *map(str, input_memory.LEGACY),
+    '.local/bin/cosmic-files', '.config/disable-cosmic-files-window',
+    '.config/disable-cosmic-panel-ime', '.config/disable-blur-app-shell',
+    LIB+'/desktop-appearance-manager/maintain-files',
+    '.local/bin/bennu', '.local/share/dbus-1/services/io.github.nsjsv.Bennu.service',
+    LIB+'/desktop-appearance-manager/dam/bennu.py', LIB+'/desktop-appearance-manager/dam/bennu_probe.py',
+}
+RETIRED_PREFIXES = (
+    '.config/cosmic/io.github.marcelogomes90.cosmic-ext-applet-status-hub/v1/',
+    LIB+'/cosmic-input-memory/remember.py.',
+    *(UNITS+'/'+unit for unit in RETIRED_BUILDS),
+    *(UNITS+'/'+unit+'.' for unit in (*RETIRED_TASKS,*RETIRED_TIMERS)),
+    *(LIB+'/'+d+'/' for d in ('cosmic-panel-ime','cosmic-native-drag','cosmic-quicklook',
+                             'blur-app-shell','bennu-hidden','desktop-appearance-manager/bennu',
+                             'cosmic-term-overlay','cosmic-icon-fix','dam-greeter-us',
+                             'colloid-wifi','cosmic-notification-style')),
+)
+
+
 def retired(name):
-    return (Path(name) in input_memory.LEGACY or name.startswith(LIB+'/cosmic-input-memory/remember.py.')
-            or name in {'.local/bin/cosmic-files', '.config/disable-cosmic-files-window',
-                     '.config/disable-cosmic-panel-ime', '.config/disable-blur-app-shell',
-                     LIB+'/desktop-appearance-manager/maintain-files'}
-            or name.startswith(tuple(UNITS+'/'+unit for unit in RETIRED_BUILDS))
-            or name.startswith(tuple(LIB+'/'+d+'/' for d in
-                ('cosmic-panel-ime','cosmic-native-drag','cosmic-quicklook','blur-app-shell')))
+    return (name in RETIRED_FILES or name.startswith(RETIRED_PREFIXES)
             or (name.startswith(LIB+'/cosmic-auto-build/') and
                 (name.endswith('.patch') or Path(name).name in
                  {'comp.json','files.json','panel.json','maintain.py','compile.sh'})))
 
 
-# Earlier manual snapshots may include these two files and disabled switches.
-LEGACY_FILES = [LIB+'/colloid-wifi/'+name for name in ('launch','cosmic-applet-network')]
-RETIRED = {'dam-dwt.timer','dam-shortcuts.timer'} | {
-    unit+suffix for unit in ('dam-policy@picker','desktop-repair@history','cosmic-local-build@wifi')
-    for suffix in ('.path','.timer')}
-
-
-def patterns(extra_owned=()):
-    owned = set(health.read(STATE/'inventory.json').get('owned',{})).union(extra_owned)
+def patterns(owned=None):
+    if owned is None:
+        owned = health.read(STATE/'inventory.json').get('owned',{})
     extra = ['.local/share/applications/'+key+'.desktop' for key in owned
              if re.fullmatch(r'[\w.+-]+',key)]
     return PATTERNS + extra + [root+'/**' for root in TREES] + list(OPTIONAL)
@@ -246,7 +259,7 @@ def save(data, reason):
             raise ValueError('拒绝链接快照目录')
         folder.mkdir(mode=0o700,parents=True,exist_ok=True)
         folder.chmod(0o700)
-    allowed = patterns(data.get('managed',())) + (LEGACY_FILES if reason=='恢复前' else [])
+    allowed = patterns(data.get('managed'))
     for name,meta in data['files'].items():
         if meta:
             path = safe(name,allowed)
@@ -300,6 +313,12 @@ def restore(key, apply=False, config_only=False, with_triggers=False):
     data = health.read(STORE/(key+'.json'))
     if (not data.get('files') and not data.get('triggers')) or not data.get('packages'):
         raise ValueError('快照缺失或损坏')
+    # Old build trees may also contain modified binaries under otherwise valid names.
+    if not config_only and any(
+        meta and name.startswith(LIB+'/') and name.endswith(('.patch','/libinput.so.10','/libclassicui.so'))
+        for name,meta in data['files'].items()
+    ):
+        raise ValueError('快照包含旧补丁或已替换的库，请使用 --config-only 仅恢复配置')
     # A lost home or a deleted user launcher may also have lost the live
     # ownership database. Validate its saved copy before deriving exact names.
     managed = set(data.get('managed',()))
@@ -310,21 +329,15 @@ def restore(key, apply=False, config_only=False, with_triggers=False):
             raise ValueError('托管清单校验失败')
         managed.update(health.read(source).get('owned',{}))
     managed.update(health.read(STATE/'inventory.json').get('owned',{}))
-    allowed = patterns(managed) + LEGACY_FILES
+    allowed = patterns(managed)
     changed = {}
     before = {}
     checked = set()
-    legacy = any(retired(name) for name in data['files'])
+    skip = {name for name in data['files'] if retired(name)}
+    if skip:
+        skip.update(('.local/bin/cosmic-comp','.local/bin/cosmic-panel'))
     for name,meta in data['files'].items():
-        if retired(name) or (legacy and name in {'.local/bin/cosmic-comp','.local/bin/cosmic-panel'}):
-            continue
-        # Older snapshots must not shadow the distribution's Bennu executable again.
-        if name in ('.local/bin/bennu', '.local/share/dbus-1/services/io.github.nsjsv.Bennu.service',
-                    LIB+'/desktop-appearance-manager/dam/bennu.py',
-                    LIB+'/desktop-appearance-manager/dam/bennu_probe.py') or name.startswith((
-                    LIB+'/bennu-hidden/', LIB+'/desktop-appearance-manager/bennu/')):
-            continue
-        if config_only and group(name)!='用户配置':
+        if name in skip or (config_only and group(name)!='用户配置'):
             continue
         dst = safe(name,allowed)
         if meta is not None:
@@ -357,13 +370,14 @@ def restore(key, apply=False, config_only=False, with_triggers=False):
             print('下次登录启用' if v else '下次登录停用',k)
     if not changed and not switches:
         return
-    if not config_only and data['packages']!=health.versions():
+    versions = health.versions() if apply or not config_only else None
+    if not config_only and data['packages']!=versions:
         raise ValueError('软件包已变化，请使用 --config-only，二进制应按当前版本重新构建')
     if not apply:
         print('仅预览，使用 --apply 执行')
         return
     prior = {k:not v for k,v in switches.items()}
-    undo = save(dict(files=before,triggers=prior,packages=health.versions(),managed=sorted(managed)),'恢复前')
+    undo = save(dict(files=before,triggers=prior,packages=versions,managed=sorted(managed)),'恢复前')
     print('撤销本次恢复可使用',undo,flush=True)
     units = bool(switches) or any(n.startswith(UNITS+'/') for n in changed)
     switching = False

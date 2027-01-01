@@ -99,11 +99,12 @@ class Stability(unittest.TestCase):
         path = self.home/name
         path.parent.mkdir(parents=True)
         path.write_text('old')
-        key = r.save(dict(files={name:r.describe(path)},packages=h.versions(),
-                          triggers={'cosmic-local-build@wifi.path':False,'dam-dwt.timer':False}), '恢复前')
+        with patch.object(r,'PATTERNS',r.PATTERNS+[name]):
+            key = r.save(dict(files={name:r.describe(path)},packages=h.versions(),
+                              triggers={'cosmic-local-build@wifi.path':False,'dam-dwt.timer':False}), '恢复前')
         path.unlink()
         with patch.object(r, 'triggers', return_value={}):
-            r.restore(key,with_triggers=True)
+            r.restore(key,apply=True,with_triggers=True)
             self.assertFalse(path.exists())
             bad = r.save(dict(files={},packages=h.versions(),
                               triggers={'cosmic-local-build@wifi.path':True}), '恢复前')
@@ -172,7 +173,8 @@ class Stability(unittest.TestCase):
 
     def test_legacy_snapshot_preserves_stock_launchers(self):
         files = ['.local/bin/cosmic-panel','.local/bin/cosmic-comp','.local/bin/cosmic-files',
-                 '.local/lib/cosmic-auto-build/files.json',
+                 '.local/lib/cosmic-auto-build/files.json', '.config/systemd/user/dam-dwt.timer',
+                 '.config/systemd/user/dam-shortcuts.timer.d/zz-dam-performance.conf',
                  '.config/systemd/user/cosmic-local-build@panel.service.d/auto.conf']
         for name in files:
             path=self.home/name
@@ -185,6 +187,37 @@ class Stability(unittest.TestCase):
         r.restore(key,apply=True)
         self.assertEqual(self.file.read_text(),'original')
         self.assertFalse(any((self.home/name).exists() for name in files))
+
+    def test_old_status_hub_and_patch_archive(self):
+        old = '.config/cosmic/io.github.marcelogomes90.cosmic-ext-applet-status-hub/v1/order'
+        build = '.local/lib/cosmic-local-build/drag.patch'
+        for name in (old,build):
+            path = self.home/name
+            path.parent.mkdir(parents=True)
+            path.write_text('obsolete')
+        with patch.object(r,'PATTERNS',r.PATTERNS+[old]):
+            key = self.snap(self.name,old,build)
+        self.file.write_text('current')
+        (self.home/old).unlink()
+        (self.home/build).unlink()
+        with self.assertRaisesRegex(ValueError,'--config-only'):
+            r.restore(key,apply=True)
+        self.assertEqual(self.file.read_text(),'current')
+        r.restore(key,config_only=True)
+        self.assertEqual(self.file.read_text(),'current')
+        r.restore(key,config_only=True,apply=True)
+        self.assertEqual(self.file.read_text(),'original')
+        self.assertFalse((self.home/old).exists())
+        self.assertFalse((self.home/build).exists())
+        with self.assertRaises(ValueError):
+            r.safe(old,r.patterns())
+
+    def test_same_package_snapshot_for_check_and_undo(self):
+        key = self.snap(self.name)
+        self.file.write_text('current')
+        self.version.reset_mock()
+        r.restore(key,apply=True)
+        self.version.assert_called_once_with()
 
     def test_upgrade_report_retained(self):
         with patch.object(h.system,'status',return_value={}),patch.object(h,'core',return_value={}):
