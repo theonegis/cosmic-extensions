@@ -182,6 +182,21 @@ int main(int argc,char **argv) {
         if (controls && inside && y>=top_margin && y<top_margin+36)
             pixels[y*W*scale+x]=0xffd0e0f0 - 0x010201*(y-top_margin);
     }
+    // Distinctive native strokes must disappear under the overlay. A blank
+    // title bar cannot distinguish a replacement from a transparent tint.
+    if (controls) {
+        int pitch=flclash || !strcmp(profile,"com.rokartur.rscode") ? 46 :
+                  !strcmp(profile,"wechat") ? 44 : 32;
+        int center=top_margin+(!strcmp(profile,"wemeetapp") ? 12 :
+                   pitch==44 || flclash ? 16 : 18);
+        for (int n=0;n<3;n++) {
+            int cx=W-right-pitch/2-n*pitch;
+            for (int y=-5;y<=5;y++) for (int x=-5;x<=5;x++) {
+                int mark=n==0 ? abs(x)==abs(y) : n==1 ? abs(x)==5 || abs(y)==5 : y==4;
+                if (mark) pixels[(center+y)*W+cx+x]=0xffff00ff;
+            }
+        }
+    }
     struct wl_shm_pool *pool=wl_shm_create_pool(shm,fd,N);
     struct wl_buffer *buf=wl_shm_pool_create_buffer(pool,0,W*scale,H*scale,4*W*scale,
         solid?WL_SHM_FORMAT_XRGB8888:WL_SHM_FORMAT_ARGB8888);

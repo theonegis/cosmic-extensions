@@ -98,25 +98,42 @@ app,mode=sys.argv[1:]
 im=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB")
 # The client has a white body below 36 rows of changing header colors.
 threshold=205 if mode=="glass" else 252
-box=im.convert("L").point(lambda v:255 if v>=threshold else 0).getbbox()
+mask=im.convert("L").point(lambda v:255 if v>=threshold else 0)
+box=mask.getbbox()
 assert box,sys.argv
-_,body,right,_=box
+left,_,right,_=box
+# The light discs may be brighter than a translucent white client body.
+mid=(left+right)//2
+body=mask.crop((mid,0,mid+1,im.height)).getbbox()[1]
 top=body-36
 pitch,height={'chatgpt':(32,36),'wechat':(44,32),'com.rokartur.rscode':(46,35),'wemeetapp':(32,25),'com.follow.clash':(46,32)}[app]
 draw=mode not in ("disabled","mismatch","fullscreen")
 for n in range(3):
     center=right-pitch*(n+.5)
-    changed=0
+    if app=="wemeetapp":
+        center-=[1.5,1.,1.][n]
+    changed=original=0
     for y in range(2,35):
         background=im.getpixel((right-175,top+y))
         for x in range(right-pitch*(n+1),right-pitch*n):
             if x>=right-10 and y<11 or x>=right-2:
                 continue
-            delta=max(abs(a-b) for a,b in zip(im.getpixel((x,top+y)),background))
+            pixel=im.getpixel((x,top+y))
+            r,g,b=pixel
+            if min(r,b)-g>70:
+                original+=1
+                continue
+            delta=max(abs(a-b) for a,b in zip(pixel,background))
             if delta>3:
-                assert draw and abs(x-center)<=8 and abs(y-height/2)<=8,(app,box,n,x,y,delta)
-                changed+=delta>24
-    assert not draw or changed>=6,(app,box,n,changed)
+                assert draw and (x+.5-center)**2+(y+.5-height/2)**2<=12.5**2,(app,box,n,x,y,delta)
+                changed+=1
+    assert (original==0 if draw else original>=6),(app,mode,n,"visible native pixels",original)
+    if draw:
+        assert changed>=290,(app,box,n,changed)
+        # Distinguish a visible symbol from a blank opaque button.
+        patch=im.crop((int(center)-6,top+height//2-6,int(center)+6,top+height//2+6))
+        lo,hi=patch.convert("L").getextrema()
+        assert hi-lo>70,(app,mode,n,lo,hi)
 print('controls',app,mode,box,'continuous background')
 PY
     # Without a matching rule the launcher execs the application directly.

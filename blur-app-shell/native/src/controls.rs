@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! Transparent, input-free symbols. The application paints its own backdrop,
-//! borders, hover and pressed states, even over a translucent parent.
+//! Input-free COSMIC buttons. Only the three discs cover client pixels.
+//! The application's own title bar and input handling remain in place.
 use super::*;
 use std::{
     fs,
@@ -19,9 +19,6 @@ pub struct Profile {
     height: u32,
     // Offsets from native button centers, in logical coordinates.
     offset: [f32; 3],
-    radius: f32,
-    minus_y: f32,
-    minus_half: f32,
     require_csd: bool,
     min_hints: &'static [Size],
     max_hints: &'static [Size],
@@ -37,9 +34,6 @@ const BASE: Profile = Profile {
     slot: 32,
     height: 32,
     offset: [0.; 3],
-    radius: 5.,
-    minus_y: -0.5,
-    minus_half: 5.,
     require_csd: false,
     min_hints: &[],
     max_hints: &[],
@@ -52,9 +46,6 @@ static PROFILES: &[Profile] = &[
     Profile {
         id: "chatgpt",
         height: 36,
-        radius: 4.5,
-        minus_y: 3.25,
-        minus_half: 4.5,
         require_csd: true,
         min_hints: &[(480, 600)],
         max_hints: &[(0, 0)],
@@ -72,7 +63,6 @@ static PROFILES: &[Profile] = &[
         id: "com.rokartur.rscode",
         slot: 46,
         height: 35,
-        radius: 6.,
         require_csd: true,
         min_hints: &[(400, 270)],
         max_hints: &[(0, 0), (16384, 16384)],
@@ -82,9 +72,6 @@ static PROFILES: &[Profile] = &[
         id: "wemeetapp",
         height: 25,
         offset: [1.5, 1., 1.],
-        radius: 4.75,
-        minus_y: 0.,
-        minus_half: 5.5,
         min_hint_width: 300,
         min_geometry: (320, 400),
         ..BASE
@@ -92,7 +79,6 @@ static PROFILES: &[Profile] = &[
     Profile {
         id: "com.follow.clash",
         slot: 46,
-        minus_y: 0.5,
         // Flutter changes its minimum size along with the GTK shadow.
         min_hints: &[(380, 400), (368, 388)],
         max_hints: &[(0, 0)],
@@ -126,6 +112,10 @@ impl Profile {
 pub struct Style {
     profile: &'static Profile,
     ink: u32,
+    base: u32,
+    hover: u32,
+    close: u32,
+    close_ink: u32,
 }
 
 pub fn themes(path: &Path) -> [PathBuf; 3] {
@@ -149,25 +139,43 @@ pub fn style(path: &Path, profile: &'static Profile) -> Option<Style> {
         .trim()
         == "true";
     let dir = if night { dark } else { light };
-    let fg = fs::read_to_string(dir.join("text_button"))
-        .unwrap_or_default()
-        .lines()
-        .find_map(|line| {
-            let raw = line
-                .trim()
-                .strip_prefix("on:")?
-                .trim()
-                .strip_prefix("\"#")?;
-            u32::from_str_radix(raw.get(..6)?, 16).ok()
-        })
-        .unwrap_or(if night { 0xf5f5f5 } else { 0x2e496e });
-    // Premultiplied ARGB. Keep part of the application's own foreground
-    // contrast when the application and desktop use opposite color schemes.
-    let [_, r, g, b] = fg.to_be_bytes();
-    let tint = |v: u8| ((u16::from(v) * 160 + 127) / 255) as u8;
+    let color = |file: &str, key: &str, fallback: u32| {
+        let data = fs::read_to_string(dir.join(file)).unwrap_or_default();
+        let rgb = data
+            .lines()
+            .find_map(|line| {
+                let hex = line.trim().strip_prefix(key)?.trim().strip_prefix("\"#")?;
+                u32::from_str_radix(hex.get(..6)?, 16).ok()
+            })
+            .unwrap_or(fallback);
+        0xff000000 | rgb
+    };
+    let ink = color(
+        "text_button",
+        "on:",
+        if night { 0xf5f5f5 } else { 0x2e496e },
+    );
+    let surface = color(
+        "background",
+        "base:",
+        if night { 0x1b1b1b } else { 0xf3f3f3 },
+    );
+    // Resolve the tint against the theme once, not against the application's
+    // glyphs. Alpha must remain opaque throughout the native glyph bounds.
+    let tint = |weight: u32| {
+        let mut channels = surface.to_be_bytes();
+        for (c, fg) in channels.iter_mut().zip(ink.to_be_bytes()) {
+            *c = ((u32::from(*c) * (100 - weight) + u32::from(fg) * weight + 50) / 100) as u8;
+        }
+        u32::from_be_bytes(channels)
+    };
     Some(Style {
         profile,
-        ink: u32::from_be_bytes([160, tint(r), tint(g), tint(b)]),
+        ink,
+        base: tint(if night { 17 } else { 10 }),
+        hover: tint(if night { 29 } else { 22 }),
+        close: color("destructive_button", "hover:", 0xb52b3a),
+        close_ink: color("destructive_button", "on:", 0xffffff),
     })
 }
 
@@ -179,34 +187,39 @@ struct Face {
 }
 
 impl Face {
-    // Draw only the strokes. Applying the parent's opacity to a second
-    // background would composite the tint twice and leave a visible seam.
     fn pixel(self, x: f32, y: f32) -> u32 {
         let m = self.style.profile;
         let slot = COUNT - 1 - x as u32 / m.slot;
-        if self.hover == Some(slot) {
-            return 0;
-        }
         let dx = x % m.slot as f32 - m.slot as f32 / 2. + m.offset[slot as usize];
         let dy = y - m.height as f32 / 2.;
-        let r = m.radius;
-        let outline = |x: f32, y: f32, half: f32| {
-            let qx = x.abs() - half + 2.;
-            let qy = y.abs() - half + 2.;
-            let d = qx.max(0.).hypot(qy.max(0.)) + qx.max(qy).min(0.) - 2.;
-            d.abs() < 0.75
+        if dx * dx + dy * dy > 11. * 11. {
+            return 0;
+        }
+        let (fg, bg) = match (self.hover == Some(slot), slot) {
+            (true, 0) => (self.style.close_ink, self.style.close),
+            (true, _) => (self.style.ink, self.style.hover),
+            _ => (self.style.ink, self.style.base),
+        };
+        // Rounded line caps, centered minus and a single glyph scale for all apps.
+        let square = |x: f32, y: f32, half: f32| {
+            let qx = x.abs() - half + 1.5;
+            let qy = y.abs() - half + 1.5;
+            qx.max(0.).hypot(qy.max(0.)) + qx.max(qy).min(0.) - 1.5
         };
         let ink = match slot {
-            0 => (dx.abs() - dy.abs()).abs() < 1.1 && dx.abs() + dy.abs() < 2. * r - 0.45,
-            1 if self.maximized => {
-                let h = r - 1.5;
-                outline(dx + 1., dy - 1., h)
-                    || ((dx > h || dy < -h) && outline(dx - 1., dy + 1., h))
+            0 => {
+                let t = ((dx.abs() + dy.abs()) * 0.5).min(4.);
+                (dx.abs() - t).hypot(dy.abs() - t) <= 0.75
             }
-            1 => outline(dx, dy, r - 0.5),
-            _ => dx.abs() < m.minus_half && (dy - m.minus_y).abs() < 0.85,
+            1 if self.maximized => {
+                let front = square(dx - 1.5, dy - 1.5, 3.5);
+                front.abs() <= 0.75
+                    || (front > 0.75 && square(dx + 1.5, dy + 1.5, 3.5).abs() <= 0.75)
+            }
+            1 => square(dx, dy, 4.75).abs() <= 0.75,
+            _ => (dx.abs() - 4.25).max(0.).hypot(dy) <= 0.75,
         };
-        if ink { self.style.ink } else { 0 }
+        if ink { fg } else { bg }
     }
     fn pixels(self) -> Vec<u8> {
         let m = self.style.profile;
@@ -384,7 +397,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn transparent_between_strokes_and_on_native_hover() {
+    fn opaque_buttons_cover_native_symbols_even_on_hover() {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("blur-app-shell/rules.json");
         fs::create_dir(path.parent().unwrap()).unwrap();
@@ -400,17 +413,46 @@ mod tests {
         fs::write(mode.join("is_dark"), "true").unwrap();
         fs::write(dark.join("text_button"), "    on: \"#AABBCCFF\",").unwrap();
         let style = style(&path, Profile::lookup("chatgpt").unwrap()).unwrap();
-        assert_eq!(style.ink, 0xa06b7580);
+        assert_eq!(style.ink, 0xffaabbcc);
+        for profile in PROFILES {
+            let style = Style { profile, ..style };
+            for maximized in [false, true] {
+                for hover in [None, Some(0), Some(1), Some(2)] {
+                    let face = Face {
+                        style,
+                        maximized,
+                        hover,
+                    };
+                    for i in 0..3 {
+                        let x = profile.slot as f32 * (i as f32 + 0.5);
+                        let y = profile.height as f32 / 2.;
+                        for dx in [-6., 0., 6.] {
+                            for dy in [-6., 0., 6.] {
+                                assert_eq!(face.pixel(x + dx, y + dy) >> 24, 255, "{}", profile.id);
+                            }
+                        }
+                        assert_eq!(face.pixel(x + 13., y), 0);
+                        assert_eq!(face.pixel(x + 9., y + 9.), 0);
+                        assert_ne!(face.pixel(x, y + 8.), 0);
+                    }
+                }
+            }
+        }
         let face = Face {
             style,
             maximized: false,
-            hover: Some(2),
+            hover: None,
         };
-        assert_eq!(face.pixel(0.5, 35.5), 0);
-        assert_eq!(face.pixel(16., 21.), 0);
+        assert_eq!(face.pixel(16., 18.), style.ink);
+        assert_ne!(face.pixel(16., 21.), style.ink);
+        assert_ne!(face.pixel(48., 18.), style.ink);
         assert_eq!(face.pixel(80., 18.), style.ink);
-        assert_eq!(face.pixel(48., 14.5), style.ink);
-        assert_eq!(face.pixel(48., 18.), 0);
+        let close = Face {
+            hover: Some(0),
+            ..face
+        };
+        assert_ne!(close.pixel(80., 25.), face.pixel(80., 25.));
+        assert_eq!(close.pixel(16., 25.), face.pixel(16., 25.));
     }
 
     #[test]
@@ -484,6 +526,10 @@ mod tests {
         r.style = Some(Style {
             profile: Profile::lookup("chatgpt").unwrap(),
             ink: 0xff123456,
+            base: 0xffdddddd,
+            hover: 0xffbbbbbb,
+            close: 0xffaa0000,
+            close_ink: 0xffffffff,
         });
         let mut w = Effect {
             app: "chatgpt".into(),

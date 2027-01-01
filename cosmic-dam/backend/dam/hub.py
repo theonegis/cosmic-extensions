@@ -168,7 +168,7 @@ def apps(home,only=None):
             desc+='  ·  窗口装饰 · '+label
             if layout in ('off','legacy'):
                 actions.append(action('窗口装饰 · 主窗口三键','hub','controls',key,'3',
-                    confirm='仅覆盖图标，保留应用背景和原点击区域。首次接入请完全退出应用，再从应用列表启动。',kind='toggle'))
+                    confirm='用三个独立圆形按钮覆盖原图标，保留原点击区域。首次启用或更新扩展后，请完全退出应用，再从应用列表启动。',kind='toggle'))
             if layout in ('3','legacy'):
                 actions.append(action('窗口装饰 · 恢复原样','hub','controls',key,'off',kind='toggle'))
         actions.append(action('查看详情','hub','describe',key,kind='view'))
