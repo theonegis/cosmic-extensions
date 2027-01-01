@@ -33,23 +33,22 @@ class TestEfficiency(TestCase):
             status.assert_called_once()
 
     def test_independent_path_and_timer_selection(self):
-        from dam import dispatch
         units = ('  dam-policy@theme.timer loaded active waiting\n'
                  'dam-policy@fonts.path\tloaded active waiting\n'
                  'dam-scan.path loaded active waiting\n')
         with mock.patch.object(performance,'ctl',return_value=units):
-            self.assertEqual(dispatch.enabled('theme'), {'fonts'})
-            self.assertEqual(performance.active_timers('theme'), {'theme'})
-            self.assertEqual(dispatch.enabled('scan'), {'scan'})
+            self.assertEqual(performance.active_triggers('theme','path'), {'fonts'})
+            self.assertEqual(performance.active_triggers('theme','timer'), {'theme'})
+            self.assertEqual(performance.active_triggers('scan','path'), {'scan'})
 
     def test_unrelated_does_not_wake_policies(self):
         d = {'cosmic-comp':'installed\t1','fcitx5':'installed\t1'}
-        packages.publish(d, 1, self.root)
+        packages.publish(d, self.root)
         old = {p.name:p.read_bytes() for p in self.root.iterdir()}
-        packages.publish(dict(d,unrelated='installed\t1'), 2, self.root)
+        packages.publish(dict(d,unrelated='installed\t1'), self.root)
         self.assertEqual(old, {p.name:p.read_bytes() for p in self.root.iterdir()})
         d['fcitx5']='installed\t2'
-        packages.publish(d,3,self.root)
+        packages.publish(d, self.root)
         changed={p.name for p in self.root.iterdir() if old.get(p.name)!=p.read_bytes()}
         self.assertTrue({'fcitx','fcitx-wps'}<=changed)
         self.assertFalse(changed & {'flatpak','fonts','cursor','icons','mirrors','session'})
@@ -59,9 +58,9 @@ class TestEfficiency(TestCase):
         info.mkdir()
         with mock.patch.object(packages,'INFO',info):
             d={'cosmic-comp':'installed\t1'}
-            packages.publish(d, 1, self.root)
+            packages.publish(d, self.root)
             (info/'cosmic-comp.list').write_text('x')
-            self.assertEqual(set(packages.publish(d,2,self.root)),{'drag'})
+            self.assertEqual(set(packages.publish(d, self.root)),{'drag'})
 
     def test_watcher_only(self):
         for k in ('shortcuts','dwt'):
@@ -111,8 +110,8 @@ class TestEfficiency(TestCase):
             state['scan']='last'
         with mock.patch.object(d.health,'STATE',self.root), mock.patch.object(
                 d,'inputs',side_effect=lambda g:dict(state)), mock.patch.object(
-                d.time,'sleep',side_effect=quiet), mock.patch.object(d,'installing',return_value=False), \
-                mock.patch.object(d,'enabled',return_value={'scan'}), mock.patch.object(
+                d.time,'sleep',side_effect=quiet), mock.patch.object(packages,'installing',return_value=False), \
+                mock.patch.object(performance,'active_triggers',return_value={'scan'}), mock.patch.object(
                 performance,'ctl',side_effect=scan):
             d.dispatch('scan')
             d.dispatch('scan')
@@ -121,11 +120,11 @@ class TestEfficiency(TestCase):
     def test_batch_timer_and_path_coalesce_per_policy(self):
         from dam import dispatch as d
         state = {'fonts':'a', 'theme':'b'}
+        active = {'path':{'fonts'}, 'timer':set(state)}
         with mock.patch.object(d.health,'STATE',self.root), \
                 mock.patch.object(d,'inputs',side_effect=lambda _: dict(state)), \
                 mock.patch.object(d.time,'sleep'), mock.patch.object(d.time,'time',return_value=1000) as now, \
-                mock.patch.object(d,'enabled',return_value={'fonts'}), \
-                mock.patch.object(performance,'active_timers',return_value=set(state)) as active, \
+                mock.patch.object(performance,'active_triggers',side_effect=lambda _,kind:active[kind]), \
                 mock.patch('dam.policy.maintain') as run:
             d.remember('theme','b')  # Seeding is not a successful check.
             d.dispatch('theme')
@@ -133,7 +132,7 @@ class TestEfficiency(TestCase):
             self.assertEqual(run.call_args_list,[mock.call('fonts'), mock.call('theme')])
             run.reset_mock()
             state.update(fonts='new',theme='paused')
-            active.return_value={'fonts'}
+            active['timer']={'fonts'}
             d.dispatch('theme', periodic=True)
             d.dispatch('theme')
             run.assert_called_once_with('fonts')
@@ -149,8 +148,8 @@ class TestEfficiency(TestCase):
             state[key] = 'edited'
         with mock.patch.object(d.health,'STATE',self.root), \
                 mock.patch.object(d,'inputs',side_effect=lambda _: dict(state)), \
-                mock.patch.object(d.time,'sleep'), mock.patch.object(d,'enabled',return_value={'fonts'}), \
-                mock.patch.object(performance,'active_timers',return_value={'fonts'}), \
+                mock.patch.object(d.time,'sleep'), \
+                mock.patch.object(performance,'active_triggers',return_value={'fonts'}), \
                 mock.patch('dam.policy.maintain',side_effect=ValueError('retry')) as run:
             with self.assertRaises(ValueError):
                 d.dispatch('theme', periodic=True)
@@ -164,7 +163,7 @@ class TestEfficiency(TestCase):
     def test_timer_survives_missing_path_unit(self):
         from dam import dispatch as d
         with mock.patch.object(d.health,'STATE',self.root), mock.patch.object(performance,'UNITS',self.root), \
-                mock.patch.object(performance,'active_timers',return_value={'fonts'}), \
+                mock.patch.object(performance,'active_triggers',return_value={'fonts'}), \
                 mock.patch('dam.policy.maintain') as run:
             d.dispatch('theme',periodic=True)
             run.assert_called_once_with('fonts')
@@ -173,8 +172,8 @@ class TestEfficiency(TestCase):
         from dam import dispatch as d
         with mock.patch.object(d.health,'STATE',self.root), mock.patch.object(
                 d,'inputs',return_value={'scan':'x'}), mock.patch.object(d.time,'sleep'), \
-                mock.patch.object(d,'installing',return_value=False),mock.patch.object(
-                d,'enabled',return_value={'scan'}), mock.patch.object(performance,'ctl',side_effect=ValueError):
+                mock.patch.object(packages,'installing',return_value=False),mock.patch.object(
+                performance,'active_triggers',return_value={'scan'}), mock.patch.object(performance,'ctl',side_effect=ValueError):
             with self.assertRaises(ValueError):
                 d.dispatch('scan')
             self.assertFalse((self.root/'events/scan').exists())
@@ -259,8 +258,8 @@ class TestEfficiency(TestCase):
         from dam import dispatch as d
         with mock.patch.object(d.health,'STATE',self.root), mock.patch.object(
                 d,'inputs',return_value={'scan':'x'}), mock.patch.object(d.time,'sleep'), \
-                mock.patch.object(d,'installing',return_value=False),mock.patch.object(
-                d,'enabled',return_value={'scan'}), mock.patch.object(performance,'ctl') as scan:
+                mock.patch.object(packages,'installing',return_value=False),mock.patch.object(
+                performance,'active_triggers',return_value={'scan'}), mock.patch.object(performance,'ctl') as scan:
             d.dispatch('scan')
             d.dispatch('catchup')
             scan.assert_called_once()

@@ -12,47 +12,47 @@ class TestDispatch(TestCase):
             self.assertNotIn('bennu', catalog)
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            p.publish({'bennu': 'installed\t1'}, 1, root)
-            self.assertEqual(p.publish({'bennu': 'installed\t2'}, 2, root), [])
+            p.publish({'bennu': 'installed\t1'}, root)
+            self.assertEqual(p.publish({'bennu': 'installed\t2'}, root), [])
 
     def test_workspace_updates(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            p.publish({'cosmic-workspaces': 'installed\t1'}, 1, root)
-            self.assertEqual(p.publish({'cosmic-workspaces': 'installed\t2'}, 2, root), [])
-            self.assertEqual(p.publish({'cosmic-workspaces': 'installed\t2'}, 3, root), [])
+            p.publish({'cosmic-workspaces': 'installed\t1'}, root)
+            self.assertEqual(p.publish({'cosmic-workspaces': 'installed\t2'}, root), [])
+            self.assertEqual(p.publish({'cosmic-workspaces': 'installed\t2'}, root), [])
 
     def test_privacy_independent_updates(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            p.publish({'pipewire-bin':'installed\t1'}, 1, root)
-            self.assertEqual(p.publish({'pipewire-bin':'installed\t2'}, 2, root), ['privacy'])
-            self.assertEqual(set(p.publish({'pipewire-bin':'installed\t2','cosmic-panel':'installed\t1'},3,root)), {'privacy','clients'})
+            p.publish({'pipewire-bin':'installed\t1'}, root)
+            self.assertEqual(p.publish({'pipewire-bin':'installed\t2'}, root), ['privacy'])
+            self.assertEqual(set(p.publish({'pipewire-bin':'installed\t2','cosmic-panel':'installed\t1'}, root)), {'privacy','clients'})
 
     def test_notification_updates_use_clients(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            p.publish({"cosmic-notifications": "installed\t1"}, 1, root)
-            self.assertEqual(p.publish({"cosmic-notifications": "installed\t2"}, 2, root), ["clients"])
+            p.publish({"cosmic-notifications": "installed\t1"}, root)
+            self.assertEqual(p.publish({"cosmic-notifications": "installed\t2"}, root), ["clients"])
 
     def test_shared_inputs(self):
         self.assertEqual(set(p.INPUTS), {k.split('@')[1] for k in performance.BUILD})
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             installed = {'cosmic-comp':'installed\t1', 'cosmic-files':'installed\t1'}
-            p.publish(installed, 1, root)
+            p.publish(installed, root)
             inode = (root/'drag').stat().st_ino
-            self.assertEqual(p.publish(dict(installed, unrelated='installed\t1'), 2, root), [])
+            self.assertEqual(p.publish(dict(installed, unrelated='installed\t1'), root), [])
             self.assertEqual((root/'drag').stat().st_ino, inode)
             self.assertFalse((root/'general').exists())
             installed['cosmic-comp'] = 'unpacked\t2'
-            self.assertEqual(p.publish(installed, 3, root), [])
+            self.assertEqual(p.publish(installed, root), [])
             installed['cosmic-comp'] = 'installed\t2'
-            self.assertEqual(set(p.publish(installed, 4, root)), {'drag'})
+            self.assertEqual(set(p.publish(installed, root)), {'drag'})
             del installed['cosmic-files']
-            self.assertEqual(p.publish(installed, 5, root), [])
+            self.assertEqual(p.publish(installed, root), [])
             installed['fcitx5'] = 'installed\t1'
-            self.assertEqual(set(p.publish(installed, 6, root)), {'fcitx-wps','clients'})
+            self.assertEqual(set(p.publish(installed, root)), {'fcitx-wps','clients'})
 
     def test_report_follows_the_same_packages_as_its_watcher(self):
         from dam import health
@@ -67,7 +67,7 @@ class TestDispatch(TestCase):
                 mock.patch.object(p.time,'sleep'), mock.patch.object(p,'snapshot',return_value={}), \
                 mock.patch.object(p,'publish',return_value=[]) as update:
             p.schedule()
-            update.assert_called_once_with({},3,Path(tmp))
+            update.assert_called_once_with({}, Path(tmp))
 
     def test_never_publish_during_install(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(p,'STATE',Path(tmp)), \
@@ -76,15 +76,15 @@ class TestDispatch(TestCase):
                 mock.patch.object(p.time,'sleep'), mock.patch.object(p,'snapshot',side_effect=[
                     {'pkg':'partial'}, {'pkg':'complete'}]), mock.patch.object(p,'publish',return_value=[]) as update:
             p.schedule()
-            update.assert_called_once_with({'pkg':'complete'},1,Path(tmp))
+            update.assert_called_once_with({'pkg':'complete'}, Path(tmp))
 
     def test_shared_package_stamp_is_local_to_snapshot(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(p,'INFO',Path(tmp)), \
                 mock.patch.object(p,'installed_stamp',wraps=p.installed_stamp) as stamp:
             package = {'cosmic-comp':'installed\t1'}
-            p.publish(package,1,Path(tmp))
+            p.publish(package, Path(tmp))
             (Path(tmp)/'cosmic-comp.list').touch()
-            self.assertEqual(set(p.publish(package,1,Path(tmp))),{'drag'})
+            self.assertEqual(set(p.publish(package, Path(tmp))),{'drag'})
             self.assertEqual(stamp.call_args_list.count(mock.call('cosmic-comp','installed\t1')),2)
 
     def test_single_user_package_watcher(self):

@@ -50,14 +50,6 @@ def seed():
                 remember(k,v)
 
 
-def enabled(group):
-    return performance.active_triggers(group, 'path')
-
-
-def installing():
-    return packages.installing()
-
-
 def dispatch(group, periodic=False):
     if not periodic and group in ('scan','catchup'):
         with health.locked('scan-events.lock'):
@@ -98,19 +90,19 @@ def _dispatch(group, catchup=False, periodic=False):
             if not completed.exists() or not 0 <= time.time()-completed.stat().st_mtime < 120:
                 changed.add('scan')
         if periodic:
-            timers = performance.active_timers(group)
+            timers = performance.active_triggers(group, 'timer')
             changed &= timers
         elif not changed:
             return
         if changed:
             status = packages.generation() if scan else None
             time.sleep(4 if scan else 2)
-            if scan and (status != packages.generation() or installing()):
+            if scan and (status != packages.generation() or packages.installing()):
                 continue
             after = inputs(group)
             if periodic:
                 # A paused sibling must not keep an active timer waiting.
-                if timers != performance.active_timers(group) or any(
+                if timers != performance.active_triggers(group, 'timer') or any(
                         current[k] != after[k] for k in timers):
                     continue
             elif current != after:
@@ -121,7 +113,7 @@ def _dispatch(group, catchup=False, periodic=False):
             selected = {k for k in timers
                         if k in changed or not recent(results.get(k), current[k])}
         else:
-            selected = changed if catchup else changed & enabled(group)
+            selected = changed if catchup else changed & performance.active_triggers(group, 'path')
         if not selected:
             return
         if scan:

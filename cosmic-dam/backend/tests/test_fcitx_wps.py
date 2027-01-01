@@ -59,12 +59,12 @@ class WpsModuleTests(TestCase):
 
     def test_only_installed_versions_trigger_build(self):
         rows = {'fcitx5-modules:amd64':'installed\t5.1.19-1'}
-        packages.publish(rows, 1, self.home)
+        packages.publish(rows, self.home)
         rows['fcitx5-modules:amd64'] = 'unpacked\t5.1.20-1'
-        self.assertEqual(packages.publish(rows, 2, self.home), [])
+        self.assertEqual(packages.publish(rows, self.home), [])
         rows['fcitx5-modules:amd64'] = 'installed\t5.1.20-1'
-        self.assertEqual(packages.publish(rows, 3, self.home), ['fcitx-wps', 'clients'])
-        self.assertEqual(packages.publish(rows, 4, self.home), [])
+        self.assertEqual(packages.publish(rows, self.home), ['fcitx-wps', 'clients'])
+        self.assertEqual(packages.publish(rows, self.home), [])
         unit = 'cosmic-local-build@fcitx-wps'
         self.assertEqual(system.triggers('fcitx-wps'), [unit+'.timer', unit+'.path'])
         config = dict(performance.configs())

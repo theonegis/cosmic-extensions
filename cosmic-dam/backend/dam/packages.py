@@ -75,7 +75,7 @@ def installing():
     return False
 
 
-def publish(packages, stamp, root):
+def publish(packages, root):
     # A removal is a change too. Never notify a builder while unpacking.
     changed = []
     # Shared dependencies use one .list stat per snapshot, even on reinstall.
@@ -88,8 +88,8 @@ def publish(packages, stamp, root):
         for n,v in values.items():
             if n not in stamps:
                 stamps[n] = installed_stamp(n,v)
-        data = {n:stamps[n] for n in names}
-        if put(root/target, json.dumps(data, sort_keys=True).encode()) and target in INPUTS:
+            values[n] = stamps[n]
+        if put(root/target, json.dumps(values, sort_keys=True).encode()) and target in INPUTS:
             changed.append(target)
     return changed
 
@@ -106,7 +106,7 @@ def schedule():
             versions = snapshot()
             if start != generation() or installing():
                 continue
-            targets = publish(versions, start, STATE)
+            targets = publish(versions, STATE)
             print('软件包输入变化', ', '.join(targets) or '无')
             if start == generation() and not installing():
                 return

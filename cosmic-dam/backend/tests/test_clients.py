@@ -122,10 +122,10 @@ class ClientTests(TestCase):
 
     def test_dispatch_and_categories(self):
         versions = {'wps-office':'installed\t1','libgtk-4-1:amd64':'installed\t1'}
-        packages.publish(versions,1,self.root)
+        packages.publish(versions, self.root)
         versions['wps-office']='installed\t2'
-        self.assertEqual(packages.publish(versions,2,self.root),['wps-ui'])
+        self.assertEqual(packages.publish(versions, self.root),['wps-ui'])
         versions['libgtk-4-1:amd64']='installed\t2'
-        self.assertEqual(packages.publish(versions,3,self.root),['clients'])
+        self.assertEqual(packages.publish(versions, self.root),['clients'])
         self.assertEqual(hub.category('clients'),'auto')
         self.assertEqual(hub.category('wps-ui'),'auto')

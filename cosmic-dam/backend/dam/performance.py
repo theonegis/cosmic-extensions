@@ -42,14 +42,11 @@ def active_triggers(group, suffix):
     return {units[fields[0]] for line in output.splitlines()
             if (fields := line.split()) and fields[0] in units}
 
-def active_timers(group):
-    return active_triggers(group, 'timer')
-
 def run_batch(group, selected=None):
     from . import policy
     keys=BATCH[group]
     if selected is None:
-        selected = active_timers(group)
+        selected = active_triggers(group, 'timer')
     errors=[]
     for key in keys:
         if key not in selected:
