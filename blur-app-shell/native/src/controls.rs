@@ -1,22 +1,88 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! ChatGPT's Linux titleBarOverlay at default zoom. Visual only: the original
-//! window retains all pointer, touch, drag and accessibility handling.
+//! Transparent, input-free symbols. The application paints its own backdrop,
+//! borders, hover and pressed states, even over a translucent parent.
 use super::*;
-
 use std::{
     fs,
     path::{Path, PathBuf},
 };
 
-const SLOT: u32 = 32;
-const HEIGHT: u32 = 36;
+const COUNT: u32 = 3;
 const SCALE: u32 = 2;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Profile {
+    ChatGpt,
+    WeChat,
+    RsCode,
+    WeMeet,
+}
+
+struct Metrics {
+    slot: u32,
+    height: u32,
+    // Offset from the center of each native button, in logical coordinates.
+    offset: [f32; 3],
+    radius: f32,
+    minus_y: f32,
+    minus_half: f32,
+}
+
+impl Profile {
+    pub fn lookup(id: &str) -> Option<Self> {
+        [Self::ChatGpt, Self::WeChat, Self::RsCode, Self::WeMeet]
+            .into_iter()
+            .find(|p| p.id() == id)
+    }
+    fn id(self) -> &'static str {
+        match self {
+            Self::ChatGpt => "chatgpt",
+            Self::WeChat => "wechat",
+            Self::RsCode => "com.rokartur.rscode",
+            Self::WeMeet => "wemeetapp",
+        }
+    }
+    fn metrics(self) -> Metrics {
+        let (slot, height, offset, radius, minus_y, minus_half) = match self {
+            Self::ChatGpt => (32, 36, [0.; 3], 4.5, 3.25, 4.5),
+            Self::WeChat => (44, 32, [0.; 3], 5., -0.5, 5.),
+            Self::RsCode => (46, 35, [0.; 3], 6., -0.5, 5.),
+            Self::WeMeet => (32, 25, [1.5, 1., 1.], 4.75, 0., 5.5),
+        };
+        Metrics {
+            slot,
+            height,
+            offset,
+            radius,
+            minus_y,
+            minus_half,
+        }
+    }
+    fn matches(self, w: &Effect, width: u32, height: u32) -> bool {
+        let min = w.startup.min;
+        let max = w.startup.max;
+        if w.app != self.id() || (min == max && min != (0, 0)) {
+            return false;
+        }
+        // Electron negotiates CSD. Frameless Qt windows may omit the
+        // decoration object entirely. Never cover a negotiated server frame.
+        let csd = w.controls.client_side;
+        let frameless = w.decoration.is_none() || csd;
+        match self {
+            Self::ChatGpt => {
+                csd && min == (480, 600) && max == (0, 0) && (width, height) != (852, 600)
+            }
+            Self::RsCode => csd && min == (400, 270) && matches!(max, (0, 0) | (16384, 16384)),
+            Self::WeChat => frameless && width >= 600 && height >= 400 && min.0 >= 500,
+            Self::WeMeet => frameless && width >= 320 && height >= 400 && min.0 >= 300,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Style {
-    count: u32,
-    bg: u32,
-    fg: u32,
+    profile: Profile,
+    ink: u32,
 }
 
 pub fn themes(path: &Path) -> [PathBuf; 3] {
@@ -25,48 +91,40 @@ pub fn themes(path: &Path) -> [PathBuf; 3] {
         .map(|part| root.join(format!("com.system76.CosmicTheme.{part}")))
 }
 
-pub fn style(path: &Path) -> Option<Style> {
-    let marker = path.with_file_name("controls-chatgpt");
+pub fn style(path: &Path, profile: Profile) -> Option<Style> {
+    let marker = path.with_file_name(format!("controls-{}", profile.id()));
     let meta = marker.symlink_metadata().ok()?;
     if !meta.is_file() || meta.len() != 2 {
         return None;
     }
-    let count = match fs::read(marker).ok()?.as_slice() {
-        b"3\n" => 3,
-        b"2\n" => 2,
-        _ => return None,
-    };
+    if fs::read(marker).ok()? != b"3\n" {
+        return None;
+    }
     let [mode, light, dark] = themes(path);
     let night = fs::read_to_string(mode.join("is_dark"))
         .unwrap_or_default()
         .trim()
         == "true";
     let dir = if night { dark } else { light };
-    let color = |name: &str, field: &str, fallback| {
-        let text = fs::read_to_string(dir.join(name)).unwrap_or_default();
-        text.lines()
-            .find_map(|line| {
-                let raw = line
-                    .trim()
-                    .strip_prefix(field)?
-                    .trim()
-                    .strip_prefix("\"#")?;
-                u32::from_str_radix(raw.get(..6)?, 16).ok()
-            })
-            .unwrap_or(fallback)
-    };
+    let fg = fs::read_to_string(dir.join("text_button"))
+        .unwrap_or_default()
+        .lines()
+        .find_map(|line| {
+            let raw = line
+                .trim()
+                .strip_prefix("on:")?
+                .trim()
+                .strip_prefix("\"#")?;
+            u32::from_str_radix(raw.get(..6)?, 16).ok()
+        })
+        .unwrap_or(if night { 0xf5f5f5 } else { 0x2e496e });
+    // Premultiplied ARGB. Keep part of the application's own foreground
+    // contrast when the application and desktop use opposite color schemes.
+    let [_, r, g, b] = fg.to_be_bytes();
+    let tint = |v: u8| ((u16::from(v) * 160 + 127) / 255) as u8;
     Some(Style {
-        count,
-        bg: color(
-            "background",
-            "base:",
-            if night { 0x1b1b1b } else { 0xf3f3f3 },
-        ),
-        fg: color(
-            "text_button",
-            "on:",
-            if night { 0xf5f5f5 } else { 0x2e496e },
-        ),
+        profile,
+        ink: u32::from_be_bytes([160, tint(r), tint(g), tint(b)]),
     })
 }
 
@@ -78,50 +136,40 @@ struct Face {
 }
 
 impl Face {
-    // Colloid-style 8-unit symbols. Keep the entire strip inside the client
-    // controls, including when a window is snapped to another display.
+    // Draw only the strokes. Applying the parent's opacity to a second
+    // background would composite the tint twice and leave a visible seam.
     fn pixel(self, x: f32, y: f32) -> u32 {
-        let Style { count, bg, fg } = self.style;
-        let right = SLOT as f32 * count as f32 - x;
-        let slot = right as u32 / SLOT;
-        let (dx, dy) = (right % SLOT as f32 - 16., y - 18.);
-        let round = |x: f32, y: f32, h: f32, r: f32| {
-            (x.abs() - h + r).max(0.).powi(2) + (y.abs() - h + r).max(0.).powi(2) <= r * r
-        };
-        let outline = |x, y, h| round(x, y, h, 2.) && !round(x, y, h - 1., 1.);
-        let icon = match slot {
-            0 => (dx.abs() - dy.abs()).abs() < 0.71 && dx.abs() + dy.abs() < 8.,
-            1 if count == 3 && self.maximized => {
-                outline(dx - 1., dy - 1., 3.)
-                    || (!round(dx - 1., dy - 1., 3., 2.) && outline(dx + 1., dy + 1., 3.))
-            }
-            1 if count == 3 => outline(dx, dy, 4.),
-            _ => dx.abs() < 4. && (dy - 0.5).abs() < 0.5,
-        };
-        let hover = self.hover == Some(slot) && round(dx, dy, 14., 8.);
-        let color = if icon {
-            if hover && slot == 0 { 0xffffff } else { fg }
-        } else if hover {
-            if slot == 0 {
-                0xb52b3a
-            } else {
-                ((bg & 0xf8f8f8) >> 3) * 7 + ((fg & 0xf8f8f8) >> 3)
-            }
-        } else if !self.maximized
-            && right < 10.
-            && y < 10.
-            && (right - 10.).powi(2) + (y - 10.).powi(2) > 100.
-        {
+        let m = self.style.profile.metrics();
+        let slot = COUNT - 1 - x as u32 / m.slot;
+        if self.hover == Some(slot) {
             return 0;
-        } else {
-            bg
+        }
+        let dx = x % m.slot as f32 - m.slot as f32 / 2. + m.offset[slot as usize];
+        let dy = y - m.height as f32 / 2.;
+        let r = m.radius;
+        let outline = |x: f32, y: f32, half: f32| {
+            let qx = x.abs() - half + 2.;
+            let qy = y.abs() - half + 2.;
+            let d = qx.max(0.).hypot(qy.max(0.)) + qx.max(qy).min(0.) - 2.;
+            d.abs() < 0.75
         };
-        0xff000000 | color
+        let ink = match slot {
+            0 => (dx.abs() - dy.abs()).abs() < 1.1 && dx.abs() + dy.abs() < 2. * r - 0.45,
+            1 if self.maximized => {
+                let h = r - 1.5;
+                outline(dx + 1., dy - 1., h)
+                    || ((dx > h || dy < -h) && outline(dx - 1., dy + 1., h))
+            }
+            1 => outline(dx, dy, r - 0.5),
+            _ => dx.abs() < m.minus_half && (dy - m.minus_y).abs() < 0.85,
+        };
+        if ink { self.style.ink } else { 0 }
     }
     fn pixels(self) -> Vec<u8> {
-        let width = self.style.count * SLOT * SCALE;
-        let mut bytes = Vec::with_capacity((width * HEIGHT * SCALE * 4) as usize);
-        for y in 0..HEIGHT * SCALE {
+        let m = self.style.profile.metrics();
+        let width = COUNT * m.slot * SCALE;
+        let mut bytes = Vec::with_capacity((width * m.height * SCALE * 4) as usize);
+        for y in 0..m.height * SCALE {
             for x in 0..width {
                 let mut sum = [0u16; 4];
                 for (u, v) in [(0.25, 0.25), (0.25, 0.75), (0.75, 0.25), (0.75, 0.75)] {
@@ -168,23 +216,19 @@ impl Effect {
         let style = style?;
         let state = self.config.acknowledged?;
         let [x, y, width, height] = self.controls.geometry;
-        // The main BrowserWindow advertises 480x600. Don't decorate auxiliary
-        // windows, even if they have the same app id or a matching title.
-        if self.app != "chatgpt"
-            || !self.controls.client_side
+        let m = style.profile.metrics();
+        if !style.profile.matches(self, width, height)
             || !self.startup.attached
-            || self.startup.min != (480, 600)
-            || self.startup.max != (0, 0)
             || self.startup.parent
             || self.dialog.is_some()
             || self.startup.splash()
             || state.fullscreen
-            || width < style.count * SLOT
-            || height < HEIGHT
+            || width < COUNT * m.slot
+            || height < m.height
         {
             return None;
         }
-        let left = (x as i32).checked_add((width - style.count * SLOT) as i32)?;
+        let left = (x as i32).checked_add((width - COUNT * m.slot) as i32)?;
         Some((
             [left as u32, y],
             Face {
@@ -218,8 +262,9 @@ impl Relay {
                     let offset = if op == 0 { 16 } else { 12 };
                     let x = (get(b, offset)? as i32 >> 8).wrapping_sub(left as i32) as u32;
                     let y = (get(b, offset + 4)? as i32 >> 8).wrapping_sub(top as i32) as u32;
-                    if x / SLOT < face.style.count && y < HEIGHT {
-                        c.hover = Some(face.style.count - 1 - x / SLOT);
+                    let m = face.style.profile.metrics();
+                    if x / m.slot < COUNT && y < m.height {
+                        c.hover = Some(COUNT - 1 - x / m.slot);
                     }
                 }
             }
@@ -244,14 +289,15 @@ impl Relay {
         if self.trace {
             eprintln!("native-blur: controls {pos:?} {face:?}");
         }
-        let width = face.style.count * SLOT;
+        let m = face.style.profile.metrics();
+        let width = COUNT * m.slot;
         let mut next = None;
         if c.face != Some(face) {
             let Ok(buffer) = self.objects.argb_buffer(
                 &mut self.up,
                 self.shm,
                 width * SCALE,
-                HEIGHT * SCALE,
+                m.height * SCALE,
                 &face.pixels(),
             ) else {
                 c.hide(&mut self.up);
@@ -280,7 +326,7 @@ impl Relay {
         }
         if let Some(buffer) = next {
             self.up.send(tile, 1, &[buffer, 0, 0]);
-            self.up.send(tile, 2, &[0, 0, width, HEIGHT]);
+            self.up.send(tile, 2, &[0, 0, width, m.height]);
             self.up.send(tile, 6, &[]);
             if let Some(old) = c.buffer.replace(buffer) {
                 self.up.send(old, 0, &[]);
@@ -295,14 +341,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_known_layouts_and_opaque_button_masks() {
+    fn transparent_between_strokes_and_on_native_hover() {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("blur-app-shell/rules.json");
         fs::create_dir(path.parent().unwrap()).unwrap();
         let marker = path.with_file_name("controls-chatgpt");
-        for invalid in ["", "3", "4\n", "off"] {
+        for invalid in ["", "3", "2\n", "4\n", "off"] {
             fs::write(&marker, invalid).unwrap();
-            assert!(style(&path).is_none());
+            assert!(style(&path, Profile::ChatGpt).is_none());
         }
         fs::write(&marker, "3\n").unwrap();
         let [mode, _, dark] = themes(&path);
@@ -310,18 +356,50 @@ mod tests {
         fs::create_dir_all(&dark).unwrap();
         fs::write(mode.join("is_dark"), "true").unwrap();
         fs::write(dark.join("text_button"), "    on: \"#AABBCCFF\",").unwrap();
-        let style = style(&path).unwrap();
-        assert_eq!(style.fg, 0xaabbcc);
+        let style = style(&path, Profile::ChatGpt).unwrap();
+        assert_eq!(style.ink, 0xa06b7580);
         let face = Face {
             style,
             maximized: false,
             hover: Some(2),
         };
-        assert_eq!(face.pixel(0.5, 35.5) >> 24, 255);
-        assert_eq!(face.pixel(16., 18.5), 0xffaabbcc);
-        assert_eq!(face.pixel(80., 18.), 0xffaabbcc);
-        assert_eq!(face.pixel(48., 14.5), 0xffaabbcc);
-        assert_eq!(face.pixel(48., 18.), 0xff1b1b1b);
+        assert_eq!(face.pixel(0.5, 35.5), 0);
+        assert_eq!(face.pixel(16., 21.), 0);
+        assert_eq!(face.pixel(80., 18.), style.ink);
+        assert_eq!(face.pixel(48., 14.5), style.ink);
+        assert_eq!(face.pixel(48., 18.), 0);
+    }
+
+    #[test]
+    fn match_the_launched_app_and_leave_auxiliary_windows_alone() {
+        for (profile, min, max, login) in [
+            (Profile::ChatGpt, (480, 600), (0, 0), (852, 600)),
+            (Profile::RsCode, (400, 270), (16384, 16384), (300, 220)),
+            (Profile::WeChat, (800, 500), (0, 0), (280, 380)),
+            (Profile::WeMeet, (377, 550), (0, 0), (377, 669)),
+        ] {
+            let mut w = Effect {
+                app: profile.id().into(),
+                ..Default::default()
+            };
+            w.controls.client_side = matches!(profile, Profile::RsCode | Profile::ChatGpt);
+            w.startup.min = min;
+            w.startup.max = max;
+            assert!(profile.matches(&w, 1024, 768));
+            w.app = "different".into();
+            assert!(!profile.matches(&w, 1024, 768));
+            w.app = profile.id().into();
+            w.decoration = Some(Decoration::default());
+            w.controls.client_side = false;
+            assert!(!profile.matches(&w, 1024, 768));
+            w.decoration = None;
+            w.controls.client_side = true;
+            if profile != Profile::ChatGpt {
+                w.startup.min = login;
+                w.startup.max = login;
+            }
+            assert!(!profile.matches(&w, login.0, login.1));
+        }
     }
 
     #[test]
@@ -330,11 +408,10 @@ mod tests {
         r.compositor = 40;
         r.subcompositor = 41;
         r.shm = 42;
-        r.chatgpt = true;
+        r.profile = Some(Profile::ChatGpt);
         r.style = Some(Style {
-            count: 3,
-            bg: 0xffffff,
-            fg: 0x123456,
+            profile: Profile::ChatGpt,
+            ink: 0xff123456,
         });
         let mut w = Effect {
             app: "chatgpt".into(),
@@ -408,13 +485,8 @@ mod tests {
             assert!(r.windows[&60].controls.tile.is_none());
         }
         r.windows.get_mut(&60).unwrap().controls.client_side = true;
-        r.style.as_mut().unwrap().count = 2;
         commit(&mut r);
-        assert!(
-            r.up.bytes
-                .windows(16)
-                .any(|b| b == message(r.windows[&60].controls.tile.unwrap().1, 1, &[846, 8]))
-        );
+        assert!(r.windows[&60].controls.tile.is_some());
         r.style = None;
         commit(&mut r);
         assert!(r.windows[&60].controls.tile.is_none());

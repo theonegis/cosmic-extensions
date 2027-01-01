@@ -59,18 +59,18 @@ class NativeBlur(TestCase):
             target.write_text(orig)
             hub.marker(root,'native-blur',False)
             with mock.patch('dam.hub.Path.home',return_value=root):
-                for bad in [('other','3'),('../chatgpt','3'),('chatgpt','4')]:
+                for bad in [('other','3'),('../chatgpt','3'),('chatgpt','4'),('chatgpt','2')]:
                     with self.assertRaises(ValueError):
                         hub.main(['controls',*bad])
                 hub.main(['controls','chatgpt','3'])
-                hub.main(['controls','chatgpt','2'])
-                self.assertEqual(blur.controls(root,'chatgpt'),'2')
+                hub.main(['controls','chatgpt','3'])
+                self.assertEqual(blur.controls(root,'chatgpt'),'3')
                 self.assertEqual(target.read_text(),orig.replace('Exec=', 'Exec='+blur.prefix(root,'chatgpt')))
                 with mock.patch('dam.system.status',return_value={'app-profiles':'已启用'}):
                     row, = hub.apps(root,'chatgpt')
                 self.assertIn('窗口装饰',row['desc'])
                 options=[a['args'][-1] for a in row['actions'] if a['args'][:2]==('hub','controls')]
-                self.assertCountEqual(options,['3','off'])
+                self.assertEqual(options,['off'])
                 hub.main(['controls','chatgpt','off'])
                 self.assertEqual(blur.controls(root,'chatgpt'),'off')
                 self.assertTrue((root/'.config/blur-app-shell/disable-native').exists())
@@ -84,3 +84,40 @@ class NativeBlur(TestCase):
                 with self.assertRaises(ValueError):
                     hub.main(['controls','chatgpt','off'])
                 self.assertEqual(marker.read_text(),'custom')
+
+    def test_main_window_profiles_preserve_launchers_and_maintenance(self):
+        from dam.policy import Policy
+        with TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            apps = home/'.local/share/applications'
+            apps.mkdir(parents=True)
+            relay = home/blur.BINARY
+            relay.parent.mkdir()
+            relay.touch(mode=0o755)
+            commands = {
+                'wechat': '/usr/bin/env -u GTK_IM_MODULE QT_QPA_PLATFORM=wayland /usr/bin/wechat %U',
+                'com.rokartur.rscode': '/usr/share/rscode/rscode %F',
+                'wemeetapp': f'/usr/bin/env QT_IM_MODULE=fcitx {home}/.local/bin/wemeet-wayland %u',
+            }
+            for key,cmd in commands.items():
+                target = apps/(key+'.desktop')
+                original = f'[Desktop Entry]\nType=Application\nName={key}\nIcon=test\nExec={cmd}\n'
+                target.write_text(original)
+                with mock.patch('dam.system.status', return_value={'wechat':'已启用','app-profiles':'已启用'}):
+                    row, = hub.apps(home,key)
+                self.assertIn(('hub','controls',key,'3'),[a['args'] for a in row['actions']])
+                blur.set_controls(home,key,'3')
+                self.assertEqual(target.read_text(),original.replace('Exec=', 'Exec='+blur.prefix(home,key)))
+                self.assertEqual(blur.controls(home,key),'3')
+                self.assertEqual(blur.controls(home,'chatgpt'),'off')
+                if key=='wemeetapp':
+                    config=home/".config/desktop-appearance-manager/profile.toml"
+                    config.parent.mkdir(exist_ok=True)
+                    config.write_bytes((Path(__file__).resolve().parents[1]/"profile.toml").read_bytes())
+                    Policy(home).launcher(key)
+                    self.assertEqual(target.read_text().count(blur.prefix(home,key)),1)
+                blur.set_controls(home,key,'off')
+                self.assertEqual(blur.controls(home,key),'off')
+                target.write_text(original.replace(cmd,'/usr/bin/env QT_QPA_PLATFORM=xcb '+cmd))
+                with self.assertRaises(ValueError):
+                    blur.set_controls(home,key,'3')

@@ -208,7 +208,7 @@ pub struct Relay {
     shm: u32,
     pixel: u32,
     pub warp: bool,
-    pub chatgpt: bool,
+    pub profile: Option<controls::Profile>,
     pub style: Option<controls::Style>,
     pointer: Option<(u32, u32)>,
     alpha: u32,
@@ -238,7 +238,7 @@ impl Relay {
             shm: 0,
             pixel: 0,
             warp: false,
-            chatgpt: false,
+            profile: None,
             style: None,
             pointer: None,
             alpha: 0,
@@ -250,19 +250,20 @@ impl Relay {
     }
     fn global(&mut self, b: &[u8]) -> Result<()> {
         let name = string(b, 12)?;
-        let version = if self.chatgpt && name == "wl_compositor" && get(b, b.len() - 4)? >= 3 {
-            3
-        } else {
-            1
-        };
-        if self.chatgpt && name == "wl_compositor" && version < 3 {
-            self.chatgpt = false;
+        let version =
+            if self.profile.is_some() && name == "wl_compositor" && get(b, b.len() - 4)? >= 3 {
+                3
+            } else {
+                1
+            };
+        if self.profile.is_some() && name == "wl_compositor" && version < 3 {
+            self.profile = None;
         }
         let target = match name {
             ALPHA => &mut self.alpha,
             BLUR => &mut self.blur,
-            "wl_subcompositor" if self.warp || self.chatgpt => &mut self.subcompositor,
-            "wl_shm" if self.warp || self.chatgpt => &mut self.shm,
+            "wl_subcompositor" if self.warp || self.profile.is_some() => &mut self.subcompositor,
+            "wl_shm" if self.warp || self.profile.is_some() => &mut self.shm,
             "wl_compositor" => &mut self.compositor,
             _ => return Ok(()),
         };
@@ -352,12 +353,12 @@ impl Relay {
             ("xdg_wm_base", 2) => {
                 self.roles.insert(get(b, 8)?, get(b, 12)?);
             }
-            ("xdg_surface", 3) if self.chatgpt => {
+            ("xdg_surface", 3) if self.profile.is_some() => {
                 if let Some(w) = self.roles.get(&id).and_then(|s| self.windows.get_mut(s)) {
                     w.controls.geometry = [get(b, 8)?, get(b, 12)?, get(b, 16)?, get(b, 20)?];
                 }
             }
-            ("xdg_surface", 4) if self.warp || self.chatgpt => {
+            ("xdg_surface", 4) if self.warp || self.profile.is_some() => {
                 if let Some(w) = self.roles.get(&id).and_then(|s| self.windows.get_mut(s)) {
                     w.config.ack(get(b, 8)?);
                 }
@@ -455,7 +456,7 @@ impl Relay {
                 if self.warp {
                     self.corners(id)?;
                 }
-                if self.chatgpt {
+                if self.profile.is_some() {
                     self.controls(id)?;
                 }
                 self.apply(id)?;
@@ -501,7 +502,7 @@ impl Relay {
             return Ok((false, 0));
         }
         if event
-            && (self.warp || self.chatgpt)
+            && (self.warp || self.profile.is_some())
             && op == 0
             && let Some(w) = self.roles.get(&id).and_then(|s| self.windows.get_mut(s))
         {
@@ -512,7 +513,7 @@ impl Relay {
                 _ => (),
             }
         }
-        if event && self.chatgpt && iface.name == "wl_pointer" {
+        if event && self.profile.is_some() && iface.name == "wl_pointer" {
             self.hover(id, op, b)?;
         }
         if event && id == 1 && op == 1 {

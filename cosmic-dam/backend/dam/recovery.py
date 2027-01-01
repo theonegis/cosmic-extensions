@@ -55,7 +55,7 @@ PATTERNS = [
         'chatgpt','warp-terminal','wemeet-wayland','wps','et','wpp','wpspdf')]
 PATTERNS += ['.local/share/applications/'+s+'.desktop' for s in (
     'local.Colloid.*','local.Tabler.*','local.cosmic.*','com.system76.Cosmic*','io.github.CosmicWeather',
-    'wps-office-*','wechat','qq','chatgpt','bennu','wemeetapp','aurora-pdf','dev.warp.Warp')]
+    'wps-office-*','wechat','qq','chatgpt','bennu','wemeetapp','aurora-pdf','com.rokartur.rscode','dev.warp.Warp')]
 PATTERNS += [UNITS+'/'+prefix+suffix for prefix in ('dam-','cosmic-','desktop-repair@','app-org.fcitx.Fcitx5@')
              for suffix in ('*.path','*.timer','*.service','*.d/*.conf')]
 EXCLUDE = {'__pycache__','previous','backup','backup.old','.git','build.lock','.lock','target'}

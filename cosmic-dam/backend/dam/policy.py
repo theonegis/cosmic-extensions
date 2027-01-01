@@ -216,7 +216,7 @@ class Policy:
         if '[Desktop Entry]' not in current:
             current=base
         updated=field(current,'Desktop Entry','Exec',command)
-        if name=='chatgpt' and 'cosmic-native-blur --app chatgpt -- ' in current:
+        if name in ('chatgpt','wemeetapp') and f'cosmic-native-blur --app {name} -- ' in current:
             from .native_blur import wrap
             updated=wrap(self.h,name,updated)
         self.write(path,updated)

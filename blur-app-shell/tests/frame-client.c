@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -59,6 +60,9 @@ int main(int argc,char **argv) {
     struct xdg_surface *xdg=xdg_wm_base_get_xdg_surface(shell,surface);
     const struct xdg_surface_listener xl={.configure=configure};
     int controls=!strncmp(argv[1],"controls-",9);
+    const char *profile=controls ? getenv("TEST_CONTROLS_APP") : NULL;
+    if (!profile) profile="chatgpt";
+    int frameless=controls && (!strcmp(profile,"wechat") || !strcmp(profile,"wemeetapp"));
     const char *state=controls ? argv[1]+9 : argv[1];
     int cover=!strcmp(state,"maximized") || !strcmp(state,"fullscreen");
     xdg_surface_add_listener(xdg,&xl,cover ? surface : NULL);
@@ -71,7 +75,7 @@ int main(int argc,char **argv) {
     int use_default=!strcmp(argv[1],"check-default");
     int splash=!strcmp(argv[1],"check-splash") || use_default;
     int dialog=!strcmp(argv[1],"check-dialog");
-    if (controls || probe || !strcmp(argv[1],"wl-csd") || !strcmp(argv[1],"wl-ssd")) {
+    if ((controls && !frameless) || probe || !strcmp(argv[1],"wl-csd") || !strcmp(argv[1],"wl-ssd")) {
         assert(decorations);
         struct zxdg_toplevel_decoration_v1 *dec=
             zxdg_decoration_manager_v1_get_toplevel_decoration(decorations,top);
@@ -92,8 +96,13 @@ int main(int argc,char **argv) {
     if (!strcmp(argv[1], "wl-document") || !strcmp(argv[1],"check-main"))
         xdg_toplevel_set_title(top, "Splash Screen.md - Editor");
     if (controls) {
-        strcpy(app_id,"chatgpt");
-        xdg_toplevel_set_min_size(top,480,600);
+        snprintf(app_id,sizeof app_id,"%s",profile);
+        if (!strcmp(profile,"com.rokartur.rscode")) {
+            xdg_toplevel_set_min_size(top,400,270);
+            xdg_toplevel_set_max_size(top,16384,16384);
+        } else if (frameless) {
+            xdg_toplevel_set_min_size(top,!strcmp(profile,"wechat")?800:377,500);
+        } else xdg_toplevel_set_min_size(top,480,600);
     }
     xdg_toplevel_set_app_id(top, app_id);
     int fixed = !strcmp(argv[1], "fixed") || !strcmp(argv[1], "fixed-geometry");
@@ -116,6 +125,7 @@ int main(int argc,char **argv) {
     const char *mode=argv[1];
     // Commit the initial size and acknowledge subsequent state changes.
     int W=cover?configured_w:660,H=cover?configured_h:430;
+    if (controls && !cover) { W=900; H=680; }
     assert(W>0 && H>0);
     int scale=strstr(mode,"hidpi")?2:1;
     int N=W*H*4*scale*scale;
@@ -166,6 +176,8 @@ int main(int argc,char **argv) {
             if(dx>0 && dy>0 && dx*dx+dy*dy>64) inside=0;
         }
         pixels[y*W*scale+x]=inside?0xffffffff:(halo?0x30000000:0);
+        if (controls && inside && y>=top_margin && y<top_margin+36)
+            pixels[y*W*scale+x]=0xffd0e0f0 - 0x010201*(y-top_margin);
     }
     struct wl_shm_pool *pool=wl_shm_create_pool(shm,fd,N);
     struct wl_buffer *buf=wl_shm_pool_create_buffer(pool,0,W*scale,H*scale,4*W*scale,

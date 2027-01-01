@@ -72,34 +72,46 @@ assert abs(s.mean[0]-{"splash":255,"75":223,"82":232,"off":255}[v])<2 and s.stdd
 PY
 done
 
-# Exercise the main-window profile without a ChatGPT install or account.
+# Check the four main-window layouts, including translucent ChatGPT.
 # The private sub-surface must work with blur disabled and hide in fullscreen.
 kill "$child" "$bg"
 wait "$fg" || true
 unset fg bg
-touch "$dir/disable-native"
-echo 3 > "$dir/controls-chatgpt"
-for mode in maximized fullscreen; do
-    "$native" --app chatgpt -- "$HOME/frame-client" "controls-$mode" & fg=$!
+echo '{"chatgpt":{"enabled":true,"opacity":82}}' > "$dir/rules.json"
+for spec in chatgpt:glass chatgpt:maximized chatgpt:fullscreen wechat:floating com.rokartur.rscode:floating wemeetapp:floating; do
+    app=${spec%:*}
+    mode=${spec#*:}
+    if [[ $mode != glass ]]; then touch "$dir/disable-native"; fi
+    echo 3 > "$dir/controls-$app"
+    TEST_CONTROLS_APP="$app" "$native" --app "$app" -- "$HOME/frame-client" "controls-$mode" & fg=$!
     sleep 1.2
     kill -0 "$fg"
-    python3 - "$mode" <<'PY'
+    python3 - "$app" "$mode" <<'PY'
 from PIL import ImageGrab
 import os,sys
+app,mode=sys.argv[1:]
 im=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB")
-# Locate the white test surface independently of compositor margins.
-box=im.convert("L").point(lambda v:255 if v>=252 else 0).getbbox()
+# The client has a white body below 36 rows of changing header colors.
+threshold=205 if mode=="glass" else 252
+box=im.convert("L").point(lambda v:255 if v>=threshold else 0).getbbox()
 assert box,sys.argv
-_,top,right,_=box
-mask=im.crop((right-96,top+10,right,top+26)).convert("L")
+_,body,right,_=box
+top=body-36
+pitch,height={'chatgpt':(32,36),'wechat':(44,32),'com.rokartur.rscode':(46,35),'wemeetapp':(32,25)}[app]
 for n in range(3):
-    slot=mask.crop((32*n,0,32*(n+1),16))
-    lo,hi=slot.getextrema()
-    if sys.argv[1]=='fullscreen':
-        assert lo>250,(box,lo,hi)
-    else:
-        assert lo<180 and hi<252,(box,lo,hi)
-print("controls",sys.argv[1],box,mask.getextrema())
+    center=right-pitch*(n+.5)
+    changed=0
+    for y in range(2,35):
+        background=im.getpixel((right-175,top+y))
+        for x in range(right-pitch*(n+1),right-pitch*n):
+            if x>=right-10 and y<11 or x>=right-2:
+                continue
+            delta=max(abs(a-b) for a,b in zip(im.getpixel((x,top+y)),background))
+            if delta>3:
+                assert mode!='fullscreen' and abs(x-center)<=8 and abs(y-height/2)<=8,(app,box,n,x,y,delta)
+                changed+=delta>24
+    assert mode=='fullscreen' or changed>=6,(app,box,n,changed)
+print('controls',app,mode,box,'continuous background')
 PY
     kill "$(pgrep -P "$fg" -x frame-client)"
     wait "$fg" || true

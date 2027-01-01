@@ -5,7 +5,7 @@ import shlex
 import re
 import stat
 from pathlib import Path
-from .engine import SAFE, parse, put
+from .engine import SAFE, command, parse, put
 
 SYSTEM = Path('/usr/share/applications')
 BINARY = Path('.local/bin/cosmic-native-blur')
@@ -30,7 +30,12 @@ def wrap(home, key, text):
     return re.sub(r'(?m)^Exec=([^\r\n]*)', replace, text)
 
 
-CONTROL_APPS = {'chatgpt'}
+CONTROL_APPS = {
+    'chatgpt': ('chatgpt','/usr/bin/chatgpt','@HOME@/.local/bin/chatgpt'),
+    'wechat': ('/usr/bin/wechat',),
+    'com.rokartur.rscode': ('/usr/share/rscode/rscode',),
+    'wemeetapp': ('@HOME@/.local/bin/wemeet-wayland',),
+}
 
 
 def control_path(home,key):
@@ -46,13 +51,16 @@ def controls(home,key):
     if not path.exists():
         return 'off'
     if path.is_file() and path.stat().st_size==2:
-        return {b'2\n':'2',b'3\n':'3'}.get(path.read_bytes(),'unknown')
+        data=path.read_bytes()
+        if key=='chatgpt' and data==b'2\n':
+            return 'legacy'
+        return '3' if data==b'3\n' else 'unknown'
     return 'unknown'
 
 
 def set_controls(home,key,layout):
     path=control_path(home,key)
-    if layout not in ('off','2','3') or controls(home,key)=='unknown':
+    if layout not in ('off','3') or controls(home,key)=='unknown':
         raise ValueError('窗口装饰配置无效，已保留原文件')
     if layout=='off':
         path.unlink(missing_ok=True)
@@ -82,11 +90,14 @@ def connect(home,key,for_controls=False):
             raise ValueError('不支持此启动方式，已保留原入口')
         return key+' · 保留原启动方式'
     if for_controls:
-        args=shlex.split(cmd.removeprefix(prefix(home,key)))
-        if (not args or args[0] not in (key,'/usr/bin/'+key,str(home/'.local/bin'/key))
+        launch=cmd.removeprefix(prefix(home,key))
+        args=shlex.split(launch)
+        expected={p.replace('@HOME@',str(home)) for p in CONTROL_APPS[key]}
+        if (command(launch) not in expected
+                or (key=='wechat' and 'QT_QPA_PLATFORM=wayland' not in args)
                 or any(a.startswith('--ozone-platform=') and a!='--ozone-platform=wayland' for a in args)
                 or not target.parent.resolve().is_relative_to(home.resolve())):
-            raise ValueError('请先检查自定义启动命令，或应用 ChatGPT 专项配置')
+            raise ValueError('请先检查应用的 Wayland 启动命令，已保留原入口')
         if cmd.startswith(prefix(home,key)):
             return
     new=wrap(home,key,original)

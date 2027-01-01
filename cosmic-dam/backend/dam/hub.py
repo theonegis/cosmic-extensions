@@ -144,16 +144,6 @@ def apps(home,only=None):
                 desc='WordCraft · Wayland 显示后端'
             state='已暂停' if (home/FLAGS[profile][0]).exists() else states['app-profiles']
             actions=[action('应用专项配置','hub','profile',profile,confirm=desc+'。仅更新此应用的配置。'),flag(home,profile)]
-            if key in native_blur.CONTROL_APPS:
-                layout=native_blur.controls(home,key)
-                label={'3':'主窗口三键','2':'登录页两键','off':'应用原样','unknown':'自定义配置'}[layout]
-                desc+='  ·  窗口装饰 · '+label
-                if layout!='unknown':
-                    for value,title in [('3','主窗口三键'),('2','登录页两键'),('off','恢复原样')]:
-                        if value!=layout:
-                            actions.append(action('窗口装饰 · '+title,'hub','controls',key,value,
-                                confirm='请按原按钮数量选择。悬浮图标保留原点击区域。首次启用后请完全退出，再从应用列表启动。'
-                                if value!='off' else '',kind='toggle'))
         elif key=="wechat":
             task=key
             state=states[task]
@@ -172,6 +162,15 @@ def apps(home,only=None):
                 actions.append(action('恢复扫描','resume',key))
             else:
                 actions.append(action('忽略应用','ignore',key))
+        if key in native_blur.CONTROL_APPS:
+            layout=native_blur.controls(home,key)
+            label={'3':'主窗口三键','off':'应用原样','legacy':'旧版配置已暂停','unknown':'自定义配置'}[layout]
+            desc+='  ·  窗口装饰 · '+label
+            if layout in ('off','legacy'):
+                actions.append(action('窗口装饰 · 主窗口三键','hub','controls',key,'3',
+                    confirm='仅覆盖图标，保留应用背景和原点击区域。首次接入请完全退出应用，再从应用列表启动。',kind='toggle'))
+            if layout in ('3','legacy'):
+                actions.append(action('窗口装饰 · 恢复原样','hub','controls',key,'off',kind='toggle'))
         actions.append(action('查看详情','hub','describe',key,kind='view'))
         title='WPS Office' if key in WPS else a['name']
         icon=a['fields'].get('Icon','')

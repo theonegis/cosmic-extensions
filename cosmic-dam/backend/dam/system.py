@@ -218,7 +218,7 @@ def backup(m):
     files += [m.home/'.config/cosmic'/shortcuts.ENTRY, m.home/'.local/lib/cosmic-quickshot']
     files += [m.target(k) for k in m.data['owned']]
     files += [m.home/'.config'/k for k in ('qq-fonts','wechat-fonts','wemeet-fonts','flatpak-fonts','fontconfig/conf.d','environment.d/86-bibata.conf','fcitx5/conf/classicui.conf','fcitx5/conf/wowtype.conf')]
-    files += [m.apps/(k+'.desktop') for k in ('wechat','qq','wemeetapp','aurora-pdf','chatgpt','dev.warp.Warp')]
+    files += [m.apps/(k+'.desktop') for k in ('wechat','qq','wemeetapp','aurora-pdf','chatgpt','com.rokartur.rscode','dev.warp.Warp')]
     for d in ('cosmic-shell-kit','cosmic-colloid-icons','cosmic-wowtype-settings','cosmic-local-build','cosmic-tabler-icons','cosmic-auto-build','cosmic-panel-frost','cosmic-input-memory','desktop-repair'):
         files.append(m.home/'.local/lib'/d)
     files += list((m.home/'.local/bin').glob('cosmic-*'))

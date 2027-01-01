@@ -5,6 +5,7 @@ mod startup;
 mod wire;
 
 use anyhow::{Context, Result, ensure};
+use bridge::controls::{self, Profile};
 use nix::{
     errno::Errno,
     poll::{PollFd, PollFlags as F, PollTimeout, poll},
@@ -46,7 +47,7 @@ fn relay(
     trace: bool,
     warp: bool,
     blur: bool,
-    chatgpt: bool,
+    profile: Option<Profile>,
 ) -> Result<()> {
     ensure!(
         getsockopt(&client, PeerCredentials)?.uid() == Uid::effective().as_raw(),
@@ -60,8 +61,8 @@ fn relay(
         let flags =
             Watch::IN_CLOSE_WRITE | Watch::IN_MOVED_TO | Watch::IN_DELETE | Watch::IN_MOVED_FROM;
         watch.add_watch(parent, flags)?;
-        if chatgpt {
-            for dir in bridge::controls::themes(path) {
+        if profile.is_some() {
+            for dir in controls::themes(path) {
                 let _ = watch.add_watch(dir.as_path(), flags);
             }
         }
@@ -75,9 +76,9 @@ fn relay(
         trace,
     )?;
     link.warp = warp;
-    link.chatgpt = chatgpt;
-    if chatgpt {
-        link.style = bridge::controls::style(path);
+    link.profile = profile;
+    if let Some(profile) = profile {
+        link.style = controls::style(path, profile);
     }
     let (mut requests, mut events) = (wire::Buffer::default(), wire::Buffer::default());
     loop {
@@ -94,8 +95,8 @@ fn relay(
         wait(&mut fds)?;
         if ready(&fds[2], F::POLLIN) {
             watch.read_events()?;
-            if link.chatgpt {
-                link.style = bridge::controls::style(path);
+            if let Some(profile) = link.profile {
+                link.style = controls::style(path, profile);
             }
             if blur && let Ok(rules) = rules::load(path) {
                 link.update(rules)
@@ -145,8 +146,8 @@ fn run() -> Result<u8> {
     // A managed desktop entry must remain launchable in other sessions and
     // when its rule is disabled, invalid, or a relay is already in use.
     let warp = app.as_deref() == Some(bridge::warp::ID);
-    let chatgpt = app.as_deref() == Some("chatgpt");
-    let controls = chatgpt && bridge::controls::style(&path).is_some();
+    let profile = app.as_deref().and_then(Profile::lookup);
+    let controls = profile.and_then(|p| controls::style(&path, p)).is_some();
     let mut blur = true;
     let setup = (|| -> Result<_> {
         let runtime =
@@ -234,7 +235,7 @@ fn run() -> Result<u8> {
                 let (p, u, mut done) = (path.clone(), upstream.clone(), tx.try_clone()?);
                 active += 1;
                 thread::spawn(move || {
-                    if let Err(e) = relay(client, &u, &p, trace, warp, blur, chatgpt)
+                    if let Err(e) = relay(client, &u, &p, trace, warp, blur, profile)
                         && trace
                     {
                         eprintln!("native-blur: {e:#}")
