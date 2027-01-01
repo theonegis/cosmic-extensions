@@ -23,8 +23,12 @@ mod resolver {
     include!("../../cosmic-icon-fix/resolver.rs");
 }
 
+#[path = "../../cosmic-shell-kit/src/popup.rs"]
+mod popup;
+
 #[derive(Clone, Debug)]
 pub enum Msg {
+    Scroll(popup::Event),
     Close(Id),
     Surface(cosmic::surface::Action),
     Refresh,
@@ -40,6 +44,7 @@ pub enum Msg {
 pub struct App {
     core: Core,
     popup: Option<Id>,
+    scroll: popup::Scroll,
     window: bool,
     page: u8,
     snapshot: Snapshot,
@@ -95,6 +100,7 @@ impl cosmic::Application for App {
         let mut app = Self {
             core,
             popup: None,
+            scroll: Default::default(),
             window,
             page: 0,
             snapshot: Snapshot::default(),
@@ -161,6 +167,7 @@ impl cosmic::Application for App {
     }
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
+            Msg::Scroll(event) => return self.scroll.update(event),
             Msg::Surface(a) => {
                 return cosmic::task::message(cosmic::Action::Cosmic(
                     cosmic::app::Action::Surface(a),
@@ -169,6 +176,7 @@ impl cosmic::Application for App {
             Msg::Close(id) => {
                 if self.popup == Some(id) {
                     self.popup = None;
+                    self.scroll = Default::default();
                     self.page = 0;
                     self.confirm = None;
                     self.note.clear();
@@ -314,7 +322,10 @@ impl App {
         self.snapshot = s;
     }
     fn item(&self, item: &Item, ended: Option<u64>) -> Element<'_, Msg> {
-        let mut row = w::row([]).spacing(12).align_y(Alignment::Center);
+        let mut row = w::row([])
+            .width(Length::Fill)
+            .spacing(12)
+            .align_y(Alignment::Center);
         let info = self.icons.get(&item.app);
         let icon = info
             .and_then(|i| i.icon.as_ref())
@@ -350,22 +361,33 @@ impl App {
         row.into()
     }
     fn content(&self) -> Element<'_, Msg> {
-        let mut outer = w::column([]).spacing(14).padding(18).width(if self.window {
+        let mut outer = w::column([]).spacing(14).padding(16).width(if self.window {
             Length::Fill
         } else {
             Length::Fixed(398.)
         });
-        let mut top = w::row([]).spacing(6).align_y(Alignment::Center);
+        let mut top = w::row([])
+            .width(Length::Fill)
+            .spacing(8)
+            .align_y(Alignment::Center);
         for (n, title) in ["当前活动", "最近使用", "权限管理"].into_iter().enumerate() {
-            let tab = if self.page == n as u8 {
-                button::suggested(title)
+            let class = if self.page == n as u8 {
+                cosmic::theme::Button::Suggested
             } else {
-                button::text(title)
+                cosmic::theme::Button::Standard
             };
+            let tab = button::custom(
+                text::body(title)
+                    .width(Length::Fill)
+                    .align_x(Alignment::Center),
+            )
+            .class(class)
+            .padding([8, 4])
+            .width(Length::FillPortion(1));
             top = top.push(tab.on_press(Msg::Page(n as u8)));
         }
         outer = outer.push(top);
-        let mut rows = w::column([]).spacing(13).width(Length::Fill);
+        let mut rows = w::column([]).spacing(12).width(Length::Fill);
         match self.page {
             0 => {
                 if self.snapshot.active.is_empty() {
@@ -434,6 +456,7 @@ impl App {
                         .push(
                             w::row([])
                                 .spacing(8)
+                                .push(w::space::horizontal())
                                 .push(button::standard("取消").on_press(Msg::Cancel))
                                 .push(button::suggested("确认").on_press(Msg::Confirm)),
                         );
@@ -448,11 +471,16 @@ impl App {
                             _ => "询问",
                         };
                         rows = rows
-                            .push(text::body(g.id.clone()))
-                            .push(text::caption(format!("{} · {state}", resource(g))))
+                            .push(
+                                w::column([])
+                                    .spacing(3)
+                                    .push(text::body(g.id.clone()))
+                                    .push(text::caption(format!("{} · {state}", resource(g)))),
+                            )
                             .push(
                                 w::row([])
                                     .spacing(8)
+                                    .push(w::space::horizontal())
                                     .push(
                                         button::standard("允许")
                                             .on_press(Msg::Ask(g.clone(), "yes")),
@@ -473,14 +501,7 @@ impl App {
             outer = outer.push(text::caption(&self.note))
         }
         outer
-            .push(
-                w::container(
-                    w::scrollable(rows)
-                        .height(Length::Shrink)
-                        .width(Length::Fill),
-                )
-                .max_height(400),
-            )
+            .push(w::container(self.scroll.list(0, rows, Length::Shrink)).max_height(400))
             .into()
     }
 }

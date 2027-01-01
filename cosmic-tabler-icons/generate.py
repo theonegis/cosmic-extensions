@@ -109,9 +109,10 @@ w.mkdir(exist_ok=True)
 for file in ['Cargo.lock','Cargo.toml']:
     shutil.copyfile(Path('../cosmic-weather')/file,w/file)
 shutil.copytree('../cosmic-weather/src',w/'src',dirs_exist_ok=True)
+shutil.copyfile('../cosmic-shell-kit/src/popup.rs',w/'src/popup.rs')
 p=w/'src/main.rs'
 old='.push(symbol(f.map_or("few-clouds", |f| &f.icon), size));'
-s=p.read_text()
+s=p.read_text().replace('#[path = "../../cosmic-shell-kit/src/popup.rs"]\n','')
 assert s.count(old)==1
 p.write_text(s.replace(old,'''.push(w::icon(topbar_icon(&format!("weather-{}-symbolic",
                 f.map_or("few-clouds", |f| &f.icon)))).size(size));''')+'\ninclude!("tabler.rs");\n')

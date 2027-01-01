@@ -161,8 +161,12 @@ async fn query<T: serde::de::DeserializeOwned>(op: &str, arg: String) -> Result<
     serde_json::from_slice(&out.stdout).map_err(|_| "天气服务返回了无法识别的数据".into())
 }
 
+#[path = "../../cosmic-shell-kit/src/popup.rs"]
+mod popup;
+
 #[derive(Clone, Debug)]
 enum Msg {
+    Scroll(popup::Event),
     Close(Id),
     Surface(cosmic::surface::Action),
     Manage(bool),
@@ -182,6 +186,7 @@ enum Msg {
 struct App {
     core: Core,
     popup: Option<Id>,
+    scroll: popup::Scroll,
     config: Config,
     manage: bool,
     standalone: bool,
@@ -260,6 +265,7 @@ impl cosmic::Application for App {
         let mut app = Self {
             core,
             popup: None,
+            scroll: Default::default(),
             config: loaded.unwrap_or_default(),
             manage: standalone,
             standalone,
@@ -323,6 +329,7 @@ impl cosmic::Application for App {
     }
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
+            Msg::Scroll(event) => return self.scroll.update(event),
             Msg::Surface(a) => {
                 return cosmic::task::message(cosmic::Action::Cosmic(
                     cosmic::app::Action::Surface(a),
@@ -331,6 +338,7 @@ impl cosmic::Application for App {
             Msg::Close(id) => {
                 if self.popup == Some(id) {
                     self.popup = None;
+                    self.scroll = Default::default();
                 }
             }
             Msg::Name(value) => {
@@ -471,9 +479,13 @@ impl cosmic::Application for App {
     }
     fn view(&self) -> Element<'_, Msg> {
         if self.standalone {
-            return w::container(w::scrollable(self.content()))
-                .center_x(Length::Fill)
-                .into();
+            return w::container(self.scroll.list(
+                0,
+                w::container(self.content()).center_x(Length::Fill),
+                Length::Fill,
+            ))
+            .center_x(Length::Fill)
+            .into();
         }
         let ctx = &self.core.applet;
         let city = self.active();
@@ -567,7 +579,7 @@ impl App {
             && std::env::var_os("WAYLAND_DISPLAY").is_some_and(|s| !s.is_empty())
     }
     fn content(&self) -> Element<'_, Msg> {
-        let mut body = w::column([]).spacing(12).padding(16).width(360);
+        let mut body = w::column([]).spacing(14).padding(16).width(360);
         if self.write_error {
             body = body.push(text("无法保存，请检查 cities.json 文件。").size(13))
         }
@@ -614,14 +626,19 @@ impl App {
                 let mut results = w::column([]).spacing(4);
                 for city in &self.results {
                     results = results.push(
-                        button::standard(format!("{}  ·  {}", city.name, city.area))
-                            .width(Length::Fill)
-                            .on_press(Msg::Select(city.clone())),
+                        button::custom(
+                            text::body(format!("{}  ·  {}", city.name, city.area))
+                                .width(Length::Fill),
+                        )
+                        .padding([8, 12])
+                        .class(cosmic::theme::Button::Standard)
+                        .width(Length::Fill)
+                        .on_press(Msg::Select(city.clone())),
                     );
                 }
                 body = body
                     .push(text::caption("选择搜索结果以添加"))
-                    .push(w::scrollable(results).height(150));
+                    .push(self.scroll.list(1, results, 150));
             }
             if self.active().is_some() {
                 body = body
@@ -637,10 +654,13 @@ impl App {
                     );
                     saved = saved.push(
                         w::row([])
+                            .width(Length::Fill)
                             .spacing(4)
                             .align_y(Alignment::Center)
                             .push(
-                                button::text(label)
+                                button::custom(text::body(label).width(Length::Fill))
+                                    .padding([8, 12])
+                                    .class(cosmic::theme::Button::Text)
                                     .width(Length::Fill)
                                     .on_press(Msg::Select(s.city.clone())),
                             )
@@ -651,17 +671,22 @@ impl App {
                             ),
                     );
                 }
-                body = body.push(
-                    w::scrollable(saved).height((self.config.cities.len().min(4) * 44) as f32),
-                );
+                body = body.push(self.scroll.list(
+                    2,
+                    saved,
+                    (self.config.cities.len().min(4) * 44) as f32,
+                ));
             } else {
                 body = body.push(text("搜索并选择一个城市，天气将显示在顶栏。"))
             }
             body = body
-                .push(w::settings::item(
-                    "顶栏显示城市名",
-                    w::toggler(self.config.show_name).on_toggle(Msg::Name),
-                ))
+                .push(
+                    w::toggler(self.config.show_name)
+                        .width(Length::Fill)
+                        .spacing(12)
+                        .label("顶栏显示城市名".to_string())
+                        .on_toggle(Msg::Name),
+                )
                 .push(text::caption("城市搜索由 Open-Meteo / GeoNames 提供"));
         } else if let Some(s) = self.active() {
             body = body.push(
@@ -718,7 +743,21 @@ impl App {
                                 .push(text(&d.date).width(60))
                                 .push(symbol(&d.icon, 20))
                                 .push(text(&d.desc).width(Length::Fill))
-                                .push(text(format!("{}°  /  {}°", d.low, d.high))),
+                                .push(
+                                    w::row([])
+                                        .spacing(4)
+                                        .push(
+                                            text(format!("{}°", d.low))
+                                                .width(38)
+                                                .align_x(Alignment::End),
+                                        )
+                                        .push(text("/"))
+                                        .push(
+                                            text(format!("{}°", d.high))
+                                                .width(38)
+                                                .align_x(Alignment::End),
+                                        ),
+                                ),
                         );
                     }
                 }
@@ -776,6 +815,7 @@ mod tests {
         let mut app = App {
             core: Core::default(),
             popup: None,
+            scroll: Default::default(),
             config: Config::default(),
             manage: false,
             standalone: false,

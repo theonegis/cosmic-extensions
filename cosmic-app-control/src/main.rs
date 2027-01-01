@@ -11,8 +11,12 @@ use cosmic::{
 use process::{Row, Target};
 use std::time::Duration;
 
+#[path = "../../cosmic-shell-kit/src/popup.rs"]
+mod popup;
+
 #[derive(Debug, Clone)]
 enum Msg {
+    Scroll(popup::Event),
     Surface(cosmic::surface::Action),
     Close(Id),
     Windows(Result<Vec<String>, String>),
@@ -28,6 +32,7 @@ enum Msg {
 struct App {
     core: Core,
     popup: Option<Id>,
+    scroll: popup::Scroll,
     ids: Vec<String>,
     rows: Vec<Row>,
     selected: Option<String>,
@@ -87,6 +92,7 @@ impl cosmic::Application for App {
     }
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
+            Msg::Scroll(event) => return self.scroll.update(event),
             Msg::Surface(a) => {
                 return cosmic::task::message(cosmic::Action::Cosmic(
                     cosmic::app::Action::Surface(a),
@@ -95,6 +101,7 @@ impl cosmic::Application for App {
             Msg::Close(id) => {
                 if self.popup == Some(id) {
                     self.popup = None;
+                    self.scroll = Default::default();
                     self.selected = None;
                     self.confirm = None;
                     self.note.clear();
@@ -244,7 +251,7 @@ impl App {
             .find(|r| Some(&r.id) == self.selected.as_ref())
     }
     fn content(&self) -> Element<'_, Msg> {
-        let mut body = w::column([]).spacing(14).padding(18).width(408);
+        let mut body = w::column([]).spacing(14).padding(16).width(408);
         if let Some((t, restart)) = &self.confirm {
             let action = if *restart {
                 "强制退出并重启"
@@ -253,7 +260,7 @@ impl App {
             };
             let name = self.chosen().map(|r| r.name.as_str()).unwrap_or(&t.id);
             return body
-                .push(text::title4(format!("{action} {name}？")))
+                .push(text::title3(format!("{action} {name}？")))
                 .push(text::body(format!(
                     "将立即终止 {} 个进程，未保存的内容会丢失。",
                     t.count()
@@ -275,7 +282,7 @@ impl App {
         body = body.push(
             w::row([])
                 .align_y(Alignment::Center)
-                .push(text::title4("运行中的应用"))
+                .push(text::title3("运行中的应用"))
                 .push(w::space::horizontal())
                 .push(text::caption(format!("{} 个应用", self.rows.len()))),
         );
@@ -307,6 +314,7 @@ impl App {
                     format!("{} 个窗口  ·  无法核实进程", row.windows)
                 };
                 let mut line = w::row([])
+                    .width(Length::Fill)
                     .spacing(12)
                     .align_y(Alignment::Center)
                     .push(icon::icon(img).size(32))
@@ -324,19 +332,13 @@ impl App {
                     button::custom(line)
                         .width(Length::Fill)
                         .padding([9, 12])
-                        .class(cosmic::theme::Button::MenuItem)
+                        .class(cosmic::theme::Button::ListItem([12.; 4]))
                         .selected(selected)
                         .on_press(Msg::Select(row.id.clone())),
                 );
             }
-            body = body.push(
-                w::container(
-                    w::scrollable(list)
-                        .width(Length::Fill)
-                        .height(Length::Shrink),
-                )
-                .max_height(360),
-            )
+            body =
+                body.push(w::container(self.scroll.list(0, list, Length::Shrink)).max_height(360))
         }
         let ready = !self.busy && self.chosen().is_some_and(|r| r.target.is_some());
         if !self.note.is_empty() {

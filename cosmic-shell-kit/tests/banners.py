@@ -153,7 +153,8 @@ X-NotificationsApplet=true
             click(1256,18)
             opened=snap('center')
             events=collect(session,name)
-            click(961,298)
+            # The action row is aligned with the right edge of the popup.
+            click(1220,298)
             assert ('ActionInvoked',(i,'other')) in events and ('NotificationClosed',(i,2)) in events,events
             click(1256,18)
             snap('cleared')

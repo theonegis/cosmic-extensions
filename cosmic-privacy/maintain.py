@@ -63,7 +63,7 @@ def digest(path):
 
 
 def files():
-    return ['Cargo.toml','Cargo.lock',RESOLVER]+[
+    return ['Cargo.toml','Cargo.lock',RESOLVER,'../cosmic-shell-kit/src/popup.rs']+[
         str(p.relative_to(ROOT)) for p in sorted((ROOT/'src').glob('*.rs'))]
 
 

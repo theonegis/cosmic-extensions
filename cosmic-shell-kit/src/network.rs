@@ -362,14 +362,19 @@ impl View {
     }
 }
 fn toggle(label: &'static str, value: bool, msg: fn(bool) -> Event) -> Element<'static, Msg> {
-    w::row([])
-        .align_y(Alignment::Center)
-        .push(text::body(label).width(Length::Fill))
-        .push(w::toggler(value).on_toggle(move |on| event(msg(on))))
+    w::toggler(value)
+        .label(label.to_owned())
+        .width(Length::Fill)
+        .spacing(12)
+        .on_toggle(move |on| event(msg(on)))
         .into()
 }
 impl View {
-    pub fn content(&self, error: Option<&'static str>) -> Element<'_, Msg> {
+    pub fn content(
+        &self,
+        error: Option<&'static str>,
+        scroll: &crate::popup::Scroll,
+    ) -> Element<'_, Msg> {
         use Event::*;
         let mut page = panel("网络", error);
         let settings = button::text("网络设置…").on_press(Msg::Settings);
@@ -405,6 +410,7 @@ impl View {
                 .push(
                     w::row([])
                         .spacing(12)
+                        .push(w::space::horizontal())
                         .push(button::standard("取消").on_press(event(Cancel)))
                         .push(button::suggested("连接").on_press(event(Connect))),
                 )
@@ -419,7 +425,10 @@ impl View {
         if self.busy {
             page = page.push(text::caption("正在处理连接…"))
         }
-        let mut list = w::column([]).spacing(10);
+        let mut list = w::column([])
+            .width(Length::Fill)
+            .spacing(8)
+            .padding(cosmic::iced::Padding::ZERO.right(8));
         for link in &s.active_connections {
             let (name, id, ip, symbol, detail, state) = match link {
                 Link::Wifi(v) => (
@@ -505,6 +514,7 @@ impl View {
                 let ap = group.strongest;
                 let uuid = group.saved_profiles.first().map(|v| v.uuid.clone());
                 let row = w::row([])
+                    .width(Length::Fill)
                     .spacing(10)
                     .align_y(Alignment::Center)
                     .push(w::icon(art(wifi(ap.strength))).size(18))
@@ -516,9 +526,10 @@ impl View {
                             .then(|| w::icon::from_name("system-lock-screen-symbolic").size(16)),
                     );
                 let ap = Arc::new(ap);
-                let mut item = w::column([]).push(
+                let mut item = w::column([]).width(Length::Fill).push(
                     button::custom(row)
-                        .padding(6)
+                        .width(Length::Fill)
+                        .padding([9, 12])
                         .on_press(event(Select(ap.clone(), uuid.clone()))),
                 );
                 if error.is_some() && uuid.is_some() {
@@ -529,7 +540,7 @@ impl View {
             }
         }
         page.push(w::divider::horizontal::light())
-            .push(w::scrollable(list).height(Length::Fill))
+            .push(scroll.list(0, list, Length::Fill))
             .push(settings)
             .height(488)
             .into()

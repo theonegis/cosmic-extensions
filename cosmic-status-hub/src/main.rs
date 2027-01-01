@@ -12,8 +12,12 @@ use cosmic::{
 };
 use iced::core::text::{Ellipsize, EllipsizeHeightLimit, Wrapping};
 use model::*;
+#[path = "../../cosmic-shell-kit/src/popup.rs"]
+mod popup;
+
 #[derive(Debug, Clone)]
 enum Msg {
+    Scroll(popup::Event),
     Layout(String, i32, Vec<Entry>),
     MenuChanged(String),
     Items(Vec<Item>),
@@ -41,6 +45,7 @@ enum Page {
 struct App {
     core: Core,
     popup: Option<Id>,
+    scroll: popup::Scroll,
     items: Vec<Item>,
     hovered: Option<String>,
     settings: Settings,
@@ -88,6 +93,7 @@ impl cosmic::Application for App {
     }
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
+            Msg::Scroll(event) => return self.scroll.update(event),
             Msg::Surface(a) => {
                 return cosmic::task::message(cosmic::Action::Cosmic(
                     cosmic::app::Action::Surface(a),
@@ -96,6 +102,7 @@ impl cosmic::Application for App {
             Msg::Close(id) => {
                 if self.popup == Some(id) {
                     self.popup = None;
+                    self.scroll = Default::default();
                     self.hovered = None;
                     self.page = Page::Tray;
                     self.menu = None;
@@ -330,7 +337,7 @@ impl App {
             .into()
     }
     fn content(&self) -> Element<'_, Msg> {
-        let mut body = w::column([]).spacing(10).padding(14).width(Length::Fill);
+        let mut body = w::column([]).spacing(14).padding(16).width(Length::Fill);
         let mut list = w::column([]).spacing(4).width(Length::Fill);
         let title = match &self.page {
             Page::Tray => "状态中心",
@@ -343,12 +350,12 @@ impl App {
                 .push(button::icon(icon::from_name("go-previous-symbolic")).on_press(Msg::Back))
         }
         header = header
-            .push(text::title4(title))
+            .push(text::title3(title))
             .push(w::space::horizontal());
         if matches!(self.page, Page::Tray) {
             header = header.push(button::text("管理").on_press(Msg::Manage))
         }
-        body = body.push(header).push(w::divider::horizontal::default());
+        body = body.push(header).push(w::divider::horizontal::light());
         match &self.page {
             Page::Tray => {
                 let mut row = w::row([]).spacing(6);
@@ -405,6 +412,7 @@ impl App {
                             .on_press(edit(change))
                     };
                     let line = w::row([])
+                        .width(Length::Fill)
                         .spacing(4)
                         .align_y(Alignment::Center)
                         .push(label)
@@ -429,12 +437,17 @@ impl App {
                         })
                         .push(
                             button::icon(icon::from_name("go-up-symbolic"))
+                                .icon_size(18)
+                                .padding(7)
                                 .on_press_maybe((n > 0).then(|| edit(Change::Swap(-1)))),
                         )
                         .push(
-                            button::icon(icon::from_name("go-down-symbolic")).on_press_maybe(
-                                (n + 1 < self.items.len()).then(|| edit(Change::Swap(1))),
-                            ),
+                            button::icon(icon::from_name("go-down-symbolic"))
+                                .icon_size(18)
+                                .padding(7)
+                                .on_press_maybe(
+                                    (n + 1 < self.items.len()).then(|| edit(Change::Swap(1))),
+                                ),
                         );
                     list = list.push(line);
                 }
@@ -449,7 +462,7 @@ impl App {
                     }
                     for e in entries {
                         if e.divider {
-                            list = list.push(w::divider::horizontal::default());
+                            list = list.push(w::divider::horizontal::light());
                             continue;
                         }
                         let mut line = w::row([]).align_y(Alignment::Center).spacing(6);
@@ -471,7 +484,7 @@ impl App {
                         };
                         list = list.push(
                             button::custom(line)
-                                .class(cosmic::theme::Button::MenuItem)
+                                .class(cosmic::theme::Button::ListItem([12.; 4]))
                                 .padding([7, 6])
                                 .width(Length::Fill)
                                 .on_press_maybe(e.enabled.then_some(action)),
@@ -482,7 +495,7 @@ impl App {
                 }
             }
         }
-        let list = w::container(w::scrollable(list).height(Length::Shrink)).max_height(400);
+        let list = w::container(self.scroll.list(0, list, Length::Shrink)).max_height(400);
         // The scrollable masks the cursor for its children outside its bounds.
         body = if matches!(self.page, Page::Manage) {
             body.push(w::mouse_area(list).on_exit(Msg::LeaveList))

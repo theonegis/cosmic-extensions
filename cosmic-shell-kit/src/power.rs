@@ -257,20 +257,27 @@ impl App {
         let p = &self.power.data;
         let mut panel = control::panel("电源与电池", self.error).push(text::body(p.summary()));
         if !p.profile.is_empty() {
-            let mut profiles = w::row([]).spacing(6);
+            let mut profiles = w::row([]).width(Length::Fill).spacing(8);
             for (id, name) in [
                 ("power-saver", "节能"),
                 ("balanced", "平衡"),
                 ("performance", "高性能"),
             ] {
-                let b = if id == p.profile {
-                    button::suggested(name)
+                let class = if id == p.profile {
+                    cosmic::theme::Button::Suggested
                 } else {
-                    button::standard(name)
+                    cosmic::theme::Button::Standard
                 };
                 profiles = profiles.push(
-                    b.width(Length::Fill)
-                        .on_press(Msg::PowerAction(Action::Profile(id))),
+                    button::custom(
+                        text::body(name)
+                            .width(Length::Fill)
+                            .align_x(Alignment::Center),
+                    )
+                    .class(class)
+                    .padding([8, 4])
+                    .width(Length::FillPortion(1))
+                    .on_press(Msg::PowerAction(Action::Profile(id))),
                 );
             }
             panel = panel.push(profiles);
@@ -278,6 +285,8 @@ impl App {
         if let Some(on) = p.limit {
             panel = panel.push(
                 w::toggler(on)
+                    .width(Length::Fill)
+                    .spacing(12)
                     .label("充电上限 80%".to_string())
                     .on_toggle(|v| Msg::PowerAction(Action::Limit(v))),
             );

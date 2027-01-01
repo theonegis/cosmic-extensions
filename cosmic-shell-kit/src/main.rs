@@ -3,6 +3,7 @@ mod banners;
 mod control;
 mod network;
 mod notify;
+mod popup;
 mod power;
 use cosmic::{
     Element,
@@ -14,8 +15,10 @@ use cosmic::{
 };
 use notify::{Command, Notice};
 use std::{collections::HashSet, process::Command as Child};
+
 #[derive(Clone, Debug)]
 enum Msg {
+    Scroll(popup::Event),
     Open,
     Battery(power::Power),
     PowerReady(tokio::sync::mpsc::Sender<Option<power::Action>>),
@@ -53,6 +56,7 @@ struct App {
     error: Option<&'static str>,
     mode: Mode,
     popup: Option<Id>,
+    scroll: popup::Scroll,
     history: Vec<Notice>,
     expanded: HashSet<String>,
     muted: bool,
@@ -115,6 +119,7 @@ impl cosmic::Application for App {
     }
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
+            Msg::Scroll(event) => return self.scroll.update(event),
             Msg::Battery(p) => self.power.data = p,
             Msg::PowerReady(tx) => {
                 self.power_tx = Some(tx);
@@ -137,6 +142,7 @@ impl cosmic::Application for App {
             Msg::Close(id) => {
                 if self.popup == Some(id) {
                     self.popup = None;
+                    self.scroll = Default::default();
                     self.end_drag();
                     self.network.close();
                     self.expanded.clear()
@@ -285,7 +291,7 @@ impl App {
             return self.battery_content();
         }
         if self.mode == Mode::Network {
-            return self.network.content(self.error);
+            return self.network.content(self.error, &self.scroll);
         }
         let header = w::row([])
             .align_y(Alignment::Center)
@@ -294,10 +300,11 @@ impl App {
                 button::icon(icon::from_name("preferences-system-symbolic"))
                     .on_press(Msg::Settings),
             );
-        let dnd = w::row([])
-            .align_y(Alignment::Center)
-            .push(text("勿扰模式").width(Length::Fill))
-            .push(w::toggler(self.muted).on_toggle(Msg::Toggle));
+        let dnd = w::toggler(self.muted)
+            .label("勿扰模式".to_owned())
+            .width(Length::Fill)
+            .spacing(12)
+            .on_toggle(Msg::Toggle);
         let mut panel = w::column([])
             .spacing(14)
             .padding(16)
@@ -342,7 +349,10 @@ impl App {
             }
             groups = groups.push(head);
             for entry in entries.take(if unfolded { 100 } else { 1 }) {
-                let mut info = w::column([]).spacing(4).push(text::body(&entry.summary));
+                let mut info = w::column([])
+                    .width(Length::Fill)
+                    .spacing(4)
+                    .push(text::body(&entry.summary));
                 if !entry.body.is_empty() {
                     info = info.push(text::body(&entry.body));
                 }
@@ -356,29 +366,35 @@ impl App {
                     .on_press(Msg::Dismiss(vec![entry.id]));
                 groups = groups.push(
                     w::row([])
+                        .spacing(8)
+                        .align_y(Alignment::Center)
                         .push(
                             button::custom(info)
                                 .width(Length::Fill)
-                                .padding(8)
-                                .class(cosmic::theme::Button::Standard)
+                                .padding([8, 12])
+                                .class(cosmic::theme::Button::ListItem([12.; 4]))
                                 .on_press(entry.activate()),
                         )
                         .push(close),
                 );
-                let mut actions = w::row([]).spacing(6);
+                let mut actions = w::row([]).spacing(8).push(w::space::horizontal());
                 for (key, label) in entry.actions.iter().filter(|a| a.0 != "default").take(2) {
                     actions = actions.push(
                         button::text(label.as_str()).on_press(Msg::Invoke(entry.id, key.clone())),
                     )
                 }
-                groups = groups.push(actions);
+                if entry.actions.iter().any(|a| a.0 != "default") {
+                    groups = groups.push(actions);
+                }
             }
         }
         panel
-            .push(w::scrollable(groups).height(Length::Fill))
+            .push(self.scroll.list(0, groups, Length::Fill))
             .push(
-                button::text("清除全部")
-                    .on_press(Msg::Dismiss(self.history.iter().map(|n| n.id).collect())),
+                w::row([]).push(w::space::horizontal()).push(
+                    button::text("清除全部")
+                        .on_press(Msg::Dismiss(self.history.iter().map(|n| n.id).collect())),
+                ),
             )
             .height(550)
             .into()

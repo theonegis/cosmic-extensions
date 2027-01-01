@@ -18,6 +18,7 @@ pub fn panel(
     error: Option<&'static str>,
 ) -> w::Column<'static, Msg, cosmic::Theme> {
     w::column([])
+        .width(cosmic::iced::Length::Fill)
         .spacing(14)
         .padding(16)
         .push(text::title3(title))
