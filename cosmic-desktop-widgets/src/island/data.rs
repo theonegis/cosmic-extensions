@@ -1,4 +1,4 @@
-// Only the currently visible tab subscribes to these samplers.
+// Device and process samplers are active only on their respective tabs.
 use super::{Action, Tab};
 mod resolver {
     mod cosmic {
@@ -94,7 +94,7 @@ async fn bluetooth(bus: &Connection) -> Option<String> {
     })
 }
 
-#[derive(Default, Clone, Debug)]
+#[derive(Default, Clone, Debug, PartialEq)]
 pub struct Media {
     pub bus: String,
     pub title: String,
@@ -168,6 +168,59 @@ async fn media(bus: &Connection) -> Vec<Media> {
     }
     players.sort_by_key(|m| (!m.playing, m.bus.clone()));
     players
+}
+// One listener for both the capsule and the full media tab. Install both match
+// rules before enumerating players so a change during discovery is not lost.
+async fn media_signals(
+    bus: &Connection,
+) -> zbus::Result<impl Stream<Item = zbus::Result<zbus::Message>> + use<>> {
+    use zbus::{MatchRule, MessageStream, message::Type};
+    let owners = MatchRule::builder()
+        .msg_type(Type::Signal)
+        .sender("org.freedesktop.DBus")?
+        .interface("org.freedesktop.DBus")?
+        .member("NameOwnerChanged")?
+        .arg0ns("org.mpris.MediaPlayer2")?
+        .build();
+    let properties = MatchRule::builder()
+        .msg_type(Type::Signal)
+        .path(PATH)?
+        .interface("org.freedesktop.DBus.Properties")?
+        .member("PropertiesChanged")?
+        .arg(0, PLAYER)?
+        .build();
+    Ok(cosmic::iced::futures::stream::select(
+        MessageStream::for_match_rule(owners, bus, Some(32)).await?,
+        MessageStream::for_match_rule(properties, bus, Some(32)).await?,
+    ))
+}
+pub fn playback() -> impl Stream<Item = Action> {
+    use cosmic::iced::futures::{FutureExt, StreamExt};
+    stream::channel(1, async move |mut sink| {
+        loop {
+            if let Ok(bus) = Connection::session().await
+                && let Ok(mut signals) = media_signals(&bus).await
+            {
+                let mut last = None;
+                loop {
+                    let players = media(&bus).await;
+                    if last.as_ref() != Some(&players) {
+                        last = Some(players.clone());
+                        if sink.send(Action::Players(players)).await.is_err() {
+                            return;
+                        }
+                    }
+                    if !matches!(signals.next().await, Some(Ok(_))) {
+                        break;
+                    }
+                    // Combine track, transport and artwork updates from one change.
+                    tokio::time::sleep(Duration::from_millis(70)).await;
+                    while matches!(signals.next().now_or_never(), Some(Some(Ok(_)))) {}
+                }
+            }
+            tokio::time::sleep(Duration::from_secs(5)).await;
+        }
+    })
 }
 pub async fn control(name: String, method: &'static str) -> Action {
     let result = timeout(Duration::from_secs(2), async {
@@ -310,16 +363,6 @@ pub fn watch(tab: &Tab) -> impl Stream<Item = Action> + use<> {
                     .flatten();
                     Action::Equipment(bt, total)
                 }
-                Tab::Media => {
-                    if bus.is_none() {
-                        bus = Connection::session().await.ok()
-                    }
-                    Action::Players(if let Some(b) = &bus {
-                        media(b).await
-                    } else {
-                        vec![]
-                    })
-                }
                 Tab::Apps => {
                     let Ok((r, top)) = tokio::task::spawn_blocking(move || {
                         let top = rank.sample();
@@ -332,7 +375,7 @@ pub fn watch(tab: &Tab) -> impl Stream<Item = Action> + use<> {
                     rank = r;
                     Action::Ranking(top.unwrap_or_default())
                 }
-                Tab::Clips => return,
+                Tab::Clips | Tab::Media => return,
             };
             if sink.send(update).await.is_err() {
                 return;

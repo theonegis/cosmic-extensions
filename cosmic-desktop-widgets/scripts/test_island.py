@@ -23,14 +23,23 @@ if 'player' in sys.argv:
     interface = 'org.mpris.MediaPlayer2.Player'
 
     class Player(dbus.service.Object):
+        playing = False
+
+        @dbus.service.signal('org.freedesktop.DBus.Properties', signature='sa{sv}as')
+        def PropertiesChanged(self, name, changed, invalidated):
+            pass
+
         @dbus.service.method('org.freedesktop.DBus.Properties', in_signature='s', out_signature='a{sv}')
         def GetAll(self, name):
-            return dict(PlaybackStatus='Playing', CanGoPrevious=True, CanPause=True, CanGoNext=True,
+            return dict(PlaybackStatus='Playing' if self.playing else 'Paused',
+                        CanGoPrevious=True, CanPlay=True, CanPause=True, CanGoNext=True,
                         Metadata=dbus.Dictionary({'xesam:title': 'Ocean Light',
                           'xesam:artist': dbus.Array(['岛屿电台'], signature='s')}, signature='sv'))
 
         @dbus.service.method(interface)
         def PlayPause(self):
+            self.playing = not self.playing
+            self.PropertiesChanged(interface, {'PlaybackStatus': 'Playing' if self.playing else 'Paused'}, [])
             (home/'toggle').touch()
 
         @dbus.service.method(interface)
@@ -106,6 +115,27 @@ try:
             first = snap('clock')
             assert first == (342, 100, 618, 156), first
             assert icons.poll() is None
+            import dbus
+            remote = dbus.Interface(dbus.SessionBus().get_object(
+                'org.mpris.MediaPlayer2.IslandTest', '/org/mpris/MediaPlayer2'),
+                'org.mpris.MediaPlayer2.Player')
+            remote.PlayPause()
+            assert snap('mini') == first
+            def same_header(a,b):
+                from PIL import Image, ImageStat
+                images = [Image.open(log/f'island-{name}.png').crop((355,110,393,146)) for name in (a,b)]
+                # Rounding and clock movement affect a few pixels.
+                return max(ImageStat.Stat(ImageChops.difference(*images)).mean) < 10
+            assert not same_header('clock','mini')
+            (home/'toggle').unlink()
+            click(552,128)
+            time.sleep(.45)
+            assert (home/'toggle').exists()
+            (home/'toggle').unlink()
+            frames('hover',900,500)
+            assert snap('paused') == first
+            assert same_header('clock','paused')
+
             assert len(frames("hover",470,128)) > 2
             expanded = snap('device')
             assert expanded == (260,100,700,454), expanded
@@ -163,6 +193,10 @@ try:
             assert snap('after-drag') == expanded
             frames('hover',895,610)
             assert snap('returned') == first
+            player.terminate()
+            player.wait()
+            assert snap('no-player') == first
+            assert same_header('clock','no-player')
             assert app.poll() is None
             print('PASS hover, tabs, media, clipboard, rounded drag and collapse')
         finally:

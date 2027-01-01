@@ -170,19 +170,21 @@ impl canvas::Program<Msg, Theme> for Paint {
                     .elapsed()
                     .as_secs_f32()
                     * 6.;
-                for k in 0..23 {
-                    let d = (k as f32 - 11.) / 11.;
+                let bars = if w < 60. { 5 } else { 23 };
+                let half = (bars / 2) as f32;
+                for k in 0..bars {
+                    let d = (k as f32 - half) / half;
                     let amp = if on {
                         (phase * 2. + k as f32 * 1.75).sin().abs()
                     } else {
                         0.20
                     };
                     let y = 2. + (1. - d * d) * (0.25 + amp) * h * 0.34;
-                    let x = (k as f32 + 0.5) * w / 23.;
+                    let x = (k as f32 + 0.5) * w / bars as f32;
                     f.stroke(
                         &Path::line(Point::new(x, h / 2. - y), Point::new(x, h / 2. + y)),
                         stroke(
-                            if k < 12 {
+                            if k <= bars / 2 {
                                 jade(t.is_dark)
                             } else {
                                 blue(t.is_dark)
@@ -196,8 +198,63 @@ impl canvas::Program<Msg, Theme> for Paint {
         vec![f.into_geometry()]
     }
 }
-pub fn card(app: &App) -> El {
-    let i = &app.island;
+// Center a fixed strip so controls stay under the pointer throughout expansion.
+const STRIP: i32 = 246;
+const GAP: i32 = 6;
+const KEYS: [(usize, i32, &str); 2] = [
+    (1, 34, "media-playback-pause-symbolic"),
+    (2, 28, "media-skip-forward-symbolic"),
+];
+fn mini(i: &Island) -> Option<&data::Media> {
+    if i.tab == Tab::Media && i.expand.value > 0.12 {
+        return None;
+    }
+    i.players.iter().find(|m| m.playing)
+}
+pub fn control_at(i: &Island, point: Point) -> Option<Action> {
+    let player = mini(i)?;
+    if (point.y - super::SMALL.1 as f32 / 2.).abs() > 19. {
+        return None;
+    }
+    let mut right = (i.dims().0 + STRIP) / 2;
+    for (n, size, _) in KEYS.into_iter().rev() {
+        if !player.controls[n] {
+            continue;
+        }
+        if ((right - size) as f32..right as f32).contains(&point.x) {
+            return Some(Action::Control(player.bus.clone(), n));
+        }
+        right -= size + GAP;
+    }
+    None
+}
+fn strip(player: &data::Media) -> El {
+    let mut labels = w::column([]).width(Fill).push(line(&player.title, 14.));
+    if !player.artist.is_empty() {
+        labels = labels.push(line(&player.artist, 12.));
+    }
+    let mut row = w::row([])
+        .align_y(Alignment::Center)
+        .spacing(GAP as u16)
+        .width(STRIP as u16)
+        .push(w::canvas(Paint::Wave(true)).width(30).height(26))
+        .push(labels);
+    for (n, size, glyph) in KEYS {
+        if player.controls[n] {
+            row = row.push(
+                button::custom(w::container(symbol(glyph, 16)).center(size as u16))
+                    .padding(0)
+                    .class(capsule(n == 1))
+                    .on_press(msg(Action::Control(player.bus.clone(), n))),
+            );
+        }
+    }
+    w::container(row).center(Fill).into()
+}
+fn header(i: &Island) -> El {
+    if let Some(p) = mini(i) {
+        return strip(p);
+    }
     let now = Local::now();
     let weekday =
         ["一", "二", "三", "四", "五", "六", "日"][now.weekday().num_days_from_monday() as usize];
@@ -217,10 +274,17 @@ pub fn card(app: &App) -> El {
         )
         .push(gap())
         .push(text(date).size(14));
-    let header = w::container(clock)
+    w::container(clock)
         .padding([0, 18])
         .width(Fill)
-        .center_y(56);
+        .center_y(Fill)
+        .into()
+}
+pub fn card(app: &App) -> El {
+    let i = &app.island;
+    let header = w::container(header(i))
+        .width(Fill)
+        .height(super::SMALL.1 as u16);
     let mut content = w::column([]).push(header);
     if i.expand.value > 0.12 {
         let mut tabs = w::row([]).width(Fill);
@@ -427,8 +491,8 @@ fn media(i: &Island) -> El {
         let action = button::custom(symbol(icon, 22))
             .padding(if n == 1 { 15 } else { 10 })
             .class(capsule(n == 1));
-        controls = controls.push(if current.is_some_and(|p| p.controls[n]) {
-            action.on_press(msg(Action::Control(n)))
+        controls = controls.push(if let Some(p) = current.filter(|p| p.controls[n]) {
+            action.on_press(msg(Action::Control(p.bus.clone(), n)))
         } else {
             action
         })

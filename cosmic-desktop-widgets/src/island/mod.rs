@@ -35,7 +35,7 @@ pub enum Action {
     Ranking(data::Top),
     Players(Vec<data::Media>),
     NextPlayer,
-    Control(usize),
+    Control(String, usize),
     Record,
     Captured(clips::Clip),
     Copy(usize),
@@ -75,7 +75,8 @@ impl Motion {
 }
 #[derive(Default)]
 pub struct Island {
-    pub open: bool,
+    open: bool,
+    pressed: Option<Action>,
     hover: Option<Instant>,
     paused: Option<Instant>,
     tab: Tab,
@@ -104,11 +105,16 @@ impl Island {
             Msg::Island(Action::Hover(ticket, inside))
         })
     }
-    pub fn grab(&mut self) {
+    pub fn grab(&mut self, point: iced::Point) {
+        self.pressed = view::control_at(self, point);
         self.hover = None;
         self.paused = Some(Instant::now());
     }
+    pub fn click(&mut self) -> Option<Action> {
+        self.pressed.take()
+    }
     pub fn release(&mut self) {
+        self.pressed = None;
         if let Some(time) = self.paused.take()
             && let Some(start) = &mut self.expand.start
         {
@@ -151,7 +157,8 @@ impl Island {
     pub fn subscriptions(&self, list: &mut Vec<Subscription<Msg>>) {
         // Wake on the wall-clock minute boundary and recheck after suspend.
         list.push(Subscription::run(clock).map(Msg::Island));
-        if self.open && self.tab != Tab::Clips {
+        list.push(Subscription::run(data::playback).map(Msg::Island));
+        if self.open && matches!(self.tab, Tab::Device | Tab::Apps) {
             list.push(Subscription::run_with(self.tab, data::watch).map(Msg::Island))
         }
         if self.recording {
@@ -239,22 +246,31 @@ impl App {
                     i.marker.aim(tab as u8 as f32);
                     i.feedback = "";
                     i.top = Default::default();
-                    i.players.clear();
                 }
             }
             Action::Frame if i.paused.is_none() => {
                 i.marker.advance(245., 0.8);
 
                 if i.expand.start.is_some() {
+                    let screen = self.outputs[0].1;
+                    let before = i.origin(self.pos[INDEX], screen);
                     if i.open {
                         i.expand.advance(380., 0.85)
                     } else {
                         i.expand.advance(300., 0.);
                         if i.expand.start.is_none() {
-                            i.players.clear();
                             i.top = Default::default();
                             i.feedback = "";
                         }
+                    }
+                    // Wayland does not send a new motion event when we resize
+                    // under a stationary pointer. Rebase the last local position.
+                    if let Some((id, p)) = &mut self.cursor
+                        && *id == self.island_handle
+                    {
+                        let after = i.origin(self.pos[INDEX], screen);
+                        p.x += (before.x - after.x) as f32;
+                        p.y += (before.y - after.y) as f32;
                     }
                     return self.island_layout();
                 }
@@ -264,11 +280,13 @@ impl App {
                 i.total = total;
             }
             Action::Ranking(top) if i.active(Tab::Apps) => i.top = top,
-            Action::Players(mut players) if i.active(Tab::Media) => {
+            Action::Players(mut players) => {
                 if let Some(n) = players.iter().position(|p| p.bus == i.selected) {
                     players.rotate_left(n)
                 }
-                i.feedback = "";
+                if i.tab == Tab::Media {
+                    i.feedback = "";
+                }
                 i.players = players
             }
             Action::NextPlayer if i.players.len() > 1 => {
@@ -276,11 +294,11 @@ impl App {
                 i.selected = i.players[0].bus.clone();
                 i.feedback = "";
             }
-            Action::Control(n) => {
-                if let Some(player) = i.players.first()
-                    && player.controls.get(n) == Some(&true)
+            Action::Control(bus, n) => {
+                if i.players
+                    .iter()
+                    .any(|p| p.bus == bus && p.controls.get(n) == Some(&true))
                 {
-                    let bus = player.bus.clone();
                     return cosmic::task::future(async move {
                         Msg::Island(data::control(bus, ["Previous", "PlayPause", "Next"][n]).await)
                     });
@@ -335,13 +353,34 @@ mod tests {
         assert!(island.open);
         let _ = island.hover(false);
         let leave = island.hover.unwrap();
-        island.grab();
+        island.grab(iced::Point::ORIGIN);
         island.transition(leave, false);
         assert!(island.open);
         island.release();
         let _ = island.hover(false);
         island.transition(island.hover.unwrap(), false);
         assert!(!island.open);
+    }
+    #[test]
+    fn compact_controls_stay_centered_and_target_the_playing_source() {
+        let mut island = Island::default();
+        island.players.push(data::Media::default());
+        island.players.push(data::Media {
+            bus: "active".into(),
+            controls: [false, true, true],
+            playing: true,
+            ..Default::default()
+        });
+        for progress in [0., 0.5, 1.] {
+            island.expand.value = progress;
+            let center = island.dims().0 as f32 / 2.;
+            let hit = |dx| view::control_at(&island, iced::Point::new(center + dx, 28.));
+            assert!(matches!(hit(72.), Some(Action::Control(bus,1)) if bus == "active"));
+            assert!(matches!(hit(109.), Some(Action::Control(bus,2)) if bus == "active"));
+            assert!(hit(-25.).is_none());
+        }
+        island.players[1].playing = false;
+        assert!(view::control_at(&island, iced::Point::new(292., 28.)).is_none());
     }
     #[test]
     fn capsule_stays_on_screen() {

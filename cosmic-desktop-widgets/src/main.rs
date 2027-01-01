@@ -662,7 +662,7 @@ impl cosmic::Application for App {
                     }
                 {
                     if index == island::INDEX {
-                        self.island.grab();
+                        self.island.grab(grab);
                     }
                     self.drag = Some(Drag {
                         moved: false,
@@ -686,6 +686,7 @@ impl cosmic::Application for App {
                     .as_ref()
                     .filter(|d| d.index == island::INDEX)
                     .map(|d| d.moved);
+                let click = self.island.click();
                 let finish = self.end_drag();
                 let hover = if island.is_some() {
                     self.island.hover(self.island_inside.contains(&true))
@@ -693,7 +694,10 @@ impl cosmic::Application for App {
                     Task::none()
                 };
                 if island == Some(false) {
-                    return hover;
+                    return Task::batch([
+                        hover,
+                        click.map_or_else(Task::none, |event| self.island_event(event)),
+                    ]);
                 }
                 if let Err(e) = save("layout.json", &self.pos) {
                     eprintln!("布局保存失败 {e}")
