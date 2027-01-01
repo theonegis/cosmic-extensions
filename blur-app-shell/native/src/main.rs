@@ -61,11 +61,6 @@ fn relay(
         let flags =
             Watch::IN_CLOSE_WRITE | Watch::IN_MOVED_TO | Watch::IN_DELETE | Watch::IN_MOVED_FROM;
         watch.add_watch(parent, flags)?;
-        if profile.is_some() {
-            for dir in controls::themes(path) {
-                let _ = watch.add_watch(dir.as_path(), flags);
-            }
-        }
     }
     let mut link = bridge::Relay::new(
         if blur {

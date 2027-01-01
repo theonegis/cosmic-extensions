@@ -2,10 +2,9 @@
 //! Input-free COSMIC buttons. Only the three discs cover client pixels.
 //! The application's own title bar and input handling remain in place.
 use super::*;
-use std::{
-    fs,
-    path::{Path, PathBuf},
-};
+use std::{fs, path::Path};
+
+const BLACK: u32 = 0xff000000;
 
 const COUNT: u32 = 3;
 const SCALE: u32 = 2;
@@ -111,17 +110,6 @@ impl Profile {
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Style {
     profile: &'static Profile,
-    ink: u32,
-    base: u32,
-    hover: u32,
-    close: u32,
-    close_ink: u32,
-}
-
-pub fn themes(path: &Path) -> [PathBuf; 3] {
-    let root = path.parent().unwrap().parent().unwrap().join("cosmic");
-    ["Mode/v1", "Light/v2", "Dark/v2"]
-        .map(|part| root.join(format!("com.system76.CosmicTheme.{part}")))
 }
 
 pub fn style(path: &Path, profile: &'static Profile) -> Option<Style> {
@@ -133,50 +121,7 @@ pub fn style(path: &Path, profile: &'static Profile) -> Option<Style> {
     if fs::read(marker).ok()? != b"3\n" {
         return None;
     }
-    let [mode, light, dark] = themes(path);
-    let night = fs::read_to_string(mode.join("is_dark"))
-        .unwrap_or_default()
-        .trim()
-        == "true";
-    let dir = if night { dark } else { light };
-    let color = |file: &str, key: &str, fallback: u32| {
-        let data = fs::read_to_string(dir.join(file)).unwrap_or_default();
-        let rgb = data
-            .lines()
-            .find_map(|line| {
-                let hex = line.trim().strip_prefix(key)?.trim().strip_prefix("\"#")?;
-                u32::from_str_radix(hex.get(..6)?, 16).ok()
-            })
-            .unwrap_or(fallback);
-        0xff000000 | rgb
-    };
-    let ink = color(
-        "text_button",
-        "on:",
-        if night { 0xf5f5f5 } else { 0x2e496e },
-    );
-    let surface = color(
-        "background",
-        "base:",
-        if night { 0x1b1b1b } else { 0xf3f3f3 },
-    );
-    // Resolve the tint against the theme once, not against the application's
-    // glyphs. Alpha must remain opaque throughout the native glyph bounds.
-    let tint = |weight: u32| {
-        let mut channels = surface.to_be_bytes();
-        for (c, fg) in channels.iter_mut().zip(ink.to_be_bytes()) {
-            *c = ((u32::from(*c) * (100 - weight) + u32::from(fg) * weight + 50) / 100) as u8;
-        }
-        u32::from_be_bytes(channels)
-    };
-    Some(Style {
-        profile,
-        ink,
-        base: tint(if night { 17 } else { 10 }),
-        hover: tint(if night { 29 } else { 22 }),
-        close: color("destructive_button", "hover:", 0xb52b3a),
-        close_ink: color("destructive_button", "on:", 0xffffff),
-    })
+    Some(Style { profile })
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -195,10 +140,11 @@ impl Face {
         if dx * dx + dy * dy > 11. * 11. {
             return 0;
         }
-        let (fg, bg) = match (self.hover == Some(slot), slot) {
-            (true, 0) => (self.style.close_ink, self.style.close),
-            (true, _) => (self.style.ink, self.style.hover),
-            _ => (self.style.ink, self.style.base),
+        // Fixed light discs keep black symbols readable on either theme.
+        let bg = match (self.hover == Some(slot), slot) {
+            (true, 0) => 0xffffbaba,
+            (true, _) => 0xffc6c6c6,
+            _ => 0xffe2e2e2,
         };
         // Rounded line caps, centered minus and a single glyph scale for all apps.
         let square = |x: f32, y: f32, half: f32| {
@@ -219,7 +165,7 @@ impl Face {
             1 => square(dx, dy, 4.75).abs() <= 0.75,
             _ => (dx.abs() - 4.25).max(0.).hypot(dy) <= 0.75,
         };
-        if ink { fg } else { bg }
+        if ink { BLACK } else { bg }
     }
     fn pixels(self) -> Vec<u8> {
         let m = self.style.profile;
@@ -407,15 +353,9 @@ mod tests {
             assert!(style(&path, Profile::lookup("chatgpt").unwrap()).is_none());
         }
         fs::write(&marker, "3\n").unwrap();
-        let [mode, _, dark] = themes(&path);
-        fs::create_dir_all(&mode).unwrap();
-        fs::create_dir_all(&dark).unwrap();
-        fs::write(mode.join("is_dark"), "true").unwrap();
-        fs::write(dark.join("text_button"), "    on: \"#AABBCCFF\",").unwrap();
         let style = style(&path, Profile::lookup("chatgpt").unwrap()).unwrap();
-        assert_eq!(style.ink, 0xffaabbcc);
         for profile in PROFILES {
-            let style = Style { profile, ..style };
+            let style = Style { profile };
             for maximized in [false, true] {
                 for hover in [None, Some(0), Some(1), Some(2)] {
                     let face = Face {
@@ -443,14 +383,16 @@ mod tests {
             maximized: false,
             hover: None,
         };
-        assert_eq!(face.pixel(16., 18.), style.ink);
-        assert_ne!(face.pixel(16., 21.), style.ink);
-        assert_ne!(face.pixel(48., 18.), style.ink);
-        assert_eq!(face.pixel(80., 18.), style.ink);
+        assert_eq!(face.pixel(16., 18.), 0xff000000);
+        assert_ne!(face.pixel(16., 21.), 0xff000000);
+        assert_ne!(face.pixel(48., 18.), 0xff000000);
+        assert_eq!(face.pixel(80., 18.), 0xff000000);
         let close = Face {
             hover: Some(0),
             ..face
         };
+        assert_eq!(close.pixel(80., 18.), 0xff000000);
+        assert_eq!(face.pixel(48., 13.25), 0xff000000);
         assert_ne!(close.pixel(80., 25.), face.pixel(80., 25.));
         assert_eq!(close.pixel(16., 25.), face.pixel(16., 25.));
     }
@@ -525,11 +467,6 @@ mod tests {
         r.profile = Some(Profile::lookup("chatgpt").unwrap());
         r.style = Some(Style {
             profile: Profile::lookup("chatgpt").unwrap(),
-            ink: 0xff123456,
-            base: 0xffdddddd,
-            hover: 0xffbbbbbb,
-            close: 0xffaa0000,
-            close_ink: 0xffffffff,
         });
         let mut w = Effect {
             app: "chatgpt".into(),
