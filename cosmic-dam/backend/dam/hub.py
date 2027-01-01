@@ -141,6 +141,16 @@ def apps(home,only=None):
                 desc='WordCraft · Wayland 显示后端'
             state='已暂停' if (home/FLAGS[profile][0]).exists() else states['app-profiles']
             actions=[action('应用专项配置','hub','profile',profile,confirm=desc+'。仅更新此应用的配置。'),flag(home,profile)]
+            if key in native_blur.CONTROL_APPS:
+                layout=native_blur.controls(home,key)
+                label={'3':'主窗口三键','2':'登录页两键','off':'应用原样','unknown':'自定义配置'}[layout]
+                desc+='  ·  窗口装饰 · '+label
+                if layout!='unknown':
+                    for value,title in [('3','主窗口三键'),('2','登录页两键'),('off','恢复原样')]:
+                        if value!=layout:
+                            actions.append(action('窗口装饰 · '+title,'hub','controls',key,value,
+                                confirm='请按原按钮数量选择。悬浮图标保留原点击区域。首次启用后请完全退出，再从应用列表启动。'
+                                if value!='off' else '',kind='toggle'))
         elif key=="wechat":
             task=key
             state=states[task]
@@ -296,6 +306,11 @@ def main(args):
         case ['profile',name] if name in PROFILES.values():
             with Manager(home).locked():
                 policy.Policy(home).app_profiles(name)
+        case ['controls',key,layout]:
+            with Manager(home).locked():
+                native_blur.set_controls(home,key,layout)
+            print('窗口装饰已更新。已接入的窗口下次重绘时生效，首次接入请重新启动应用。')
+            return
         case ['blur','sync']:
             with Manager(home).locked():
                 print('仅同步启动入口。实际效果取决于应用的 Wayland 支持。')

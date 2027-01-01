@@ -46,6 +46,7 @@ fn relay(
     trace: bool,
     warp: bool,
     blur: bool,
+    chatgpt: bool,
 ) -> Result<()> {
     ensure!(
         getsockopt(&client, PeerCredentials)?.uid() == Uid::effective().as_raw(),
@@ -56,10 +57,14 @@ fn relay(
     host.set_nonblocking(true)?;
     let watch = Inotify::init(InitFlags::IN_NONBLOCK | InitFlags::IN_CLOEXEC)?;
     if let Some(parent) = path.parent().filter(|p| p.is_dir()) {
-        watch.add_watch(
-            parent,
-            Watch::IN_CLOSE_WRITE | Watch::IN_MOVED_TO | Watch::IN_DELETE | Watch::IN_MOVED_FROM,
-        )?;
+        let flags =
+            Watch::IN_CLOSE_WRITE | Watch::IN_MOVED_TO | Watch::IN_DELETE | Watch::IN_MOVED_FROM;
+        watch.add_watch(parent, flags)?;
+        if chatgpt {
+            for dir in bridge::controls::themes(path) {
+                let _ = watch.add_watch(dir.as_path(), flags);
+            }
+        }
     }
     let mut link = bridge::Relay::new(
         if blur {
@@ -70,6 +75,10 @@ fn relay(
         trace,
     )?;
     link.warp = warp;
+    link.chatgpt = chatgpt;
+    if chatgpt {
+        link.style = bridge::controls::style(path);
+    }
     let (mut requests, mut events) = (wire::Buffer::default(), wire::Buffer::default());
     loop {
         link.up.flush(&host)?;
@@ -85,6 +94,9 @@ fn relay(
         wait(&mut fds)?;
         if ready(&fds[2], F::POLLIN) {
             watch.read_events()?;
+            if link.chatgpt {
+                link.style = bridge::controls::style(path);
+            }
             if blur && let Ok(rules) = rules::load(path) {
                 link.update(rules)
             }
@@ -133,6 +145,8 @@ fn run() -> Result<u8> {
     // A managed desktop entry must remain launchable in other sessions and
     // when its rule is disabled, invalid, or a relay is already in use.
     let warp = app.as_deref() == Some(bridge::warp::ID);
+    let chatgpt = app.as_deref() == Some("chatgpt");
+    let controls = chatgpt && bridge::controls::style(&path).is_some();
     let mut blur = true;
     let setup = (|| -> Result<_> {
         let runtime =
@@ -152,7 +166,7 @@ fn run() -> Result<u8> {
             );
             blur = !config.join("blur-app-shell/disable-native").exists();
             ensure!(
-                warp || (blur && rules::load(&path)?.contains_key(id)),
+                warp || controls || (blur && rules::load(&path)?.contains_key(id)),
                 "disabled"
             );
             // During migration the previous, still-running compositor already
@@ -162,7 +176,7 @@ fn run() -> Result<u8> {
             if let Ok(exe) = std::fs::read_link(format!("/proc/{pid}/exe"))
                 && exe.starts_with(home.join(".local/lib/blur-app-shell"))
             {
-                ensure!(warp, "previous compositor");
+                ensure!(warp || controls, "previous compositor");
                 blur = false;
             }
         }
@@ -220,7 +234,7 @@ fn run() -> Result<u8> {
                 let (p, u, mut done) = (path.clone(), upstream.clone(), tx.try_clone()?);
                 active += 1;
                 thread::spawn(move || {
-                    if let Err(e) = relay(client, &u, &p, trace, warp, blur)
+                    if let Err(e) = relay(client, &u, &p, trace, warp, blur, chatgpt)
                         && trace
                     {
                         eprintln!("native-blur: {e:#}")

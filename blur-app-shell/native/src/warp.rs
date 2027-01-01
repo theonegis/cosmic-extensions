@@ -2,7 +2,6 @@
 //! Back Warp's transparent corner pixels only when the compositor requested
 //! a square window. Coordinates are surface-local, independent of output scale.
 use super::*;
-use std::{collections::VecDeque, io::Write};
 
 pub const ID: &str = "dev.warp.warp";
 const EDGE: u32 = 9;
@@ -10,38 +9,11 @@ type Size = (u32, u32);
 
 #[derive(Default)]
 pub(super) struct Corners {
-    latest: Option<Size>,
-    pending: VecDeque<(u32, Option<Size>)>,
-    pub(super) acknowledged: Option<Size>,
     shown: Option<Size>,
     tiles: Vec<(u32, u32)>,
 }
 
 impl Corners {
-    pub(super) fn configure(&mut self, b: &[u8]) -> Result<()> {
-        let size = (get(b, 8)?, get(b, 12)?);
-        let len = get(b, 16)? as usize;
-        let states = b.get(20..20 + len).context("short xdg configure")?;
-        self.latest = states
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .any(|v| matches!(u32::from_ne_bytes(*v), 1 | 2))
-            .then_some(size);
-        Ok(())
-    }
-    pub(super) fn serial(&mut self, serial: u32) {
-        if self.pending.len() == 64 {
-            self.pending.pop_front();
-        }
-        self.pending.push_back((serial, self.latest));
-    }
-    pub(super) fn ack(&mut self, serial: u32) {
-        if let Some(index) = self.pending.iter().position(|p| p.0 == serial) {
-            self.acknowledged = self.pending[index].1;
-            self.pending.drain(..=index);
-        }
-    }
     pub(super) fn hide(&mut self, up: &mut Buffer) {
         for (tile, sub) in self.tiles.drain(..) {
             up.send(sub, 0, &[]);
@@ -56,15 +28,10 @@ impl Relay {
         if self.pixel != 0 {
             return Ok(self.pixel);
         }
-        let mut file = tempfile::tempfile()?;
-        file.write_all(&0xff183f48u32.to_ne_bytes().repeat((EDGE * EDGE) as usize))?;
-        let pool = self.objects.new_id(None, "wl_shm_pool")?;
-        self.pixel = self.objects.new_id(None, "wl_buffer")?;
-        self.up.fds.push_back(file.into());
-        self.up.send(self.shm, 0, &[pool, EDGE * EDGE * 4]);
-        self.up
-            .send(pool, 0, &[self.pixel, 0, EDGE, EDGE, EDGE * 4, 0]);
-        self.up.send(pool, 1, &[]);
+        let pixels = 0xff183f48u32.to_ne_bytes().repeat((EDGE * EDGE) as usize);
+        self.pixel = self
+            .objects
+            .argb_buffer(&mut self.up, self.shm, EDGE, EDGE, &pixels)?;
         Ok(self.pixel)
     }
     pub(super) fn corners(&mut self, surface: u32) -> Result<()> {
@@ -72,8 +39,10 @@ impl Relay {
             return Ok(());
         };
         let next = w
-            .corners
+            .config
             .acknowledged
+            .filter(|state| state.maximized || state.fullscreen)
+            .map(|state| state.size)
             .filter(|&(x, y)| w.app == ID && w.startup.attached && x >= 2 * EDGE && y >= 2 * EDGE);
         if w.corners.shown == next
             || self.compositor == 0
@@ -136,14 +105,14 @@ fn square_only_for_confirmed_warp_windows() {
         ..Default::default()
     };
     w.startup.attached = true;
-    w.corners
+    w.config
         .configure(&message(6, 0, &[1000, 700, 4, 1]))
         .unwrap();
-    w.corners.serial(8);
+    w.config.serial(8);
     r.windows.insert(33, w);
     r.corners(33).unwrap();
     assert!(r.windows[&33].corners.tiles.is_empty());
-    r.windows.get_mut(&33).unwrap().corners.ack(8);
+    r.windows.get_mut(&33).unwrap().config.ack(8);
     r.corners(33).unwrap();
     assert_eq!(r.windows[&33].corners.tiles.len(), 4);
     assert_eq!(r.up.fds.len(), 1);
@@ -152,11 +121,11 @@ fn square_only_for_confirmed_warp_windows() {
     assert_eq!(r.up.bytes.len(), count);
     for (state, expected) in [(2, 4), (4, 0), (1, 4)] {
         let w = r.windows.get_mut(&33).unwrap();
-        w.corners
+        w.config
             .configure(&message(6, 0, &[980, 600, 4, state]))
             .unwrap();
-        w.corners.serial(10);
-        w.corners.ack(10);
+        w.config.serial(10);
+        w.config.ack(10);
         r.corners(33).unwrap();
         assert_eq!(r.windows[&33].corners.tiles.len(), expected);
     }

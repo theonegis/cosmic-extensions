@@ -45,3 +45,42 @@ class NativeBlur(TestCase):
             path=clients.build(Path('blur-app-shell'),'cosmic-native-blur',None,None)
             self.assertEqual(path,Path('blur-app-shell/build/native/release/cosmic-native-blur'))
             self.assertEqual(run.call_args.args[0],('bash','build-native.sh'))
+
+    def test_window_controls_are_per_app_and_independent_of_blur(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            apps = root/'.local/share/applications'
+            apps.mkdir(parents=True)
+            relay = root/blur.BINARY
+            relay.parent.mkdir()
+            relay.touch(mode=0o755)
+            target = apps/'chatgpt.desktop'
+            orig = '[Desktop Entry]\nName=ChatGPT\nType=Application\nExec=chatgpt %U\nIcon=test\n'
+            target.write_text(orig)
+            hub.marker(root,'native-blur',False)
+            with mock.patch('dam.hub.Path.home',return_value=root):
+                for bad in [('other','3'),('../chatgpt','3'),('chatgpt','4')]:
+                    with self.assertRaises(ValueError):
+                        hub.main(['controls',*bad])
+                hub.main(['controls','chatgpt','3'])
+                hub.main(['controls','chatgpt','2'])
+                self.assertEqual(blur.controls(root,'chatgpt'),'2')
+                self.assertEqual(target.read_text(),orig.replace('Exec=', 'Exec='+blur.prefix(root,'chatgpt')))
+                with mock.patch('dam.system.status',return_value={'app-profiles':'已启用'}):
+                    row, = hub.apps(root,'chatgpt')
+                self.assertIn('窗口装饰',row['desc'])
+                options=[a['args'][-1] for a in row['actions'] if a['args'][:2]==('hub','controls')]
+                self.assertCountEqual(options,['3','off'])
+                hub.main(['controls','chatgpt','off'])
+                self.assertEqual(blur.controls(root,'chatgpt'),'off')
+                self.assertTrue((root/'.config/blur-app-shell/disable-native').exists())
+                self.assertFalse((root/'.config/blur-app-shell/rules.json').exists())
+                target.write_text(orig.replace('chatgpt %U','custom-launcher %U'))
+                with self.assertRaises(ValueError):
+                    hub.main(['controls','chatgpt','3'])
+                self.assertIn('custom-launcher',target.read_text())
+                marker=root/'.config/blur-app-shell/controls-chatgpt'
+                marker.write_text('custom')
+                with self.assertRaises(ValueError):
+                    hub.main(['controls','chatgpt','off'])
+                self.assertEqual(marker.read_text(),'custom')

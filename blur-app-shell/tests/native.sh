@@ -71,3 +71,37 @@ print(v,s.mean[0],s.stddev[0])
 assert abs(s.mean[0]-{"splash":255,"75":223,"82":232,"off":255}[v])<2 and s.stddev[0]<3
 PY
 done
+
+# Exercise the main-window profile without a ChatGPT install or account.
+# The private sub-surface must work with blur disabled and hide in fullscreen.
+kill "$child" "$bg"
+wait "$fg" || true
+unset fg bg
+touch "$dir/disable-native"
+echo 3 > "$dir/controls-chatgpt"
+for mode in maximized fullscreen; do
+    "$native" --app chatgpt -- "$HOME/frame-client" "controls-$mode" & fg=$!
+    sleep 1.2
+    kill -0 "$fg"
+    python3 - "$mode" <<'PY'
+from PIL import ImageGrab
+import os,sys
+im=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB")
+# Locate the white test surface independently of compositor margins.
+box=im.convert("L").point(lambda v:255 if v>=252 else 0).getbbox()
+assert box,sys.argv
+_,top,right,_=box
+mask=im.crop((right-96,top+10,right,top+26)).convert("L")
+for n in range(3):
+    slot=mask.crop((32*n,0,32*(n+1),16))
+    lo,hi=slot.getextrema()
+    if sys.argv[1]=='fullscreen':
+        assert lo>250,(box,lo,hi)
+    else:
+        assert lo<180 and hi<252,(box,lo,hi)
+print("controls",sys.argv[1],box,mask.getextrema())
+PY
+    kill "$(pgrep -P "$fg" -x frame-client)"
+    wait "$fg" || true
+    unset fg
+done

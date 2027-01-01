@@ -10,6 +10,12 @@
 | Search Light | 64% | `layer:cosmic-search-light` |
 | Switcher 两种模式 | 88% | `layer:cosmic-switcher` |
 
+## ChatGPT 窗口装饰
+
+在 [DAM](../cosmic-dam/) 的「应用适配 → ChatGPT → ⋮」中单独设置，默认关闭。配置文件 `~/.config/blur-app-shell/controls-chatgpt` 只接受一行 `3`（最小化、最大化或还原、关闭）或 `2`（最小化、关闭）。恢复原样会移除此文件，保留与磨砂共用的启动入口。两项功能都关闭时，启动器直接执行原命令。
+
+扩展以 `--app chatgpt` 与实际 Wayland 应用 ID 双重匹配。只接入当前版本主窗口声明的尺寸约束和客户端装饰，跳过子窗口、对话框、启动闪屏和全屏。用空输入区域的同步 `wl_subsurface` 跟随窗口几何与已确认的最大化状态。图标按默认缩放下每键 32 × 36 逻辑像素绘制，沿用原按钮的点击区域，底板不透明，可能与应用背景有色差。Wayland 未提供应用内部按钮数量和位置，切换登录状态时需手动选择相符布局。若显示不匹配，可在 DAM 恢复原样，或执行 `dam hub controls chatgpt off`。
+
 ## Warp 四角
 
 Wayland 下，扩展只在 Warp 确认最大化或全屏后，用四块不接收输入的 9×9 逻辑像素底色补齐透明角，恢复浮动时移除。沿用原来的深青色，其他终端配色可能有色差。无需私有 libwayland 或改动 Warp。停用磨砂仍保留此功能，完全绕过可直接执行系统的 `/usr/bin/warp-terminal`。DAM 的 clients 任务负责扩展依赖检查。

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! One private relay per Wayland connection. The app and the extension allocate
 //! IDs independently; only protocol-declared object references are translated.
+#[path = "controls.rs"]
+pub mod controls;
 #[path = "warp.rs"]
 pub mod warp;
 use crate::{
@@ -9,7 +11,7 @@ use crate::{
     wire::*,
 };
 use anyhow::{Context, Result, ensure};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 #[derive(Clone, Copy)]
 enum Arg {
@@ -61,12 +63,61 @@ impl Decoration {
     }
 }
 
+#[derive(Clone, Copy)]
+struct WindowState {
+    size: (u32, u32),
+    maximized: bool,
+    fullscreen: bool,
+}
+
+// Only use a configure after the client has acknowledged its serial. Both
+// kinds of subsurface must change with the parent's corresponding commit.
+#[derive(Default)]
+struct Configure {
+    latest: Option<WindowState>,
+    pending: VecDeque<(u32, Option<WindowState>)>,
+    acknowledged: Option<WindowState>,
+}
+impl Configure {
+    fn configure(&mut self, b: &[u8]) -> Result<()> {
+        let size = (get(b, 8)?, get(b, 12)?);
+        let len = get(b, 16)? as usize;
+        let states = b.get(20..20 + len).context("short xdg configure")?;
+        let has = |state| {
+            states
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|v| u32::from_ne_bytes(*v) == state)
+        };
+        self.latest = Some(WindowState {
+            size,
+            maximized: has(1),
+            fullscreen: has(2),
+        });
+        Ok(())
+    }
+    fn serial(&mut self, serial: u32) {
+        if self.pending.len() == 64 {
+            self.pending.pop_front();
+        }
+        self.pending.push_back((serial, self.latest));
+    }
+    fn ack(&mut self, serial: u32) {
+        if let Some(index) = self.pending.iter().position(|p| p.0 == serial) {
+            self.acknowledged = self.pending[index].1;
+            self.pending.drain(..=index);
+        }
+    }
+}
 #[derive(Default)]
 struct Effect {
     app: String,
     startup: Startup,
     decoration: Option<Decoration>,
     dialog: Option<u32>,
+    config: Configure,
+    controls: controls::Overlay,
     corners: warp::Corners,
     alpha: Option<u32>,
     blur: Option<u32>,
@@ -94,6 +145,30 @@ struct Objects {
     objects: HashMap<u32, (Option<u32>, Interface)>,
 }
 impl Objects {
+    // Immutable shared-memory buffers for the relay's private subsurfaces.
+    fn argb_buffer(
+        &mut self,
+        up: &mut Buffer,
+        shm: u32,
+        width: u32,
+        height: u32,
+        pixels: &[u8],
+    ) -> Result<u32> {
+        use std::io::Write;
+        ensure!(
+            pixels.len() == (width * height * 4) as usize,
+            "invalid ARGB buffer"
+        );
+        let mut file = tempfile::tempfile()?;
+        file.write_all(pixels)?;
+        let pool = self.new_id(None, "wl_shm_pool")?;
+        let buffer = self.new_id(None, "wl_buffer")?;
+        up.fds.push_back(file.into());
+        up.send(shm, 0, &[pool, pixels.len() as u32]);
+        up.send(pool, 0, &[buffer, 0, width, height, width * 4, 0]);
+        up.send(pool, 1, &[]);
+        Ok(buffer)
+    }
     fn new_id(&mut self, client: Option<u32>, name: &str) -> Result<u32> {
         let iface = interface(name).context("unadvertised interface")?;
         let id = if let Some(id) = self.free.pop() {
@@ -133,6 +208,9 @@ pub struct Relay {
     shm: u32,
     pixel: u32,
     pub warp: bool,
+    pub chatgpt: bool,
+    pub style: Option<controls::Style>,
+    pointer: Option<(u32, u32)>,
     alpha: u32,
     blur: u32,
     capable: bool,
@@ -160,6 +238,9 @@ impl Relay {
             shm: 0,
             pixel: 0,
             warp: false,
+            chatgpt: false,
+            style: None,
+            pointer: None,
             alpha: 0,
             blur: 0,
             capable: false,
@@ -169,11 +250,19 @@ impl Relay {
     }
     fn global(&mut self, b: &[u8]) -> Result<()> {
         let name = string(b, 12)?;
+        let version = if self.chatgpt && name == "wl_compositor" && get(b, b.len() - 4)? >= 3 {
+            3
+        } else {
+            1
+        };
+        if self.chatgpt && name == "wl_compositor" && version < 3 {
+            self.chatgpt = false;
+        }
         let target = match name {
             ALPHA => &mut self.alpha,
             BLUR => &mut self.blur,
-            "wl_subcompositor" if self.warp => &mut self.subcompositor,
-            "wl_shm" if self.warp => &mut self.shm,
+            "wl_subcompositor" if self.warp || self.chatgpt => &mut self.subcompositor,
+            "wl_shm" if self.warp || self.chatgpt => &mut self.shm,
             "wl_compositor" => &mut self.compositor,
             _ => return Ok(()),
         };
@@ -182,7 +271,7 @@ impl Relay {
             let mut bind = b.to_vec();
             set(&mut bind, 0, REG);
             let last = bind.len() - 4;
-            set(&mut bind, last, 1);
+            set(&mut bind, last, version);
             bind.extend(target.to_ne_bytes());
             let n = bind.len();
             set(&mut bind, 4, (n as u32) << 16);
@@ -263,9 +352,14 @@ impl Relay {
             ("xdg_wm_base", 2) => {
                 self.roles.insert(get(b, 8)?, get(b, 12)?);
             }
-            ("xdg_surface", 4) if self.warp => {
+            ("xdg_surface", 3) if self.chatgpt => {
                 if let Some(w) = self.roles.get(&id).and_then(|s| self.windows.get_mut(s)) {
-                    w.corners.ack(get(b, 8)?);
+                    w.controls.geometry = [get(b, 8)?, get(b, 12)?, get(b, 16)?, get(b, 20)?];
+                }
+            }
+            ("xdg_surface", 4) if self.warp || self.chatgpt => {
+                if let Some(w) = self.roles.get(&id).and_then(|s| self.windows.get_mut(s)) {
+                    w.config.ack(get(b, 8)?);
                 }
             }
             ("xdg_surface", 1) => {
@@ -296,6 +390,7 @@ impl Relay {
                 {
                     if iface == DECORATION {
                         w.decoration = None;
+                        w.controls.client_side = false;
                     } else if w.dialog == Some(id) {
                         w.dialog = None;
                     }
@@ -344,12 +439,14 @@ impl Relay {
                 if let Some(s) = self.roles.remove(&id)
                     && let Some(mut w) = self.windows.remove(&s)
                 {
+                    w.controls.hide(&mut self.up);
                     w.corners.hide(&mut self.up);
                     w.reset(&mut self.up)
                 }
             }
             ("wl_surface", 0) => {
                 if let Some(mut w) = self.windows.remove(&id) {
+                    w.controls.hide(&mut self.up);
                     w.corners.hide(&mut self.up);
                     w.reset(&mut self.up)
                 }
@@ -357,6 +454,9 @@ impl Relay {
             ("wl_surface", 6) => {
                 if self.warp {
                     self.corners(id)?;
+                }
+                if self.chatgpt {
+                    self.controls(id)?;
                 }
                 self.apply(id)?;
             }
@@ -401,15 +501,19 @@ impl Relay {
             return Ok((false, 0));
         }
         if event
-            && self.warp
+            && (self.warp || self.chatgpt)
             && op == 0
             && let Some(w) = self.roles.get(&id).and_then(|s| self.windows.get_mut(s))
         {
             match iface.name {
-                "xdg_toplevel" => w.corners.configure(b)?,
-                "xdg_surface" => w.corners.serial(get(b, 8)?),
+                DECORATION => w.controls.client_side = get(b, 8)? == CLIENT_SIDE,
+                "xdg_toplevel" => w.config.configure(b)?,
+                "xdg_surface" => w.config.serial(get(b, 8)?),
                 _ => (),
             }
+        }
+        if event && self.chatgpt && iface.name == "wl_pointer" {
+            self.hover(id, op, b)?;
         }
         if event && id == 1 && op == 1 {
             // wl_display.delete_id carries an integer, not an object argument.

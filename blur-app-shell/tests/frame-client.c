@@ -58,7 +58,9 @@ int main(int argc,char **argv) {
     struct wl_surface *surface=wl_compositor_create_surface(comp);
     struct xdg_surface *xdg=xdg_wm_base_get_xdg_surface(shell,surface);
     const struct xdg_surface_listener xl={.configure=configure};
-    int cover=!strcmp(argv[1],"maximized") || !strcmp(argv[1],"fullscreen");
+    int controls=!strncmp(argv[1],"controls-",9);
+    const char *state=controls ? argv[1]+9 : argv[1];
+    int cover=!strcmp(state,"maximized") || !strcmp(state,"fullscreen");
     xdg_surface_add_listener(xdg,&xl,cover ? surface : NULL);
     struct xdg_toplevel *top=xdg_surface_get_toplevel(xdg);
     const struct xdg_toplevel_listener tl={.configure=toplevel_size};
@@ -69,7 +71,7 @@ int main(int argc,char **argv) {
     int use_default=!strcmp(argv[1],"check-default");
     int splash=!strcmp(argv[1],"check-splash") || use_default;
     int dialog=!strcmp(argv[1],"check-dialog");
-    if (probe || !strcmp(argv[1],"wl-csd") || !strcmp(argv[1],"wl-ssd")) {
+    if (controls || probe || !strcmp(argv[1],"wl-csd") || !strcmp(argv[1],"wl-ssd")) {
         assert(decorations);
         struct zxdg_toplevel_decoration_v1 *dec=
             zxdg_decoration_manager_v1_get_toplevel_decoration(decorations,top);
@@ -89,12 +91,16 @@ int main(int argc,char **argv) {
     if (splash || dialog) xdg_toplevel_set_title(top, "Example - Splash Screen");
     if (!strcmp(argv[1], "wl-document") || !strcmp(argv[1],"check-main"))
         xdg_toplevel_set_title(top, "Splash Screen.md - Editor");
+    if (controls) {
+        strcpy(app_id,"chatgpt");
+        xdg_toplevel_set_min_size(top,480,600);
+    }
     xdg_toplevel_set_app_id(top, app_id);
     int fixed = !strcmp(argv[1], "fixed") || !strcmp(argv[1], "fixed-geometry");
     int gtk = !strcmp(argv[1], "gtk-main");
     int modal = dialog || !strncmp(argv[1], "modal", 5);
-    if (!strcmp(argv[1],"maximized")) xdg_toplevel_set_maximized(top);
-    if (!strcmp(argv[1],"fullscreen")) xdg_toplevel_set_fullscreen(top,NULL);
+    if (!strcmp(state,"maximized")) xdg_toplevel_set_maximized(top);
+    if (!strcmp(state,"fullscreen")) xdg_toplevel_set_fullscreen(top,NULL);
     if (fixed) {
         xdg_toplevel_set_min_size(top,620,390);
         xdg_toplevel_set_max_size(top,620,390);
@@ -164,7 +170,7 @@ int main(int argc,char **argv) {
     struct wl_shm_pool *pool=wl_shm_create_pool(shm,fd,N);
     struct wl_buffer *buf=wl_shm_pool_create_buffer(pool,0,W*scale,H*scale,4*W*scale,
         solid?WL_SHM_FORMAT_XRGB8888:WL_SHM_FORMAT_ARGB8888);
-    if(gtk || strstr(argv[1], "geometry"))
+    if(controls || gtk || strstr(argv[1], "geometry"))
         xdg_surface_set_window_geometry(xdg,left,top_margin,w,h);
     // Partial frame extents still include ten pixels of transparent margin.
     if (!strcmp(mode,"geometry-partial"))
