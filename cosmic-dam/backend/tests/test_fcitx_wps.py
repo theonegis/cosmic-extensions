@@ -5,20 +5,20 @@ from unittest import skipUnless
 from tempfile import TemporaryDirectory
 from unittest import TestCase, mock
 
-from dam import fcitx_modules as tray, packages, performance, system
+from dam import fcitx_modules, packages, performance, system
 
 WRAPPER = Path(os.environ.get('LINUX_CONFIG_TWEAK', Path(__file__).resolve().parents[4]/'linux-config-tweak'))/'wps-office/ime/fcitx5-wps'
 
 
 @skipUnless(WRAPPER.is_file(), "optional WPS launcher integration")
-class TrayTests(TestCase):
+class WpsModuleTests(TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name)
-        self.task = tray.Task(self.home, 'fcitx-tray')
+        self.task = fcitx_modules.Task(self.home, 'fcitx-wps')
         self.task.root.mkdir(parents=True)
-        self.task.wrapper.parent.mkdir(parents=True)
+        self.task.wrapper.parent.mkdir(parents=True, exist_ok=True)
         config = Path(__file__).resolve().parents[1]/'maintenance/scripts/cosmic-wowtype-settings/integration.conf'
         self.task.wrapper.with_name('integration.conf').write_bytes(config.read_bytes())
         # Run the real launch decision without starting an input method.
@@ -37,7 +37,7 @@ class TrayTests(TestCase):
             patch = mock.patch(target, **kwargs)
             patch.start()
             self.addCleanup(patch.stop)
-        build = mock.patch.object(tray, 'build', return_value=b'release')
+        build = mock.patch.object(fcitx_modules, 'build', return_value=b'release')
         self.build = build.start()
         self.addCleanup(build.stop)
 
@@ -49,15 +49,12 @@ class TrayTests(TestCase):
             'VERSION':self.version, 'HOME':str(self.home),
             'PATH':str(self.home)+':/usr/bin:/bin'}).strip().split(':')
 
-    def test_generic_launcher_without_desktop_integration(self):
+    def test_no_tray_dependency(self):
         self.task.maintain()
-        config = self.task.wrapper.with_name('integration.conf')
-        config.unlink()
-        self.assertFalse(self.task.configured())
-        self.assertTrue(tray.Task(self.home, 'fcitx-wps').configured())
-        self.assertEqual(self.launcher(), [''])
-        config.write_text('addon=../cosmic-wowtype-settings\n')
-        self.assertEqual(self.launcher(), [''])
+        self.task.wrapper.with_name('integration.conf').unlink()
+        self.assertTrue(self.task.configured())
+        self.assertEqual(self.launcher()[0],str(self.task.path(self.version).parent))
+        self.assertNotIn('fcitx-tray',fcitx_modules.ADDONS)
 
     def test_only_installed_versions_trigger_build(self):
         rows = {'fcitx5-modules:amd64':'installed\t5.1.19-1'}
@@ -65,16 +62,15 @@ class TrayTests(TestCase):
         rows['fcitx5-modules:amd64'] = 'unpacked\t5.1.20-1'
         self.assertEqual(packages.publish(rows, 2, self.home), [])
         rows['fcitx5-modules:amd64'] = 'installed\t5.1.20-1'
-        self.assertEqual(packages.publish(rows, 3, self.home), ['fcitx-tray', 'fcitx-wps'])
+        self.assertEqual(packages.publish(rows, 3, self.home), ['fcitx-wps'])
         self.assertEqual(packages.publish(rows, 4, self.home), [])
-        unit = 'cosmic-local-build@fcitx-tray'
-        self.assertEqual(system.triggers('fcitx-tray'), [unit+'.timer', unit+'.path'])
+        unit = 'cosmic-local-build@fcitx-wps'
+        self.assertEqual(system.triggers('fcitx-wps'), [unit+'.timer', unit+'.path'])
         config = dict(performance.configs())
         self.assertIn('flock', config[unit+'.service'])
         self.assertIn('OnUnitInactiveSec=6h', config[unit+'.timer'])
 
-    def test_upgrade_independent_of_wps_and_no_redundant_build(self):
-        (self.task.wrapper.parent/'libclassicui.so').write_bytes(b'wps')
+    def test_upgrade_without_redundant_build(self):
         self.task.maintain()
         self.task.maintain()
         self.build.assert_called_once()
@@ -87,32 +83,13 @@ class TrayTests(TestCase):
         self.assertEqual(self.build.call_count, 2)
         self.assertEqual(self.launcher()[0], str(self.task.path(self.version).parent))
         self.assertNotIn(str(self.task.wrapper.parent), self.launcher())
-        self.assertEqual((self.task.wrapper.parent/'libclassicui.so').read_bytes(), b'wps')
-
-    def test_wps_and_tray_load_independently(self):
-        wps = tray.Task(self.home, 'fcitx-wps')
-        for name in wps.addon.assets:
-            (wps.root/name).write_text('recipe')
-        for task in (self.task, wps):
-            task.maintain()
-            task.maintain()
-            self.assertIn(str(task.path(self.version).parent), self.launcher())
-        self.assertEqual(self.build.call_count, 2)
-        wps.path(self.version).write_bytes(b'bad')
-        self.assertFalse(wps.component()['valid'])
-        self.assertEqual(self.launcher()[0], str(self.task.path(self.version).parent))
-        self.version = '1:5.1.20-2'
-        self.assertEqual(self.launcher(), [''])
-        wps.maintain()
-        self.assertEqual(self.launcher()[0], str(wps.path(self.version).parent))
-        self.assertTrue(wps.component()['valid'])
 
     def test_corruption_and_recipe_change(self):
         self.task.maintain()
         self.task.path(self.version).write_bytes(b'bad')
         self.assertEqual(self.launcher(), [''])
         self.task.maintain()
-        (self.task.root/'tray.patch').write_text('changed')
+        (self.task.root/'classicui.patch').write_text('changed')
         self.task.maintain()
         self.assertEqual(self.build.call_count, 3)
         self.assertTrue(self.task.component()['valid'])

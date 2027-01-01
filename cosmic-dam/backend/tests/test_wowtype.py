@@ -46,7 +46,7 @@ class TestWowtype(unittest.TestCase):
                             self.assertEqual(selected, asset + '.svg')
             self.assertEqual(install().strip(), 'Updated: none')
 
-    def test_tray_icons_follow_panel_and_do_not_change_candidate_fonts(self):
+    def test_status_hub_owns_icons_without_changing_candidate_fonts(self):
         import xml.etree.ElementTree as ET
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
@@ -55,23 +55,17 @@ class TestWowtype(unittest.TestCase):
                                         env=dict(os.environ, HOME=tmp))
             apply()
             icons = home / '.local/share/fcitx5/dam-tray'
-            self.assertEqual({p.name for p in icons.iterdir()}, {'zh.svg', 'en.svg', 'us.svg'})
-            light = [p.read_bytes() for p in sorted(icons.iterdir())]
-            self.assertEqual(len(set(light)), 3)
-            for svg in light:
-                self.assertEqual(ET.fromstring(svg).attrib['stroke'], '#232d3a')
+            self.assertFalse(icons.exists())
+            source=Path(__file__).resolve().parents[3]/'cosmic-status-hub/icons'
+            icons_svg=[(source/(name+'.svg')).read_bytes() for name in ('zh','en','us')]
+            self.assertEqual(len(set(icons_svg)),3)
+            for svg in icons_svg:
+                self.assertEqual(ET.fromstring(svg).attrib['stroke'], 'currentColor')
             config = home / '.config/fcitx5/conf/classicui.conf'
             original = config.read_bytes()
             mode = home / '.config/cosmic/com.system76.CosmicTheme.Mode/v1/is_dark'
             mode.parent.mkdir(parents=True)
             mode.write_text('true')
             apply()
-            self.assertEqual([p.read_bytes() for p in sorted(icons.iterdir())],
-                             [svg.replace(b'#232d3a', b'#f2f5f7') for svg in light])
-            background = home / '.config/cosmic/com.system76.CosmicPanel.Panel/v1/background'
-            background.parent.mkdir(parents=True)
-            background.write_text('Light')
-            (icons / 'us.svg').unlink()
-            apply()
-            self.assertEqual([p.read_bytes() for p in sorted(icons.iterdir())], light)
+            self.assertFalse(icons.exists())
             self.assertEqual(config.read_bytes(), original)

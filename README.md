@@ -32,7 +32,7 @@ Super+E 调用官方 Bennu 文件管理器。DAM 不再构建 Bennu，COSMIC Fil
 | [COSMIC Switcher](cosmic-switcher/) | 用 `Super + Tab` 按应用切换，或用 `Alt + Tab` 跨显示器和工作区查看窗口。实时预览在固定底板内等比居中，支持 DAM 服务管理。 |
 | [COSMIC Window State](cosmic-window-state/) | 复用切换器记忆最大化状态。贴边尺寸由系统与应用协商。 |
 | [COSMIC Tabler Icons](cosmic-tabler-icons/) | 仅在顶栏使用 Tabler 线性图标，动态显示信号、电量、充电、天气和通知状态。 |
-| [COSMIC Status Hub](cosmic-status-hub/) | 自研 Rust 顶栏托盘，每行最多 5 个图标。右键入口即可固定、隐藏或排列应用。使用统一尺寸的应用图标，输入法保留实时状态。DAM 自动刷新图标、检查依赖并按需重建。 |
+| [COSMIC Status Hub](cosmic-status-hub/) | 自研 Rust 顶栏托盘，每行最多 5 个图标。右键入口即可固定、隐藏或排列应用。使用统一尺寸的应用图标，直接读取输入法状态显示中、A、US，无需替换 Fcitx 托盘模块。DAM 自动刷新图标、检查依赖并按需重建。 |
 | [COSMIC Weather](cosmic-weather/) | 在顶栏显示天气，支持多城市收藏、中文和拼音搜索、未来 5 小时及最多 5 天的预报。 |
 | [COSMIC Privacy](cosmic-privacy/) | 位于顶栏中央天气组件之后。检测到录音、摄像头、画面捕获或键鼠控制时显示图标，可查看应用和最近活动，管理已有的 Portal 授权。 |
 | [COSMIC App Control](cosmic-app-control/) | 点击顶栏最左侧的监视器图标，查看各工作区的应用、窗口数和进程。选中卡死的应用后可确认强制退出或重启。 |

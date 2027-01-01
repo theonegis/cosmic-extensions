@@ -1,9 +1,7 @@
 [Unit]
-Description=Check WowType after package and theme updates
+Description=Check WowType after package and candidate theme updates
 
 [Path]
-PathChanged=%h/.config/cosmic/com.system76.CosmicTheme.Mode/v1/is_dark
-PathChanged=%h/.config/cosmic/com.system76.CosmicPanel.Panel/v1/background
 PathChanged=%h/.local/state/desktop-appearance-manager/packages/wowtype
 PathChanged=/usr/share/fcitx5/addon/wowtype.conf
 PathChanged=/usr/share/fcitx5/themes/wowtype/theme.conf

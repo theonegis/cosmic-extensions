@@ -27,9 +27,6 @@ class Addon:
 
 
 ADDONS = {
-    'fcitx-tray': Addon('cosmic-wowtype-settings', 'notificationitem',
-        ('build-tray', 'tray.patch', 'tray-icon.h'), 'Fcitx 5 托盘', '中、A、US 线框图标',
-        'c39f01035833cdea6ea08eeab0c5c75c68c5233a70cf8cf197d64548d2a2b501'),
     'fcitx-wps': Addon('wps-fcitx5', 'classicui',
         ('build-classicui', 'classicui.patch'), 'WPS 输入法候选窗', 'XWayland 缩放与鼠标选词',
         'ac649afc23650a2db3bb2ce927a03f0b2f086b393ce09f54ba80c74b57baea96'),
@@ -37,7 +34,6 @@ ADDONS = {
 
 SDK = {
     'fcitx5-modules': ['libfcitx5core-dev', 'libfcitx5config-dev', 'libfcitx5utils-dev'],
-    'librsvg2-2': ['librsvg2-dev'],
     'libxcb-util1': ['libxcb-util-dev'],
     'libxcb-ewmh2': ['libxcb-ewmh-dev'],
     **{'libxcb-'+name: ['libxcb-'+name+'-dev']
@@ -89,7 +85,7 @@ def headers(work, versions):
                 raise ValueError('缺少匹配的运行库 ' + str(target))
             so.unlink()
             so.symlink_to(target)
-    # Fcitx ships absolute includedir/libdir; librsvg uses prefix.
+    # Fcitx ships absolute includedir/libdir.
     for pc in (lib/'pkgconfig').glob('*.pc'):
         pc.write_text(pc.read_text().replace('=/usr', '=' + str(deps/'usr')))
     env['PKG_CONFIG_PATH'] = str(lib/'pkgconfig')
@@ -102,7 +98,7 @@ def build(root, versions, work, addon):
     # only one upstream tarball, never a patched checkout or build products.
     upstream = source_version.split(':')[-1].rsplit('-', 1)[0]
     archive = work/f'fcitx5_{upstream}.orig.tar.xz'
-    cache = Path.home()/'.cache/desktop-appearance-manager/fcitx-tray/orig.tar.xz'
+    cache = Path.home()/'.cache/desktop-appearance-manager/fcitx-wps/orig.tar.xz'
     if cache.is_file() and not cache.is_symlink() and cache.with_suffix('.name').is_file() and (
             cache.with_suffix('.name').read_text() == archive.name):
         shutil.copyfile(cache, archive)
@@ -148,11 +144,7 @@ class Task:
         script = self.wrapper.read_bytes()
         if f'{self.addon.folder}/modules/'.encode() in script:
             return True  # Earlier combined launcher
-        if b'integration.conf' not in script:
-            return False
-        config = self.wrapper.with_name('integration.conf')
-        return (self.key == 'fcitx-wps' or
-                (config.is_file() and f'addon={self.addon.folder}' in config.read_text().splitlines()))
+        return b'load_addon wps-fcitx5' in script
 
     def component(self):
         patch = self.addon.assets[1]

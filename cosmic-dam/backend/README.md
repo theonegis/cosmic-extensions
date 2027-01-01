@@ -98,11 +98,7 @@ DAM 跟踪面板、PipeWire、WirePlumber、Portal、systemd 和 Flatpak 的版�
 
 ### 顶栏输入法图标和 WPS 候选窗
 
-Fcitx 5 的[用户级托盘补丁](maintenance/scripts/cosmic-wowtype-settings/)为 WowType 中文、英文和美式键盘显示「中」「A」「US」。切换面板明暗后，WowType 维护任务更新三枚 SVG 并刷新托盘缓存。可用 `dam run wowtype` 重新发布图标。图标不可用时沿用输入法原来的文字标识。
-
-维护页的「Fcitx 5 托盘补丁」和「WPS 输入法候选窗」分别维护两个模块。软件包安装完成后，DAM 按本机版本从 APT 获取源码和缺少的开发文件，编译、校验并安装用户插件。每 6 小时补查一次。已有模块校验通过且构建输入未变化时跳过下载和编译。更新不会打断当前输入，下次登录通过启动器加载匹配版本。两个模块独立校验，某项缺失或校验失败时，该项使用系统版本。
-
-用 `dam patches` 查看下次启动将使用的模块，`dam logs fcitx-tray` 查看构建日志，`dam run fcitx-tray` 手动补查。可通过 `dam disable fcitx-tray` 暂停自动构建，`dam enable fcitx-tray` 恢复。重新安装 DAM 会保留已暂停的开关。
+[Status Hub](../../cosmic-status-hub/) 直接显示 WowType 中文、英文和美式键盘的「中」「A」「US」图标，使用原版 Fcitx 5 托盘。DAM 的 clients 任务检查 Status Hub 运行库。WowType 设置维护候选窗和标签，无需为托盘编译插件。
 
 已使用 [WPS 候选窗启动器](https://github.com/theonegis/linux-config-tweak/tree/main/wps-office/README.md#wowtype-候选窗缩放) 的用户运行 `./install.sh` 后，DAM 会将旧版模块迁移到用户目录中的版本子目录。首次成功构建后才清理已知的旧版模块。用 `dam logs fcitx-wps` 查看日志，`dam run fcitx-wps` 手动检查。用 `dam disable fcitx-wps` 暂停，`dam enable fcitx-wps` 恢复。需要启用对应发行版的 APT 源码仓库。
 
@@ -248,7 +244,7 @@ shell、boot、mirrors 在文件变化时、登录后及每 6 小时检查。异
 
 ### 精简重复维护
 
-[COSMIC Status Hub](../../cosmic-status-hub/) 在「顶栏组件」中显示为「状态中心」。点击展开，每行最多 5 个应用，右键入口可固定、隐藏和排序。Fcitx 直接显示输入法提供的状态图像。DAM 扫描新应用后刷新托盘图标，`dam run clients` 检查已安装组件，缺库时尝试重建 Release 版。无需为托盘安装 Flatpak 或启用 Tabler 源码补丁。
+[COSMIC Status Hub](../../cosmic-status-hub/) 在「顶栏组件」中显示为「状态中心」。点击展开，每行最多 5 个应用，右键入口可固定、隐藏和排序。状态中心读取输入法状态并显示对应的线框图标。DAM 扫描新应用后刷新托盘图标，`dam run clients` 检查已安装组件，缺库时尝试重建 Release 版。无需为托盘安装 Flatpak 或启用 Tabler 源码补丁。
 
 网络图标和通知历史由 `tabler` 一次构建，通知弹窗由 `notifications` 单独维护。窗口预览和应用切换统一使用 `switcher`。首次安装请同时安装下文的 COSMIC Switcher，它提供快捷键使用的 `dam-window-picker` 入口。系统快捷键和防误触也可以分别用 `dam disable shortcuts`、`dam disable dwt` 停止自动恢复，已写入的个人设置继续生效。
 

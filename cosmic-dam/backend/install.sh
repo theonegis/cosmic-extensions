@@ -168,11 +168,8 @@ done
 python3 -B -m dam.icon_resources
 # Upgrade the existing Fcitx entry point only. Preserve custom launch commands
 # and a previously paused build task.
-tray_unit=cosmic-local-build@fcitx-tray
-new_tray=false
 wps_unit=cosmic-local-build@fcitx-wps
 new_wps=false
-tray="$HOME/.local/lib/cosmic-wowtype-settings"
 launcher="$HOME/.local/lib/wps-fcitx5/fcitx5-wps"
 wps_ime="${LINUX_CONFIG_TWEAK:-$PWD/../../../linux-config-tweak}/wps-office/ime"
 if [[ -f "$wps_ime/fcitx5-wps" && -f "$wps_ime/classicui.patch" && -f "$wps_ime/build-classicui" &&
@@ -181,21 +178,12 @@ if [[ -f "$wps_ime/fcitx5-wps" && -f "$wps_ime/classicui.patch" && -f "$wps_ime/
      [[ $(sha256sum "$launcher" | cut -d' ' -f1) =~ ^(3c08d90feff9e6861b8e01a1b4c6231b4322f9748f4e7d268d950aa241f6a5fa|7e7c294b412213990448f1b47f5ff7428119c735af8f2faf8859b75ce1d6cc86|00693bba4220824b2683fd0d7361c25bbd5216149513b01f5f9631485db071c8)$ ]]; }; then
  integration="${launcher%/*}/integration.conf"
  recipe=maintenance/scripts/cosmic-wowtype-settings/integration.conf
- if [[ ! -e $integration && ! -L $integration ]]; then
+ if [[ ! -L $integration ]] && { [[ ! -e $integration ]] ||
+    [[ $(sha256sum < "$integration" | cut -d' ' -f1) == 50fd9095ec9466e201b00162a02bfb9b42d2a56c3137e7b0e5bbdf073c353bcd ]]; }; then
    install -m644 "$recipe" "$integration"
  fi
  install -m755 "$wps_ime"/fcitx5-wps "$launcher.new"
  mv "$launcher.new" "$launcher"
- if [[ -x "$tray/maintain" ]]; then
-   if [[ ! -e "$units/$tray_unit.service" ]]; then new_tray=true; fi
-   install -m644 maintenance/scripts/cosmic-wowtype-settings/{tray.patch,tray-icon.h} "$tray/"
-   install -m755 maintenance/scripts/cosmic-wowtype-settings/build-tray "$tray/"
-   install -m644 units/"$tray_unit".{path,service} "$units/"
-   old="$base/dam/fcitx_tray.py"
-   if [[ -f $old && ! -L $old && $(sha256sum "$old" | cut -d' ' -f1) == 66d5271e2c912f014d7eabe2be43f01a82d014423377acb1a13c30bff7260320 ]]; then
-     rm "$old"
-   fi
- fi
  if [[ ! -e "$units/$wps_unit.service" ]]; then new_wps=true; fi
  install -m644 "$wps_ime"/classicui.patch "${launcher%/*}/"
  install -m755 "$wps_ime"/build-classicui "${launcher%/*}/"
@@ -203,6 +191,9 @@ if [[ -f "$wps_ime/fcitx5-wps" && -f "$wps_ime/classicui.patch" && -f "$wps_ime/
 fi
 if [[ ! -e "$units/cosmic-local-build@.timer" ]]; then
  install -m644 maintenance/systemd/cosmic-local-build@.timer "$units/"
+fi
+if [[ -f "$units/cosmic-wowtype-settings.path" && ! -L "$units/cosmic-wowtype-settings.path" && $(sha256sum < "$units/cosmic-wowtype-settings.path" | cut -d" " -f1) == 0c8684e2759a3f2bfe0c8c688253a2b8cf0f3bf2182524e94b48df129036a62b ]]; then
+  install -m644 maintenance/systemd/cosmic-wowtype-settings.path "$units/"
 fi
 # Only upgrade the four stock external watcher templates, never replace custom paths.
 for f in maintenance/systemd/*.path; do
@@ -231,10 +222,6 @@ bash ./install-clients.sh
 if "$new_wps"; then
  systemctl --user enable --now "$wps_unit".{path,timer}
  systemctl --user start --no-block "$wps_unit.service"
-fi
-if "$new_tray"; then
- systemctl --user enable --now "$tray_unit".{path,timer}
- systemctl --user start --no-block "$tray_unit.service"
 fi
 systemctl --user enable --now dam-performance.path dam-performance.timer
 if "$new_memory"; then

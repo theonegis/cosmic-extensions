@@ -30,8 +30,8 @@ TASKS = {
     'goodixtp': ('触控板固件探测', 'dam-goodixtp', '系统级 · 防止固件探测引发短暂失灵，操作需管理员认证'),
     'scan': ('应用发现与适配', 'dam-scan', '检查新应用与 Flatpak，补全 Colloid-Tabler 受管图标，保护手动修改'),
     'icons': ('Colloid 父主题图标', 'cosmic-colloid-icons', '面板、Dock 和通知区图标'),
-    'wowtype': ('WowType 输入法', 'cosmic-wowtype-settings', '候选窗、7 个候选词及顶栏中、A、US 线框图标'),
-    'fcitx-tray': ('Fcitx 5 托盘补丁', 'cosmic-local-build@fcitx-tray', '按系统版本重建 SVG 图标模块，下次启动输入法时加载'),
+    'wowtype': ('WowType 输入法', 'cosmic-wowtype-settings', '候选窗主题与 7 个候选词'),
+
     'workspaces': ('工作区总览', 'cosmic-local-build@workspaces', '更新工作区预览图标与 12px 窗口圆角，保留动态工作区'),
     'privacy': ('顶栏隐私指示器', 'cosmic-local-build@privacy', '面板、媒体和桌面门户升级后重建独立隐私组件'),
     'fcitx-wps': ('WPS 输入法候选窗', 'cosmic-local-build@fcitx-wps', '按 Fcitx 版本重建 XWayland 候选窗缩放和鼠标选词补丁'),

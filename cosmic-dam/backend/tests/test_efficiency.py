@@ -51,7 +51,7 @@ class TestEfficiency(TestCase):
         d['fcitx5']='installed\t2'
         packages.publish(d,3,self.root)
         changed={p.name for p in self.root.iterdir() if old.get(p.name)!=p.read_bytes()}
-        self.assertTrue({'fcitx','fcitx-tray','fcitx-wps'}<=changed)
+        self.assertTrue({'fcitx','fcitx-wps'}<=changed)
         self.assertFalse(changed & {'flatpak','fonts','cursor','icons','mirrors','session'})
 
     def test_reinstall(self):
@@ -67,7 +67,7 @@ class TestEfficiency(TestCase):
         for k in ('shortcuts','dwt'):
             self.assertEqual(system.triggers(k),['dam-'+k+'.path'])
         self.assertNotIn('dam-policy@terminal',performance.BUILD)
-        self.assertIn('cosmic-local-build@fcitx-tray', performance.BUILD)
+        self.assertNotIn('cosmic-local-build@fcitx-tray', performance.BUILD)
         self.assertIn('cosmic-local-build@privacy', performance.BUILD)
 
     def test_stamp_reuses_same_read_and_not_replacement(self):

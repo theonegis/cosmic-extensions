@@ -107,6 +107,48 @@ async fn owner_name(c: &Connection, dest: &str) -> Option<String> {
     let name = name.trim();
     (!name.is_empty() && name != "electron").then(|| name.to_owned())
 }
+fn input_icon(engine: &str, mode: &str) -> Option<(icon::Handle, &'static str)> {
+    let (bytes, source): (&'static [u8], _) = match (engine, mode) {
+        ("keyboard-us", _) => (include_bytes!("../icons/us.svg"), "keyboard-us"),
+        ("wowtype", "zh") => (include_bytes!("../icons/zh.svg"), "wowtype-zh"),
+        ("wowtype", "en") => (include_bytes!("../icons/en.svg"), "wowtype-en"),
+        _ => return None,
+    };
+    let mut handle = icon::from_svg_bytes(bytes);
+    handle.symbolic = true;
+    Some((handle, source))
+}
+
+// Reuse tray notifications. Do not activate an input service just for its icon.
+async fn fcitx_icon(c: &Connection) -> Option<(icon::Handle, &'static str)> {
+    let query = |service, path, iface, method| async move {
+        let reply = c
+            .call_method(Some(service), path, Some(iface), method, &())
+            .await
+            .ok()?;
+        reply.body().deserialize::<String>().ok()
+    };
+    let engine = query(
+        "org.fcitx.Fcitx5",
+        "/controller",
+        "org.fcitx.Fcitx.Controller1",
+        "CurrentInputMethod",
+    )
+    .await?;
+    let mode = if engine == "wowtype" {
+        query(
+            "org.wowtype.Input",
+            "/org/wowtype/Input",
+            "org.wowtype.Input1",
+            "Mode",
+        )
+        .await?
+    } else {
+        String::new()
+    };
+    input_icon(&engine, &mode)
+}
+
 async fn item(c: &Connection, addr: &str) -> Result<Item> {
     let (dest, path) = split(addr);
     let mut p: Props = c
@@ -146,7 +188,17 @@ async fn item(c: &Connection, addr: &str) -> Result<Item> {
     let name = string(&p, "IconName");
     let live = input_method(&id) || input_method(&name);
     let path = launcher(&id, &title, &tip, &name);
-    let (image, source) = if let Some(pic) = path {
+    let input = if id.eq_ignore_ascii_case("fcitx") || id.eq_ignore_ascii_case("fcitx5") {
+        timeout(Duration::from_millis(300), fcitx_icon(c))
+            .await
+            .ok()
+            .flatten()
+    } else {
+        None
+    };
+    let (image, source) = if let Some(icon) = input {
+        icon
+    } else if let Some(pic) = path {
         (icon::from_path(pic), "launcher")
     } else {
         let pix = |key: &str| {
@@ -452,6 +504,20 @@ pub fn runtime() -> tokio::runtime::Runtime {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tray_input_modes() {
+        for (engine, mode, expected) in [
+            ("wowtype", "zh", "wowtype-zh"),
+            ("wowtype", "en", "wowtype-en"),
+            ("keyboard-us", "zh", "keyboard-us"),
+        ] {
+            let (image, source) = input_icon(engine, mode).unwrap();
+            assert!(image.symbolic);
+            assert_eq!(source, expected);
+        }
+        assert!(input_icon("wowtype", "unknown").is_none());
+        assert!(input_icon("pinyin", "zh").is_none());
+    }
     #[test]
     fn watcher_addresses() {
         assert_eq!(split(":1.22"), (":1.22", "/StatusNotifierItem"));

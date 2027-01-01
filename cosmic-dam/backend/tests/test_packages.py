@@ -46,7 +46,7 @@ class TestDispatch(TestCase):
             del installed['cosmic-files']
             self.assertEqual(p.publish(installed, 5, root), ['files'])
             installed['fcitx5'] = 'installed\t1'
-            self.assertEqual(set(p.publish(installed, 6, root)), {'fcitx-tray','fcitx-wps'})
+            self.assertEqual(set(p.publish(installed, 6, root)), {'fcitx-wps'})
 
     def test_quiet_snapshot(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(p,'STATE',Path(tmp)), \
