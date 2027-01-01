@@ -1,4 +1,5 @@
 mod desktop;
+mod icons;
 mod menu;
 mod providers;
 mod results;
@@ -12,6 +13,7 @@ fn main() -> glib::ExitCode {
     let mut args = std::env::args().peekable();
     args.next();
     let (grid, name, id) = match args.next().as_deref() {
+        Some("desktop") => return icons::run(),
         Some("grid") => (true, "cosmic-app-grid", "io.github.theonegis.CosmicAppGrid"),
         Some("light") => (
             false,
@@ -19,7 +21,7 @@ fn main() -> glib::ExitCode {
             "io.github.theonegis.CosmicSearchLight",
         ),
         _ => {
-            eprintln!("usage: cosmic-overlays grid|light [--gapplication-service]");
+            eprintln!("usage: cosmic-overlays grid|light|desktop [--gapplication-service]");
             return glib::ExitCode::FAILURE;
         }
     };

@@ -27,3 +27,9 @@ BENCH=1 N=10 ./cosmic-overlays/tests/render.sh
 ```
 
 界面测试面向本机 COSMIC 环境，需要 Xvfb、xauth、xwininfo、libXtst、dbus-run-session、Pillow 和测试壁纸所用的 GTK 3 Python 绑定。在独立 HOME、D-Bus 和 1280×800 虚拟屏幕中验证快捷键、搜索栏位置、磨砂范围、关闭、应用变更和常用应用计分。测试失败时在 cosmic-app-grid/build 保留截图和日志，成功后自动清理。设置 `KEEP_TEST_OUTPUT=1` 可保留成功时的输出。性能测试用软件渲染，记录按下空格到提交首个带磨砂区域的画面所需时间，单列首次打开，后续取中位数。该时间不包含显示器刷新。
+
+## 独立桌面图标
+
+`cosmic-overlays desktop` 使用 GTK 4 与 Wayland 底层表面，不注册文件管理器。它沿用 COSMIC Files 的桌面开关、图标大小与间距，监听桌面目录、挂载和配置事件。关闭所有项目后不显示窗口。列表从右上向下排列，跳过点文件和 `.hidden` 中列出的项目。双击或按回车使用 GIO 的默认应用，空格或 F2 编辑文件名，默认只选中扩展名前的部分。挂载和回收站不支持改名。
+
+目前只在单个输出上显示。桌面空白右键菜单、图标拖放和多屏行为尚未对齐，因此先并行提供独立入口，保留原来的自动启动和开关。请勿在已有图标可见时同时运行两种实现。构建使用 `./build-local build --release --locked`，用 `./build-local test --release --locked` 验证。仅在测试桌面运行 `./build-local run --release --locked -- desktop` 试用。
