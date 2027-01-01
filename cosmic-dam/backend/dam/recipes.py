@@ -15,9 +15,8 @@ RECIPES = {
     'cosmic-local-build@panel': (('cosmic-panel',),
         '/usr/bin/python3 -B %h/.local/lib/cosmic-auto-build/maintain.py panel'),
     'cosmic-local-build@fcitx-wps': (FCITX + (
-        'libxcb-util1:amd64', 'libxcb-ewmh2:amd64', 'libxcb-icccm4:amd64',
-        'libxcb-keysyms1:amd64', 'libxcb-randr0:amd64', 'libxcb-xinerama0:amd64',
-        'libwayland-client0:amd64', 'libwayland-cursor0:amd64', 'libpango-1.0-0:amd64'),
+        'libxcb1:amd64', 'libxcb-xinerama0:amd64', 'libpango-1.0-0:amd64',
+        'libpangocairo-1.0-0:amd64', 'libcairo2:amd64'),
         '/usr/bin/python3 -B -m dam.fcitx_modules fcitx-wps'),
     'cosmic-local-build@privacy': (('cosmic-panel', 'pipewire-bin', 'wireplumber',
         'xdg-desktop-portal', 'xdg-desktop-portal-cosmic', 'systemd', 'flatpak'),

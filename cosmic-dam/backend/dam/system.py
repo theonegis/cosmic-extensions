@@ -33,7 +33,7 @@ TASKS = {
     'wowtype': ('WowType 输入法', 'cosmic-wowtype-settings', '候选窗主题与 7 个候选词'),
 
     'privacy': ('顶栏隐私指示器', 'cosmic-local-build@privacy', '面板、媒体和桌面门户升级后重建独立隐私组件'),
-    'fcitx-wps': ('WPS 输入法候选窗', 'cosmic-local-build@fcitx-wps', '按 Fcitx 版本重建 XWayland 候选窗缩放和鼠标选词补丁'),
+    'fcitx-wps': ('WPS 输入法候选窗', 'cosmic-local-build@fcitx-wps', '按 Fcitx 版本校验和重建 WPS 独立候选窗插件'),
     'wps-ui': ('WPS 选项与光标', 'cosmic-local-build@wps-ui', 'WPS 升级后验证并按需重建主题与光标，保留各自开关'),
     'clients': ('桌面组件依赖检查', 'cosmic-local-build@clients', '刷新状态中心托盘图标，检查状态中心、网格、搜索、切换器、工作区预览和桌面图标。缺库时尝试修复，下次启动生效'),
     'wechat': ('微信数字与表情', 'desktop-repair@wechat', '修复 ASCII 数字，保留 Emoji 和键帽符号'),

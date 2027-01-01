@@ -87,11 +87,6 @@ def main():
         from . import native
         for name,result in native.summary(Path.home()).items():
             print(name,result)
-        from . import fcitx_modules
-        for key in fcitx_modules.ADDONS:
-            addon = fcitx_modules.Task(Path.home(), key).component()
-            if addon:
-                print(addon['target'], addon['version'], '下次启动使用补丁' if addon['valid'] else '下次启动使用系统版')
         return
     if a in ('maintain-performance','inspect-performance','batch'):
         from . import performance

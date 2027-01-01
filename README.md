@@ -133,7 +133,7 @@ Super+E 调用官方 Bennu 文件管理器。DAM 不再构建 Bennu，桌面图�
 
 ### 自动维护与回退
 
-DAM 复用软件包变动通知和定时检查，覆盖 WPS 选项主题与光标、已安装的桌面组件依赖。自动扫描在 Unite 完成后检查 Colloid-Tabler 子主题。见[维护触发与故障处理](cosmic-dam/backend/#应用和组件维护)。
+DAM 复用软件包变动通知和定时检查，覆盖 WPS 选项主题与光标、已安装的桌面组件依赖。WPS 候选窗通过独立 Fcitx 5 插件实现，支持 XWayland 缩放和鼠标选词，在「自动维护」中检查，无需修改输入法源码。自动扫描在 Unite 完成后检查 Colloid-Tabler 子主题。见[维护触发与故障处理](cosmic-dam/backend/#应用和组件维护)。
 
 [桌面外观管理器（DAM）](cosmic-dam/backend/) 通过 `dam tasks` 管理应用网格、Search Light 和 Switcher 的常驻服务。[Switcher](cosmic-switcher/) 可在未安装旧版切换器的环境中直接安装和回退。[Tabler](cosmic-tabler-icons/) 继续维护网络图标和原版通知历史，移除了对这两项旧服务的启动依赖。Switcher、Tabler 和桌面小组件的安装入口使用 Release 构建。
 

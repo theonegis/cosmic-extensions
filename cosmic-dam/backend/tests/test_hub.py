@@ -25,6 +25,11 @@ class Hub(TestCase):
         self.cfg.mkdir(parents=True)
         (self.cfg/'profile.toml').write_bytes((policy.DATA.parent/'profile.toml').read_bytes())
 
+    def test_candidate_plugin_is_not_a_source_patch(self):
+        self.assertEqual(hub.category('fcitx-wps'), 'auto')
+        self.assertEqual(hub.category('drag'), 'patches')
+        self.assertEqual(hub.category('panel'), 'patches')
+
     def test_panel_slots(self):
         key='local.cosmic.Privacy'
         wings=self.wings.read_bytes()

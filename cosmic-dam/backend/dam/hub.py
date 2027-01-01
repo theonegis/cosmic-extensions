@@ -7,7 +7,7 @@ from .engine import Manager, FAMILIES, put
 
 PATCH_GROUPS = {
     '其他 COSMIC 组件': ('panel','files','notifications','tabler'),
-    '输入设备与输入法': ('drag','fcitx-wps'),
+    '输入设备与输入法': ('drag',),
     '应用适配': ('wps-ui',),
 }
 PATCHES = {key: group for group, keys in PATCH_GROUPS.items() for key in keys}
@@ -145,7 +145,7 @@ def apps(home):
             desc='文字、表格、演示与 PDF 共用启动器。完全退出 WPS 后生效。'
             desc+='  '.join(FLAGS[k][1]+('已停用' if (home/FLAGS[k][0]).exists() else '已启用') for k in flags)
             actions=[flag(home,k) for k in flags]+[action('候选窗日志','logs','fcitx-wps',kind='view'),
-                action('检查候选窗补丁','run','fcitx-wps',confirm='必要时编译并安装新版输入法模块。')]
+                action('检查候选窗插件','run','fcitx-wps',confirm='必要时编译并安装新版输入法模块。')]
             if flags:
                 actions.append(action('检查主题与光标','run','wps-ui',confirm='按需重建 WPS 主题与光标，保留现有开关。'))
             state='共享设置'
