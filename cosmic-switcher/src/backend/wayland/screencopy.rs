@@ -31,7 +31,7 @@ impl ScreencopySession {
         capture: &Arc<Capture>,
         screencopy_state: &ScreencopyState,
         qh: &QueueHandle<AppData>,
-    ) -> Self {
+    ) -> Option<Self> {
         let udata = SessionData {
             session_data: Default::default(),
             capture: Arc::downgrade(capture),
@@ -40,14 +40,15 @@ impl ScreencopySession {
         let session = screencopy_state
             .capturer()
             .create_session(&capture.source, CaptureOptions::empty(), qh, udata)
-            .unwrap();
+            .map_err(|e| log::warn!("capture unavailable: {e:?}"))
+            .ok()?;
 
-        Self {
+        Some(Self {
             formats: None,
             buffers: None,
             session,
             release: None,
-        }
+        })
     }
 
     fn attach_buffer_and_commit(&mut self, qh: &QueueHandle<AppData>) {
@@ -169,7 +170,8 @@ impl ScreencopyHandler for AppData {
             buffer.buffer_damage.extend_from_slice(&frame.damage);
         }
 
-        if let Some(size) = self.rounded_frame
+        if let CaptureSource::Toplevel(h) = &capture.source
+            && let Some(&size) = self.capture_filter.frames.get(h)
             && matches!(
                 frame.transform,
                 WEnum::Value(cctk::wayland_client::protocol::wl_output::Transform::Normal)
@@ -205,9 +207,10 @@ impl ScreencopyHandler for AppData {
                     self.send_event(Event::ToplevelCapture(info.foreign_toplevel.clone(), image))
                 }
             }
-            CaptureSource::Workspace(_) | CaptureSource::Output(_) => {
-                unreachable!()
+            CaptureSource::Workspace(id) => {
+                self.send_event(Event::WorkspaceCapture(id.clone(), image))
             }
+            CaptureSource::Output(_) => {}
         };
     }
 

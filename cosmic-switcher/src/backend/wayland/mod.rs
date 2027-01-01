@@ -70,7 +70,7 @@ pub struct AppData {
     toplevel_manager_state: Option<ToplevelManagerState>,
     sender: mpsc::Sender<Event>,
     capture_filter: CaptureFilter,
-    rounded_frame: Option<iced::Size>,
+
     captures: RefCell<HashMap<CaptureSource, Arc<Capture>>>,
     dmabuf_feedback: Option<DmabufFeedback>,
     gbm_devices: GbmDevices,
@@ -88,12 +88,13 @@ impl AppData {
     fn handle_cmd(&mut self, cmd: Cmd) {
         match cmd {
             Cmd::Change(change) => self.change(change),
-            Cmd::CaptureFilter(filter, frame) => {
-                if self.rounded_frame != frame {
-                    for capture in self.captures.borrow().values() {
-                        capture.stop()
+            Cmd::CaptureFilter(filter) => {
+                if self.capture_filter.frames.is_empty() != filter.frames.is_empty() {
+                    for (source, capture) in self.captures.borrow().iter() {
+                        if matches!(source, CaptureSource::Toplevel(_)) {
+                            capture.stop()
+                        }
                     }
-                    self.rounded_frame = frame;
                 }
                 self.capture_filter = filter;
                 self.invalidate_capture_filter();
@@ -122,7 +123,11 @@ impl AppData {
     }
 
     fn matches_capture_filter(&self, source: &CaptureSource) -> bool {
-        matches!(source, CaptureSource::Toplevel(handle) if self.capture_filter.contains(handle))
+        match source {
+            CaptureSource::Toplevel(handle) => self.capture_filter.windows.contains(handle),
+            CaptureSource::Workspace(handle) => self.capture_filter.workspaces.contains(handle),
+            CaptureSource::Output(_) => false,
+        }
     }
 
     fn invalidate_capture_filter(&self) {
@@ -238,7 +243,7 @@ fn start(conn: Connection) -> mpsc::Receiver<Event> {
             shm_state: Shm::bind(&globals, &qh).unwrap(),
             sender,
             capture_filter: CaptureFilter::default(),
-            rounded_frame: None,
+
             captures: RefCell::new(HashMap::new()),
             dmabuf_feedback: None,
             gbm_devices: GbmDevices::default(),

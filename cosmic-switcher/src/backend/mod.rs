@@ -3,10 +3,16 @@
 use cosmic::cctk::wayland_client::protocol::wl_output;
 use cosmic::iced::platform_specific::shell::subsurface_widget::SubsurfaceBuffer;
 mod wayland;
+use crate::overview::SpaceId;
 pub use cosmic::cctk::toplevel_info::ToplevelInfo;
 pub use wayland::subscription;
 pub use wayland_protocols::ext::foreign_toplevel_list::v1::client::ext_foreign_toplevel_handle_v1::ExtForeignToplevelHandleV1 as Handle;
-type CaptureFilter = Vec<Handle>;
+#[derive(Default, Debug, Clone, PartialEq)]
+pub struct CaptureFilter {
+    pub windows: Vec<Handle>,
+    pub workspaces: Vec<SpaceId>,
+    pub frames: std::collections::HashMap<Handle, cosmic::iced::Size>,
+}
 
 #[derive(Clone, Debug)]
 pub struct CaptureImage {
@@ -26,13 +32,14 @@ pub enum Event {
     NewToplevel(Handle, ToplevelInfo),
     UpdateToplevel(Handle, ToplevelInfo),
     CloseToplevel(Handle),
+    WorkspaceCapture(SpaceId, CaptureImage),
     ToplevelCapture(Handle, CaptureImage),
 }
 
 #[derive(Debug)]
 pub enum Cmd {
     Change(crate::overview::Change),
-    CaptureFilter(CaptureFilter, Option<cosmic::iced::Size>),
+    CaptureFilter(CaptureFilter),
     ActivateToplevel(Handle),
     Maximize(Handle),
 }

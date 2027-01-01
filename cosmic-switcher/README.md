@@ -36,7 +36,7 @@ Alt+Tab 中每个窗口都有同样大小的 16∶9 圆角底板。预览图按�
 
 备份保存在 `~/.local/state/cosmic-switcher/backup-*`。程序在 `~/.local/bin/cosmic-switcher`，服务名为 `cosmic-switcher.service`。排查时使用 `journalctl --user -b -u cosmic-switcher.service`。
 
-保留 DAM 要求的 dam-window-picker 路径，更新已安装的模板和启动脚本。F18 / XF86Launch9 循环应用，F16 / XF86Launch7 在 Super 松开时确认，F17 / XF86Launch8 进入或轮换窗口预览，F15 / XF86Launch6 在左 Alt 实际松开时确认。两种模式的确认信号互相独立。按住左 Alt 时，即使焦点变化导致 Wayland 报告 Alt 未按下，预览也会保持打开。普通组合键也可用。[DAM](../cosmic-dam/backend/) 的 `switcher` 管理此服务，`dam tasks` 查看状态，`dam logs switcher` 查看日志。四指横滑由独立的 `window` 服务处理，仅在当前工作区切换。三指拖动和五指捏合由 `drag` 任务维护。DAM 会同步内置键盘预设和受管理的外接键盘映射。右 Alt 保留原用途。重新部署旧版 DAM 可能覆盖接入文件，届时请核对配置。
+保留 DAM 要求的 dam-window-picker 路径，更新已安装的模板和启动脚本。F18 / XF86Launch9 循环应用，F16 / XF86Launch7 在 Super 松开时确认，F17 / XF86Launch8 进入或轮换窗口预览，F15 / XF86Launch6 在左 Alt 实际松开时确认。两种模式的确认信号互相独立。按住左 Alt 时，即使焦点变化导致 Wayland 报告 Alt 未按下，预览也会保持打开。普通组合键也可用。[DAM](../cosmic-dam/backend/) 的 `switcher` 管理此服务，`dam tasks` 查看状态，`dam logs switcher` 查看日志。四指横滑切换工作区，上滑打开总览。三指拖动和五指捏合由 `drag` 任务维护。DAM 会同步内置键盘预设和受管理的外接键盘映射。右 Alt 保留原用途。重新部署旧版 DAM 可能覆盖接入文件，届时请核对配置。
 
 ### 回归测试
 
@@ -63,8 +63,8 @@ Alt+Tab 中每个窗口都有同样大小的 16∶9 圆角底板。预览图按�
 
 ## 独立工作区预览
 
-`cosmic-switcher --overview` 在活动输出上打开独立预览，再次执行或按 Esc 退出。共用常驻切换器的窗口、图标、捕获和输出连接，无需修改 cosmic-workspaces。顶栏按顺序展示工作区与应用图标。点选或使用方向键切换工作区，图钉固定与取消固定。点击预览可激活窗口，关闭按钮请求应用正常关闭。按住预览拖放到最后的空工作区，即可让系统动态新增工作区。
+`cosmic-switcher --overview` 在每个输出上打开总览，再次执行或按 Esc 退出。共用常驻切换器和捕获后端，直接使用 COSMIC 工作区协议，无需修改系统源码。继续使用原来的快捷键、按钮和四指上滑入口，部署见 [Shell Kit](../cosmic-shell-kit/)。
 
-普通方向的共享内存画面直接处理 12 逻辑像素的四角并标记局部损伤，随后使用原有 Wayland 子表面显示，不需要全帧纹理复制。旋转的画面和仅支持 DMA 的输出保留原始边角。最多 24 个窗口同时使用实时画面，额外窗口显示应用图标。Alt+Tab、Super+Tab 的采集策略保持原样。
+顶部横向显示真实工作区画面。点击当前工作区退出，点其他工作区或滚动、按方向键切换。拖动缩略图重排，图钉固定或取消固定。将下方窗口拖到最右侧空白缩略图，让系统补充下一个空白工作区。点击窗口激活，关闭按钮请求应用正常关闭。键入时遵循系统工作区设置，可交给 Search Light 或应用网格，未开启时保持关闭。仍提供 COSMIC 的 Show、Hide 接口和 Shown、Hidden 信号。
 
-`make update` 更新已有常驻切换器，继续使用原有快捷键。独立预览顶部展示应用图标而非整屏壁纸缩略图，暂未接入原版的键入搜索与工作区重排。因此保留已有的 `cosmic-workspaces` 入口与手势映射，不自动覆盖。隔离测试见 [嵌套测试](../cosmic-shell-kit/tests/nested.sh)。
+根据屏宽同时取最多六张工作区画面，随当前工作区移动。最多 24 个窗口实时显示，超出时显示应用图标，关闭即释放。普通共享内存画面只处理 12 逻辑像素的四角并标记局部损伤。旋转画面和仅支持 DMA 的输出保留原始边角。测试可在仓库根目录运行 `ONLY_OVERVIEW=1 bash cosmic-shell-kit/tests/nested.sh`。

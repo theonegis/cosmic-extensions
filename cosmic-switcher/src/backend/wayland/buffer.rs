@@ -56,7 +56,7 @@ impl AppData {
             height: height as i32,
         }];
 
-        let corners = if self.rounded_frame.is_some() {
+        let corners = if !self.capture_filter.frames.is_empty() {
             // This private memfd is written only between the screencopy Ready
             // event and presentation. Reuse is gated by wl_buffer.release.
             unsafe { memmap2::MmapMut::map_mut(&fd) }.ok()
@@ -202,7 +202,7 @@ impl AppData {
         // XXX Handle other formats?
         let format = wl_shm::Format::Abgr8888;
 
-        if self.rounded_frame.is_some() && formats.shm_formats.contains(&format) {
+        if !self.capture_filter.frames.is_empty() && formats.shm_formats.contains(&format) {
             return self.create_shm_buffer(format, formats.buffer_size);
         }
         #[cfg(not(feature = "force-shm-screencopy"))]

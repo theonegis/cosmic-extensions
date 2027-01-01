@@ -30,6 +30,11 @@ impl WorkspaceHandler for AppData {
                 });
             }
         }
+        use super::CaptureSource;
+        self.captures.borrow_mut().retain(|src,_| !matches!(src,CaptureSource::Workspace(id) if !list.iter().any(|w|w.handle==*id)));
+        for space in &list {
+            self.add_capture_source(CaptureSource::Workspace(space.handle.clone()));
+        }
         self.send_event(super::Event::Spaces(list));
     }
 }
@@ -50,6 +55,25 @@ impl AppData {
             Change::Switch(id) if id.is_alive() => {
                 id.activate();
                 manager.commit()
+            }
+            Change::Reorder(id, target, after)
+                if id != target && id.is_alive() && target.is_alive() =>
+            {
+                if let Some(ext) = self
+                    .workspace_state
+                    .workspace_info(&id)
+                    .and_then(|w| w.cosmic_handle.as_ref())
+                    && ext.version()
+                        >= cosmic_space::REQ_MOVE_BEFORE_SINCE
+                            .max(cosmic_space::REQ_MOVE_AFTER_SINCE)
+                {
+                    if after {
+                        ext.move_after(&target, 0)
+                    } else {
+                        ext.move_before(&target, 0)
+                    }
+                    manager.commit();
+                }
             }
             Change::Pin(id) => {
                 if let Some(w) = self.workspace_state.workspace_info(&id)

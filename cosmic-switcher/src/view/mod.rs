@@ -80,6 +80,9 @@ pub(crate) fn preview(app: &App, w: &Window, frame: Size) -> Element<'static, Ms
     let Some(img) = w.image.as_ref().filter(|i| i.width > 0 && i.height > 0) else {
         return icon(app, w, (frame.height - 2. * PREVIEW_INSET).min(48.) as u16);
     };
+    image(img, frame)
+}
+pub(crate) fn image(img: &crate::backend::CaptureImage, frame: Size) -> Element<'static, Msg> {
     let source = Size::new(img.width as f32, img.height as f32);
     #[cfg(feature = "no-subsurfaces")]
     {

@@ -1,4 +1,4 @@
-"""Exercise the patched resolver against the current XDG desktop entries, read-only."""
+"""Exercise the shared resolver against the current XDG desktop entries, read-only."""
 import json
 import os
 from pathlib import Path
@@ -25,7 +25,7 @@ requested = sorted(ids | expected.keys() | classes.keys())
 with tempfile.TemporaryDirectory() as temp:
     source = Path(temp) / "ids"
     source.write_text("\n".join(requested))
-    for theme in sys.argv[2:] or ["Colloid", "Colloid-Dark"]:
+    for theme in sys.argv[2:] or ["Colloid-Tabler"]:
         run = subprocess.run([sys.argv[1], "tests::audit", "--ignored", "--nocapture"],
                              env=dict(os.environ, WORKSPACE_ICON_IDS=str(source),
                                       WORKSPACE_ICON_THEME=theme),
@@ -49,7 +49,14 @@ with tempfile.TemporaryDirectory() as temp:
         wrong = []
         for app, name in expected.items():
             icon = home / ".local/share/icons/Colloid-Light/apps/scalable" / name
-            if not icon.exists() or not icon.samefile(results[app]):
+            # A themed SVG can supersede Unite's PNG. Match the actual Icon= name
+            # against the selected theme first, and the inherited Unite file second.
+            entry = entries.get(app)
+            alias = entry.get_string("Icon") if entry and hasattr(entry,"get_string") else None
+            theme_dir = home / ".local/share/icons" / theme / "apps/scalable"
+            themed = [theme_dir / (alias + ext) for ext in (".svg", ".png", ".xpm")] if alias and "/" not in alias else []
+            available = [p for p in themed if p.is_file()] or [icon]
+            if not any(p.is_file() and p.samefile(results[app]) for p in available):
                 wrong.append((app, str(results[app])))
         print(f"Unite: {len(expected)-len(wrong)}/{len(expected)} matched, mismatches: {wrong}")
         for app in ("cloud-drive-ui", "wechat", "qq", "google-chrome", "com.system76.CosmicEdit"):

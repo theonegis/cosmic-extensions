@@ -1,0 +1,13 @@
+#!/bin/sh
+# COSMIC starts its own daemon at login. The user's switcher already owns this role.
+cfg=${XDG_CONFIG_HOME:-"$HOME/.config"}
+client="$HOME/.local/bin/cosmic-switcher"
+if [ "$#" -eq 0 ] && [ -f "$HOME/.local/lib/cosmic-shell-kit/overview" ] &&
+   [ ! -e "$cfg/disable-cosmic-icon-fix" ] && [ ! -e "$cfg/cosmic-stock-core" ] &&
+   [ -x "$client" ]; then
+    if [ "$(readlink "/proc/$PPID/exe")" = /usr/bin/cosmic-session ]; then
+        exit 0
+    fi
+    "$client" --overview && exit 0
+fi
+exec /usr/bin/cosmic-workspaces "$@"

@@ -1104,10 +1104,13 @@ dependencies = [
  "libcosmic",
  "log",
  "memmap2 0.9.11",
+ "ron 0.12.2",
  "rustix 1.1.4",
+ "serde",
  "serde_json",
  "tokio",
  "wayland-protocols",
+ "zbus",
 ]
 
 [[package]]

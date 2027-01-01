@@ -29,7 +29,7 @@ impl Capture {
     pub fn start(self: &Arc<Self>, screencopy_state: &ScreencopyState, qh: &QueueHandle<AppData>) {
         let mut session = self.session.lock().unwrap();
         if session.is_none() {
-            *session = Some(ScreencopySession::new(self, screencopy_state, qh));
+            *session = ScreencopySession::new(self, screencopy_state, qh);
         }
     }
 

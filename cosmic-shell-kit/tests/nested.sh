@@ -40,6 +40,7 @@ im.thumbnail((560,350))
 im.save(sys.argv[1].replace('.png','-mini.png'))
 PY
 }
+if [[ ${ONLY_OVERVIEW:-0} != 1 ]];then
 cosmic-overlays/target/release/cosmic-overlays desktop >"$log/icons.log" 2>&1 & icons=$!
 snap desktop
 python3 - <<'PYTHON'
@@ -63,49 +64,67 @@ test -e "$HOME/Desktop/a.pdf"
 echo '(show_content:false,)' >"$dir/desktop"
 snap disabled
 kill -0 "$icons"
+fi
 python3 blur-app-shell/tests/window.py Backdrop & bg=$!
 sleep .6
 python3 blur-app-shell/tests/window.py Foreground & fg=$!
 sleep .6
 switcher=cosmic-switcher/target/release/cosmic-switcher
-RUST_LOG=cosmic_switcher=debug "$switcher" >"$log/picker.log" 2>&1 & app=$!
+mkdir -p "$HOME/.local/lib/cosmic-shell-kit"
+touch "$HOME/.local/lib/cosmic-shell-kit/overview"
+PATH="$HOME/bin:$PATH" RUST_LOG=cosmic_switcher=debug "$switcher" >"$log/picker.log" 2>&1 & app=$!
 sleep 1
-"$switcher" --overview
+mkdir -p "$HOME/.local/bin"
+ln -s "$PWD/$switcher" "$HOME/.local/bin/cosmic-switcher"
+cosmic-shell-kit/workspaces
 snap overview
-python3 - <<'PYTHON'
-from ctypes import CDLL,c_void_p
-import os,subprocess,time
-assert os.environ['HOME'].startswith('/tmp/dam-shell-test-')
-x=CDLL('libX11.so.6')
-x.XOpenDisplay.restype=c_void_p
-t=CDLL('libXtst.so.6')
-d=c_void_p(x.XOpenDisplay(None))
-win=int(subprocess.check_output(["xwininfo","-name","Smithay"]).decode().split("Window id: ")[1].split()[0],16)
-x.XSetInputFocus(d,win,2,0)
-t.XTestFakeMotionEvent(d,0,320,420,30)
-t.XTestFakeButtonEvent(d,1,1,50)
-t.XTestFakeMotionEvent(d,0,560,250,50)
-t.XTestFakeMotionEvent(d,0,720,100,100)
-t.XTestFakeButtonEvent(d,1,0,100)
-x.XSync(d,0)
-PYTHON
+drive(){ python3 cosmic-shell-kit/tests/overview.py "$@"; }
+drive 320 420 720 118
 snap moved
-"$switcher" --cancel
+drive 640 120 450 120
+snap reordered
+drive key 114
+snap switched
+overview_bus(){
+    busctl --user --timeout=2 --auto-start=no call com.system76.CosmicWorkspaces /com/system76/CosmicWorkspaces com.system76.CosmicWorkspaces "$1"
+}
+overview_bus Hide
+sleep .4
+mkdir -p "$HOME/bin" "$XDG_CONFIG_HOME/cosmic/com.system76.CosmicComp/v1"
+echo '(workspace_mode: OutputBound, action_on_typing: OpenApplications,)' >"$XDG_CONFIG_HOME/cosmic/com.system76.CosmicComp/v1/workspaces"
+printf '%s\n' '#!/bin/sh' 'echo "$@" > "$HOME/search"' >"$HOME/bin/cosmic-app-library"
+chmod +x "$HOME/bin/cosmic-app-library"
+overview_bus Show
+overview_bus Show
+sleep .6
+drive key 38
+sleep .6
+cat "$HOME/search"
+grep -qx 'input a' "$HOME/search"
 kill -0 "$app"
 python3 - "$log" <<'PY'
 from PIL import Image,ImageChops
 import sys
 def pic(n):
  return Image.open(sys.argv[1]+'/'+n+'.png').convert('RGB')
-diff=ImageChops.difference(pic('desktop'),pic('disabled')).getbbox()
-print('desktop',diff)
-assert diff and diff[0]>900 and diff[3]<270
+if __import__('os').environ.get('ONLY_OVERVIEW')!='1':
+ diff=ImageChops.difference(pic('desktop'),pic('disabled')).getbbox()
+ print('desktop',diff)
+ assert diff and diff[0]>900 and diff[3]<270
 assert ImageChops.difference(pic("overview"),pic("moved")).getbbox()[2]>900
+# A striped test window must move between actual workspace thumbnails.
+def edges(scene,x):
+ shot=pic(scene).convert('L')
+ row=[shot.getpixel((x+i,125)) for i in range(0,120,2)]
+ return sum(abs(a-b)>100 for a,b in zip(row,row[1:]))
+assert edges('moved',390)>15 and edges('moved',570)<6
+assert edges('reordered',390)<6 and edges('reordered',570)>15
+assert pic('switched').convert('L').crop((300,315,940,650)).getextrema()[1]<100
 im=pic('overview').convert('L')
-box=im.crop((0,225,606,645)).point(lambda x:255 if x>244 else 0).getbbox()
+box=im.crop((0,290,606,704)).point(lambda x:255 if x>244 else 0).getbbox()
 x,y,right,bottom=box
-y+=225
-bottom+=225
+y+=290
+bottom+=290
 assert right-x>400 and bottom-y>300
 for a,b,dx,dy in [(x,y,1,1),(right-1,y,-1,1),(x,bottom-1,1,-1),(right-1,bottom-1,-1,-1)]:
     assert im.getpixel((a,b))<100 and im.getpixel((a+12*dx,b))>200
@@ -115,6 +134,8 @@ assert im.getpixel(((x+right)//2,(y+bottom)//2))==255
 strip=[im.getpixel((x,365)) for x in range(720,1090)]
 assert sum(abs(a-b)>100 for a,b in zip(strip,strip[1:]))>10
 PY
+grep -q 'Received workspace preview' "$log/picker.log"
+[[ ${ONLY_OVERVIEW:-0} != 1 ]] || exit 0
 grep -q 'Received preview' "$log/picker.log"
 
 # Resolve icons strictly within a stock applet on this isolated seat.

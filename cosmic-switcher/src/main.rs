@@ -5,6 +5,7 @@ mod backend;
 mod desktop_info;
 mod feedback;
 mod overview;
+mod overview_bus;
 mod panel;
 mod switcher;
 mod utils;
@@ -97,6 +98,7 @@ impl CosmicFlags for Request {
 #[derive(Debug, Clone)]
 enum Msg {
     Overview(overview::Input),
+    Visibility(bool),
     Platform(WaylandEvent),
     Panel(Id, RectangleUpdate<()>),
     Backend(Event),
@@ -163,8 +165,10 @@ struct App {
     icons: HashMap<String, DesktopInfo>,
     session: Option<Session>,
     overview: Option<overview::Board>,
+    overview_bus: Option<zbus::Connection>,
     spaces: Vec<overview::Space>,
-    capturing: Vec<Handle>,
+    capturing: backend::CaptureFilter,
+    thumbnails: HashMap<overview::SpaceId, backend::CaptureImage>,
     ready: bool,
     pending: Vec<Action>,
 }
@@ -181,40 +185,54 @@ impl App {
     }
 
     fn captures(&mut self) {
-        let wanted: Vec<Handle> = if let Some(board) = &self.overview {
-            board
-                .visible(self)
-                .into_iter()
-                .take(24)
-                .map(|w| w.handle.clone())
-                .collect()
-        } else {
-            match &self.session {
-                Some(s) if s.mode == Mode::Windows => s.order[s.page()].to_vec(),
-                _ => vec![],
+        let mut filter = backend::CaptureFilter::default();
+        if let Some(board) = &self.overview {
+            for screen in &board.screens {
+                let windows = screen.visible(self);
+                let size = screen.frame(windows.len());
+                for w in windows {
+                    if filter.windows.len() >= 24 {
+                        break;
+                    }
+                    if filter.frames.insert(w.handle.clone(), size).is_none() {
+                        filter.windows.push(w.handle.clone());
+                    }
+                }
+                for s in screen.page(self) {
+                    if !filter.workspaces.contains(&s.handle) {
+                        filter.workspaces.push(s.handle.clone())
+                    }
+                }
             }
-        };
-        if self.capturing == wanted {
+        } else if let Some(s) = &self.session
+            && s.mode == Mode::Windows
+        {
+            filter.windows = s.order[s.page()].to_vec();
+        }
+        if self.capturing == filter {
             return;
         }
         for w in &mut self.windows {
-            if !wanted.contains(&w.handle) {
+            if !filter.windows.contains(&w.handle) {
                 w.image = None;
             }
         }
-        self.send(Cmd::CaptureFilter(
-            wanted.clone(),
-            self.overview
-                .as_ref()
-                .map(|b| b.frame(b.visible(self).len())),
-        ));
-        self.capturing = wanted;
+        self.thumbnails
+            .retain(|id, _| filter.workspaces.contains(id));
+        self.send(Cmd::CaptureFilter(filter.clone()));
+        self.capturing = filter;
     }
 
     fn hide(&mut self) -> Effect {
         if let Some(board) = self.overview.take() {
+            overview_bus::notify(self, false);
             self.captures();
-            return destroy_layer_surface(board.id);
+            return Task::batch(
+                board
+                    .screens
+                    .into_iter()
+                    .map(|s| destroy_layer_surface(s.id)),
+            );
         }
         let Some(session) = self.session.take() else {
             return Task::none();
@@ -517,8 +535,15 @@ impl App {
                     return resize;
                 }
             }
+            Event::WorkspaceCapture(id, image) => {
+                if self.capturing.workspaces.contains(&id) {
+                    if self.thumbnails.insert(id, image).is_none() {
+                        log::debug!("Received workspace preview");
+                    }
+                }
+            }
             Event::ToplevelCapture(handle, image) => {
-                if self.capturing.contains(&handle)
+                if self.capturing.windows.contains(&handle)
                     && let Some(w) = self.windows.iter_mut().find(|w| w.handle == handle)
                 {
                     if w.image.is_none() {
@@ -557,6 +582,9 @@ impl Application for App {
     }
     fn on_close_requested(&self, _: Id) -> Option<Msg> {
         None
+    }
+    fn dbus_connection(&mut self, conn: zbus::Connection) -> Effect {
+        overview_bus::connect(self, conn)
     }
     fn dbus_activation(&mut self, msg: dbus_activation::Message) -> Effect {
         if let dbus_activation::Details::ActivateAction { action, .. } = msg.msg
@@ -599,6 +627,15 @@ impl Application for App {
                             if let Some(entry) = self.outputs.iter_mut().find(|(o, _)| *o == out) {
                                 entry.1 = size;
                             }
+                            if let Some(screen) = self
+                                .overview
+                                .as_mut()
+                                .and_then(|b| b.screens.iter_mut().find(|s| s.out == out))
+                            {
+                                let resize = screen.resize(size);
+                                self.captures();
+                                return resize;
+                            }
                             if let Some(s) = &mut self.session
                                 && s.output == out
                             {
@@ -611,7 +648,11 @@ impl Application for App {
                     }
                     OutputEvent::Removed => {
                         self.outputs.retain(|(o, _)| *o != out);
-                        if self.overview.as_ref().is_some_and(|board| board.out == out) {
+                        if self
+                            .overview
+                            .as_ref()
+                            .is_some_and(|board| board.screens.iter().any(|s| s.out == out))
+                        {
                             return self.hide();
                         }
                         if self.session.as_ref().is_some_and(|s| s.output == out) {
@@ -627,10 +668,12 @@ impl Application for App {
                 self.captures();
             }
             Msg::Platform(WaylandEvent::Layer(LayerEvent::Done, _, id))
-                if self.overview.as_ref().is_some_and(|board| board.id == id) =>
+                if self
+                    .overview
+                    .as_ref()
+                    .is_some_and(|board| board.screens.iter().any(|s| s.id == id)) =>
             {
-                self.overview = None;
-                self.captures();
+                return self.hide();
             }
             Msg::Platform(_) => {}
             Msg::Ready => {
@@ -718,6 +761,11 @@ impl Application for App {
                     return self.release();
                 }
             }
+            Msg::Visibility(true) if self.overview.is_none() && self.session.is_none() => {
+                return self.request(Action::Overview);
+            }
+            Msg::Visibility(false) if self.overview.is_some() => return self.hide(),
+            Msg::Visibility(_) => {}
             Msg::Overview(input) => return self.overview_input(input),
             Msg::Step(back) if self.overview.is_some() => {
                 return self.overview_input(overview::Input::Step(back));
@@ -751,6 +799,13 @@ impl Application for App {
             iced::Event::PlatformSpecific(iced::event::PlatformSpecific::Wayland(
                 e @ (WaylandEvent::Output(..) | WaylandEvent::Layer(..)),
             )) => Some(Msg::Platform(e)),
+            iced::Event::Keyboard(Keyboard::KeyPressed {
+                key: Key::Character(key),
+                modifiers,
+                ..
+            }) if !modifiers.control() && !modifiers.alt() && !modifiers.logo() => {
+                Some(Msg::Overview(overview::Input::Type(key.to_string())))
+            }
             // Some compositors deliver remapped keys to the exclusive overlay.
             iced::Event::Keyboard(Keyboard::KeyPressed {
                 physical_key: iced::keyboard::key::Physical::Code(code),
@@ -834,9 +889,9 @@ impl Application for App {
             return view::strip(self, s);
         }
         if let Some(board) = &self.overview
-            && board.id == id
+            && let Some(screen) = board.screens.iter().find(|s| s.id == id)
         {
-            return board.view(self);
+            return screen.view(self);
         }
         cosmic::widget::Space::new().into()
     }
