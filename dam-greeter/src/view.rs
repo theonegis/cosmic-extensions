@@ -229,24 +229,7 @@ impl Visuals {
             }));
         let mut stack = iw::stack![background, clock].width(Fill).height(Fill);
         if let Some(field) = field {
-            let avatar = iw::stack![
-                iw::image(self.avatar.clone())
-                    .width(92)
-                    .height(92)
-                    .content_fit(ContentFit::Cover)
-                    .border_radius(46.),
-                w::container(w::Space::new())
-                    .width(92)
-                    .height(92)
-                    .class(theme::Container::custom(|_| iw::container::Style {
-                        border: Border {
-                            width: 2.,
-                            radius: 46.into(),
-                            color: Color::WHITE.scale_alpha(0.75)
-                        },
-                        ..Default::default()
-                    }))
-            ];
+            let avatar = iw::image(self.avatar.clone()).width(92).height(92);
             let center = w::column([])
                 .align_x(Alignment::Center)
                 .push(avatar)
