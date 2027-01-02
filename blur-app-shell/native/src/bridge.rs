@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! One private relay per Wayland connection. The app and the extension allocate
 //! IDs independently; only protocol-declared object references are translated.
+#[path = "controls.rs"]
+mod controls;
 #[path = "warp.rs"]
 pub mod warp;
 use crate::{
@@ -125,6 +127,7 @@ impl Objects {
     }
 }
 pub struct Relay {
+    pub buttons: controls::Controls,
     objects: Objects,
     roles: HashMap<u32, u32>,
     windows: HashMap<u32, Effect>,
@@ -150,6 +153,7 @@ impl Relay {
         let mut up = Buffer::default();
         up.send(1, 1, &[REG]);
         Ok(Self {
+            buttons: Default::default(),
             objects,
             rules,
             trace,
@@ -172,8 +176,8 @@ impl Relay {
         let target = match name {
             ALPHA => &mut self.alpha,
             BLUR => &mut self.blur,
-            "wl_subcompositor" if self.warp => &mut self.subcompositor,
-            "wl_shm" if self.warp => &mut self.shm,
+            "wl_subcompositor" if self.warp || self.buttons.enabled() => &mut self.subcompositor,
+            "wl_shm" if self.warp || self.buttons.enabled() => &mut self.shm,
             "wl_compositor" => &mut self.compositor,
             _ => return Ok(()),
         };
@@ -386,6 +390,9 @@ impl Relay {
             self.objects.id(sender, false)?
         };
         let (client, iface) = *self.objects.objects.get(&id).context("unknown sender")?;
+        if event && self.buttons.tracking && self.button_event(id, iface.name, op, b)? {
+            return Ok((false, 0));
+        }
         if event && id == REG {
             if op == 0 {
                 self.global(b)?
@@ -466,6 +473,14 @@ impl Relay {
             }
             let n = get(b, pos)?;
             match arg {
+                // Late leave events, touch or drag events can still reference
+                // the transparent tile until the compositor retires its ID.
+                Arg::Obj
+                    if event
+                        && matches!(self.objects.objects.get(&n),Some((None,iface)) if iface.name=="wl_surface") =>
+                {
+                    return Ok((false, 0));
+                }
                 Arg::Obj => set(
                     b,
                     pos,
@@ -506,6 +521,9 @@ impl Relay {
                 }
             }
             self.request(id, iface.name, op, b)?;
+            if self.buttons.tracking {
+                self.button_request(id, iface.name, op, b)?;
+            }
             if id >= SERVER
                 && matches!(
                     (iface.name, op),
@@ -528,12 +546,31 @@ impl Relay {
                 break;
             }
             let b = &mut input.bytes[offset..offset + size];
+            if !event
+                && self.buttons.enabled()
+                && get(b, 4)? as u16 == 0
+                && self
+                    .objects
+                    .ids
+                    .get(&get(b, 0)?)
+                    .and_then(|id| self.objects.objects.get(id))
+                    .is_some_and(|o| o.1.name == "wl_shm")
+            {
+                self.buttons.pool_fd = input
+                    .fds
+                    .front()
+                    .and_then(|fd| fd.try_clone().ok())
+                    .map(Into::into);
+            }
             let (send, fds) = self.frame(b, event)?;
             if send {
                 let dest = if event { &mut self.down } else { &mut self.up };
                 ensure!(fds <= input.fds.len(), "missing Wayland file descriptors");
                 dest.fds.extend(input.fds.drain(..fds));
                 dest.bytes.extend_from_slice(b);
+                if !event {
+                    self.finish_button_commit();
+                }
             }
             offset += size;
         }

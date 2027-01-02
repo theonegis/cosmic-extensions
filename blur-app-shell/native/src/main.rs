@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 mod bridge;
+#[path = "../../buttons.rs"]
+mod buttons;
 mod rules;
 mod startup;
 mod wire;
@@ -46,6 +48,7 @@ fn relay(
     trace: bool,
     warp: bool,
     blur: bool,
+    launcher: &str,
 ) -> Result<()> {
     ensure!(
         getsockopt(&client, PeerCredentials)?.uid() == Uid::effective().as_raw(),
@@ -70,6 +73,10 @@ fn relay(
         trace,
     )?;
     link.warp = warp;
+    let controls = rules::buttons(path, launcher);
+    if let Some(cal) = controls {
+        link.buttons.enable(cal);
+    }
     let (mut requests, mut events) = (wire::Buffer::default(), wire::Buffer::default());
     loop {
         link.up.flush(&host)?;
@@ -85,6 +92,10 @@ fn relay(
         wait(&mut fds)?;
         if ready(&fds[2], F::POLLIN) {
             watch.read_events()?;
+            // Do not begin tracking buffers halfway through an existing connection.
+            if link.buttons.enabled() {
+                link.change_buttons(rules::buttons(path, launcher))?;
+            }
             if blur && let Ok(rules) = rules::load(path) {
                 link.update(rules)
             }
@@ -152,7 +163,8 @@ fn run() -> Result<u8> {
             );
             blur = !config.join("blur-app-shell/disable-native").exists();
             ensure!(
-                warp || (blur && rules::load(&path)?.contains_key(id)),
+                warp || (blur && rules::load(&path)?.contains_key(id))
+                    || rules::buttons(&path, id).is_some(),
                 "disabled"
             );
             // During migration the previous, still-running compositor already
@@ -219,8 +231,9 @@ fn run() -> Result<u8> {
             if active < 64 {
                 let (p, u, mut done) = (path.clone(), upstream.clone(), tx.try_clone()?);
                 active += 1;
+                let launcher = app.clone().unwrap_or_default();
                 thread::spawn(move || {
-                    if let Err(e) = relay(client, &u, &p, trace, warp, blur)
+                    if let Err(e) = relay(client, &u, &p, trace, warp, blur, &launcher)
                         && trace
                     {
                         eprintln!("native-blur: {e:#}")

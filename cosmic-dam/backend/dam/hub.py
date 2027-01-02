@@ -88,7 +88,7 @@ def tasks(home,page):
         if (home/native_blur.BINARY).is_file():
             status='应用磨砂已停用' if (home/FLAGS['native-blur'][0]).exists() else '应用磨砂已启用'
             blur.extend([action('同步并检查','hub','blur','sync',kind='view'),flag(home,'native-blur')])
-        yield row('交互设置','应用与面板磨砂','调节不透明度，首次接入后重启应用。',
+        yield row('交互设置','应用与面板磨砂','按应用设置磨砂和主窗口三键，首次接入后重启应用。',
                   *blur,status=status,icon='preferences-desktop-theme-symbolic')
         file=home/'.config/cosmic-search-light/frequent-count'
         value=file.read_text().strip() if file.is_file() else ''
@@ -299,6 +299,10 @@ def main(args):
         case ['profile',name] if name in PROFILES.values():
             with Manager(home).locked():
                 policy.Policy(home).app_profiles(name)
+        case ['blur','sync',key]:
+            with Manager(home).locked():
+                native_blur.sync(home, only=key)
+            return
         case ['blur','sync']:
             with Manager(home).locked():
                 print('仅同步启动入口。实际效果取决于应用的 Wayland 支持。')

@@ -68,3 +68,22 @@ class NativeBlur(TestCase):
                     target.write_text(wrapped)
                     policy.launcher(key)
                     self.assertEqual(target.read_text(), wrapped)
+
+    def test_only_selected_button_app_is_wrapped(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            apps = root/'.local/share/applications'
+            apps.mkdir(parents=True)
+            (root/blur.BINARY).parent.mkdir()
+            (root/blur.BINARY).touch()
+            cfg = root/'.config/blur-app-shell/rules.json'
+            cfg.parent.mkdir(parents=True)
+            cfg.write_text('{"A":{"enabled":false,"buttons":{"app_id":"A"}}, "B":{"enabled":true}}')
+            entry = '[Desktop Entry]\nType=Application\nName=test\nExec=app %U\n'
+            for name in ('A','B'):
+                (apps/(name+'.desktop')).write_text(entry)
+            blur.sync(root, only='A')
+            self.assertIn(blur.prefix(root,'A'), (apps/'A.desktop').read_text())
+            self.assertEqual(entry, (apps/'B.desktop').read_text())
+            with self.assertRaises(ValueError):
+                blur.sync(root, only='Missing')

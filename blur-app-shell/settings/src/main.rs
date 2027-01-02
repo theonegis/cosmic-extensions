@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#[path = "../../buttons.rs"]
+mod buttons;
 mod catalog;
 mod preview;
 mod rules;
@@ -41,7 +43,7 @@ fn main() -> ExitCode {
         let path = glib::user_config_dir().join("blur-app-shell/rules.json");
         let win = gtk::ApplicationWindow::builder()
             .application(app)
-            .title("应用背景模糊")
+            .title("应用磨砂与窗口按钮")
             .default_width(980)
             .default_height(680)
             .build();

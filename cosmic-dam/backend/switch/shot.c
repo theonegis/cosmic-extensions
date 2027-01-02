@@ -40,9 +40,14 @@ struct window {
     struct ext_foreign_toplevel_handle_v1 *handle;
     struct wl_output *output;
     int active,closed,received,minimized,sticky;
+    const char *app_id;
     struct membership *spaces;
     struct window *next;
 };
+// In calibration mode select a single visible app window, never the settings
+// window merely because it has keyboard focus. No titles or output fallback.
+static char **wanted;
+static int matches;
 static struct window *windows;
 static struct space *spaces;
 
@@ -83,6 +88,20 @@ static struct window *focused(void) {
     return dam_focus_result(choice,workspace_ready);
 }
 
+static struct window *selected(void) {
+    if (!wanted) return focused();
+    struct window *found=NULL;
+    matches=0;
+    if (!workspace_ready) return NULL;
+    for (struct window *w=windows;w;w=w->next) {
+        if (!w->app_id || w->closed || !w->received || w->minimized ||
+            (!w->sticky && !on_active_workspace(w))) continue;
+        matches++;
+        found=w;
+    }
+    return matches==1 ? found : NULL;
+}
+
 static int event(const void *,void *,uint32_t,const struct wl_message *,union wl_argument *);
 static void watch(void *obj,void *data) {
     if (!obj || wl_proxy_add_dispatcher(obj,event,data,NULL)) die("Failed to subscribe");
@@ -121,7 +140,11 @@ static int event(const void *ctx,void *target,uint32_t op,const struct wl_messag
         watch(zcosmic_toplevel_info_v1_get_cosmic_toplevel(info,w->handle),w);
     } else if (ctx) {
         struct window *w=(void *)ctx;
-        if (!strcmp(name,"state")) {
+        if (wanted && !strcmp(name,"app_id")) {
+            w->app_id=NULL;
+            for (char **arg=wanted; *arg; ++arg)
+                if (a[0].s && **arg && !strcasecmp(a[0].s,*arg)) w->app_id=*arg;
+        } else if (!strcmp(name,"state")) {
             uint32_t *s;
             w->received=1;
             w->active=w->minimized=w->sticky=0;
@@ -173,7 +196,7 @@ static struct window *snapshot(void) {
     const struct wl_registry_listener listener={global,removed};
     wl_registry_add_listener(registry,&listener,NULL);
     sync_display();
-    if (!first || !shm || !list || !info || !wins || !screens || !copy)
+    if (!first || !shm || !list || !info || !wins || (!wanted && !screens) || !copy)
         die("Required protocol unavailable");
     if (workspaces) watch(workspaces,NULL);
     watch(list,NULL);
@@ -183,18 +206,19 @@ static struct window *snapshot(void) {
     // A compositor frame may defer the initial window state. Wait only
     // for pending events, with a bounded timeout during this invocation.
     struct pollfd fd={.fd=wl_display_get_fd(display),.events=POLLIN};
-    for (int i=0;workspaces && i<15 && !focused();i++) {
+    for (int i=0;workspaces && i<15 && !selected();i++) {
         // An idle COSMIC may only flush deferred properties on a new sync.
         if (poll(&fd,1,20)<0) die("Wayland wait failed");
         sync_display();
     }
-    return focused();
+    return selected();
 }
 
 int main(int argc,char **argv) {
     int check=argc==2 && !strcmp(argv[1],"--check-focus");
-    if (!check && (argc!=3 || (strcmp(argv[1],"screen") && strcmp(argv[1],"window"))))
-        die("usage: cosmic-quickshot screen|window FILE or --check-focus");
+    if (argc>=3 && !strcmp(argv[1],"--titlebar")) wanted=argv+2;
+    if (!wanted && !check && (argc!=3 || (strcmp(argv[1],"screen") && strcmp(argv[1],"window"))))
+        die("usage: cosmic-quickshot screen|window FILE or --check-focus or --titlebar APP_ID [ALIAS ...]");
     alarm(10);
     struct window *active=snapshot();
     if (check) {
@@ -210,7 +234,9 @@ int main(int argc,char **argv) {
                current,count,candidates,pending,!!active);
         return active ? 0 : 1;
     }
-    int win=!strcmp(argv[1],"window");
+    if (wanted && !active) return matches>1 ? 4 : 3;
+    const char *target_id=wanted ? active->app_id : NULL;
+    int win=wanted || !strcmp(argv[1],"window");
     if (win && !active) die("No unique focused window on an active workspace");
     struct ext_image_capture_source_v1 *src=win ?
         ext_foreign_toplevel_image_capture_source_manager_v1_create_source(wins,active->handle):
@@ -220,7 +246,7 @@ int main(int argc,char **argv) {
     sync_display();
     if (state<0 || !width || !height || width>16384 || height>16384 || fmt==UINT32_MAX)
         die("Invalid buffer");
-    if (win && active!=focused()) die("Window focus changed before capture");
+    if (win && active!=selected()) die("Window focus changed before capture");
     const uint32_t W=width,H=height,F=fmt;
     size_t n=(size_t)W*H*4;
     int fd=memfd_create("quickshot",MFD_CLOEXEC);
@@ -238,11 +264,24 @@ int main(int argc,char **argv) {
     ext_image_copy_capture_frame_v1_capture(frame);
     while (!state) if (wl_display_dispatch(display)<0) die("Capture failed");
     if (state<0) die("Capture rejected");
-    if (win && active!=focused()) die("Window focus changed during capture");
+    if (win && active!=selected()) die("Window focus changed during capture");
     alarm(0);
 
     int bgr=F==WL_SHM_FORMAT_XRGB8888 || F==WL_SHM_FORMAT_ARGB8888;
     int alpha=F==WL_SHM_FORMAT_ARGB8888 || F==WL_SHM_FORMAT_ABGR8888;
+    if (wanted) {
+        if (active->app_id!=target_id || transform || width!=W || height!=H || fmt!=F) die("Window changed");
+        // Only send the top right grayscale strip over a private pipe.
+        unsigned w=W<512?W:512, h=H<144?H:144;
+        printf("%s\n%u %u\n",active->app_id,w,h);
+        for (unsigned y=0;y<h;++y) for (unsigned x=W-w;x<W;++x) {
+            unsigned char *p=buf+4*((size_t)y*W+x);
+            unsigned gray=(77*p[bgr?2:0]+150*p[1]+29*p[bgr?0:2])>>8;
+            if (alpha && p[3]<255) gray=p[3] ? (gray*255u/p[3]) : 127;
+            putchar(gray>255?255:gray);
+        }
+        return fflush(stdout)!=0;
+    }
     png_image img={.version=PNG_IMAGE_VERSION,.width=(transform&1)?H:W,
                    .height=(transform&1)?W:H,.format=PNG_FORMAT_RGBA};
     unsigned char *out=malloc(n);

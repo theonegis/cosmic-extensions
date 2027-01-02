@@ -42,3 +42,40 @@ fn aliases_and_layers() {
         Rules::from([("app".into(), 75), ("alias".into(), 75)])
     );
 }
+
+// Keep the opt-in bound to the selected launcher, not to an alias used by
+// another launcher. Resolution of the surface itself is exact too.
+pub fn buttons(path: &Path, launcher: &str) -> Option<crate::buttons::Calibration> {
+    if launcher.is_empty() || launcher.starts_with("layer:") {
+        return None;
+    }
+    let root: Value = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
+    let r = root
+        .as_object()?
+        .iter()
+        .find(|(id, _)| key(id) == launcher)?
+        .1;
+    let cal: crate::buttons::Calibration =
+        serde_json::from_value(r.get("buttons")?.clone()).ok()?;
+    let id = key(&cal.app_id);
+    if id.is_empty()
+        || !cal.layout.valid()
+        || !(id == launcher
+            || r["aliases"]
+                .as_array()
+                .is_some_and(|v| v.iter().filter_map(Value::as_str).any(|s| key(s) == id)))
+    {
+        return None;
+    }
+    Some(cal)
+}
+
+#[test]
+fn independent_button_rules() {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    fs::write(file.path(),r#"{"One":{"enabled":false,"aliases":["org.App"],"buttons":{"app_id":"org.App","layout":{"pitch":32,"right":16,"center":17}}}}"#).unwrap();
+    assert!(load(file.path()).unwrap().is_empty());
+    assert!(buttons(file.path(), "one").is_some());
+    assert!(buttons(file.path(), "other").is_none());
+    assert!(buttons(file.path(), "org.app").is_none());
+}

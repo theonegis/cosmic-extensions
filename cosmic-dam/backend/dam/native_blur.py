@@ -28,9 +28,11 @@ def wrap(home, key, text):
     return re.sub(r'(?m)^Exec=([^\r\n]*)', replace, text)
 
 
-def sync(home):
+def sync(home, only=None):
     config = home/'.config/blur-app-shell/rules.json'
     if not (home/BINARY).is_file() or not config.exists():
+        if only is not None:
+            raise ValueError('缺少应用转发器或配置')
         return []
     rules = json.loads(config.read_text())
     if not isinstance(rules, dict):
@@ -38,7 +40,11 @@ def sync(home):
     apps = home/'.local/share/applications'
     report = []
     for key, rule in rules.items():
-        if not SAFE.fullmatch(key) or not isinstance(rule, dict) or rule.get('enabled') is not True:
+        if only is not None and key!=only:
+            continue
+        if not SAFE.fullmatch(key) or not isinstance(rule, dict):
+            continue
+        if rule.get('enabled') is not True and not rule.get('buttons'):
             continue
         target = apps/(key+'.desktop')
         source = target if target.exists() else SYSTEM/target.name
@@ -55,9 +61,13 @@ def sync(home):
             report.append(key+' · 保留原启动方式')
             continue
         new = wrap(home,key,original)
+        if only is not None and not parse(new).get('Exec','').startswith(prefix(home,key)):
+            raise ValueError('无法确认该应用启动入口')
         if new != original:
             if (target != source and target.exists()) or source.read_text()!=original:
                 raise ValueError('应用入口已变化，请刷新')
             put(target,new.encode(),stat.S_IMODE(source.stat().st_mode)&0o777)
         report.append(key+' · 已接入')
+    if only is not None and report!=[only+' · 已接入']:
+        raise ValueError('该启动入口不支持独立 Wayland 转发')
     return report

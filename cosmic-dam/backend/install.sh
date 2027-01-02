@@ -142,17 +142,18 @@ fi
 shot_dir="$HOME/.local/lib/cosmic-quickshot"
 shot="$shot_dir/cosmic-quickshot"
 saved="$base/helpers/.local/lib/cosmic-quickshot/cosmic-quickshot"
+focus_shot=f3ee6ba834dc84c20d484e14b98bc0b555c42576b241f73b0e30cc00fb89736e
 old_shot=3a4b327a4d99b46b27ec808b36711a54cdd3c6554d993e1b1fb85fbae9fd4460
 workspace_shot=fcf2131d9c231aef158b9390bc585150ef97c0f25d805d543ca4c51552e9d32e
-if [[ ! -L "$shot_dir" ]] && previous_copy "$shot" "$old_shot" "$workspace_shot" &&
+if [[ ! -L "$shot_dir" ]] && previous_copy "$shot" "$old_shot" "$workspace_shot" "$focus_shot" &&
    previous_copy "$shot_dir/shot.c" 452ad11f1dddd66aaadcf58175291d8cb697706ffe0d92eba5f58cf7070acf99 \
-       20631b0a19a992d473dbbbadf5d833e523dafabd7134786d44abca0d79233800; then
+       20631b0a19a992d473dbbbadf5d833e523dafabd7134786d44abca0d79233800 e4bad3e457589d6e56bf3a442f68e7f198923ebc8f2aa10e046dae0985084b75; then
  (
    tmp=$(mktemp -d "$shot_dir/.upgrade-XXXXXXXX")
    trap 'rm -rf -- "$tmp"' EXIT
    ./switch/build "$tmp/cosmic-quickshot" "$PWD/switch/shot.c"
    install -m644 switch/shot.c "$tmp/shot.c"
-   if previous_copy "$saved" "$old_shot" "$workspace_shot"; then
+   if previous_copy "$saved" "$old_shot" "$workspace_shot" "$focus_shot"; then
      install -m700 "$tmp/cosmic-quickshot" "$saved"
    fi
    mv -fT "$tmp/shot.c" "$shot_dir/shot.c"

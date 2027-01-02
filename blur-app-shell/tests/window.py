@@ -13,6 +13,17 @@ blue = False
 def draw(_, cr, width, height):
     cr.set_source_rgb(int(not blue), int(not blue), 1)
     cr.paint()
+    if "--buttons" in sys.argv:
+        cr.set_source_rgb(.1,.1,.1)
+        cr.set_line_width(1.5)
+        cr.move_to(width-85,21)
+        cr.line_to(width-75,21)
+        cr.rectangle(width-52,14,8,8)
+        cr.move_to(width-20,14)
+        cr.line_to(width-12,22)
+        cr.move_to(width-12,14)
+        cr.line_to(width-20,22)
+        cr.stroke()
     if backdrop:
         cr.set_source_rgb(0, 0, 0)
         for x in range(0, width, 40):

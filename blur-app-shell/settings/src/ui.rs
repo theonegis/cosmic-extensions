@@ -54,6 +54,9 @@ fn label(text: &str, class: &str) -> gtk::Label {
     l
 }
 
+#[path = "controls.rs"]
+mod controls;
+
 struct Slider {
     scale: gtk::Scale,
     value: gtk::Label,
@@ -112,6 +115,7 @@ impl Row {
             .active(enabled)
             .valign(gtk::Align::Center)
             .build();
+        toggle.set_tooltip_text(Some("磨砂效果"));
         body.append(&toggle);
         widget.set_child(Some(&body));
         list.append(&widget);
@@ -142,6 +146,7 @@ pub struct Settings {
     strength: Slider,
     opacity: Slider,
     tip: gtk::Label,
+    controls: controls::Controls,
     aliases: gtk::Box,
     alias: gtk::Entry,
     status: gtk::Label,
@@ -193,6 +198,7 @@ impl Settings {
         let identity = label("", "dim-label");
         identity.set_selectable(true);
         detail.append(&identity);
+        let controls = controls::Controls::new(&detail);
         let group = container(Horizontal, 10, 0);
         group.set_homogeneous(true);
         detail.append(&group);
@@ -241,6 +247,7 @@ impl Settings {
                 .join(".local/bin/cosmic-native-blur")
                 .is_file(),
             title,
+            controls,
             identity,
             cards,
             sample,
@@ -252,6 +259,7 @@ impl Settings {
             status,
         });
         state.connect();
+        state.connect_buttons();
         state.filter();
         // Only the window owns the state. Child callbacks use weak references.
         let owner = state.clone();
@@ -452,6 +460,7 @@ impl Settings {
             .set_sensitive(!(self.native && item.id.starts_with("wps-office")));
         let ordinary = item.shortcut.is_none();
         self.aliases.set_visible(ordinary);
+        self.show_buttons(row);
         self.strength
             .scale
             .parent()
@@ -611,6 +620,7 @@ mod tests {
                 assert!(!row.toggle.is_sensitive());
             }
         }
+        controls::exercise(&ui, &win);
         std::fs::remove_file(marker).unwrap();
         win.destroy();
     }

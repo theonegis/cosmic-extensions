@@ -51,6 +51,8 @@ pub struct Rule {
     pub strength: u8,
     pub opacity: u8,
     pub aliases: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buttons: Option<crate::buttons::Calibration>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -85,6 +87,7 @@ impl Rule {
             strength,
             opacity,
             aliases,
+            buttons: None,
             mode: None,
             custom_strength: panel_opacity.map(|_| strength),
             custom_opacity: panel_opacity,
