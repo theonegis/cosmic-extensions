@@ -19,7 +19,7 @@ impl Action {
     fn name(self) -> &'static str {
         match self {
             Self::Suspend => "挂起",
-            Self::Reboot => "重新启动",
+            Self::Reboot => "重启",
             Self::PowerOff => "关机",
         }
     }
@@ -307,6 +307,12 @@ impl Menu {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn compact_menu_labels() {
+        let actions = [Action::Suspend, Action::Reboot, Action::PowerOff];
+        assert_eq!(actions.map(|a| a.name()), ["挂起", "重启", "关机"]);
+    }
+
     #[test]
     fn checks_permission_generation_and_confirmation() {
         let mut menu = Menu::default();
