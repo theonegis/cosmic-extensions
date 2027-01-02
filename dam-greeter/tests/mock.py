@@ -23,6 +23,7 @@ def snap(name):
     time.sleep(.6)
     image=ImageGrab.grab(xdisplay=os.environ["DISPLAY"])
     image.save("build/"+name+".png")
+    power.check_popup(image, name, os.getenv("TEST_THEME")=="dark")
     mode=os.getenv('TEST_THEME','light')
     if name=='greeter':
         image.save(f"build/greeter-{mode}.png")
@@ -66,8 +67,25 @@ x.XSetInputFocus(d,w,2,0)
 x.XSync(d,0)
 time.sleep(1.5)
 snap('greeter')
-if os.getenv("TEST_THEME")=="light":
+def click(px,py):
+    t.XTestFakeMotionEvent(d,0,px,py,1)
+    for down in (1,0): t.XTestFakeButtonEvent(d,1,down,50)
+    x.XSync(d,0)
+    wait(.4)
+
+mode=os.getenv("TEST_THEME","light")
+click(1135,757)
+snap("sessions-"+mode)
+click(1135,757)
+if mode=="light":
     power.exercise(t,x,d,wait,snap,"login")
+else:
+    click(1233,757)
+    snap("power-"+mode)
+    click(1160,656)
+    snap("confirm-"+mode)
+    click(640,453)
+    assert not power.calls
 send()
 respond('post_auth_message_response',type='error',error_type='auth_error',description='Rejected')
 prompt('create_session')

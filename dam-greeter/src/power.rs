@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Shared controls. Ask login1 as the current account, without elevation or
 //! inhibitor overrides. Never cache permissions between menu openings.
-use crate::{
-    theme::Colors,
-    view::{button, text},
-};
+use crate::view::{Visuals, button, text};
 use cosmic::{
     Element,
-    iced::{self, Alignment, Color, Length::Fill, Task, widget as iw},
+    iced::{Alignment, Color, Length::Fill, Task, widget as iw},
     theme, widget as w,
 };
 use zbus::{Connection, Proxy};
@@ -153,9 +150,10 @@ impl Menu {
     pub fn overlay<'a, M: Clone + 'a>(
         &self,
         scene: Element<'a, M>,
-        c: Colors,
+        visuals: &'a Visuals,
         map: fn(Event) -> M,
     ) -> Element<'a, M> {
+        let c = visuals.colors;
         let mut layers = iw::stack![scene];
         if self.open() {
             let dim = if self.confirming() { 0.30 } else { 0. };
@@ -187,7 +185,7 @@ impl Menu {
         if self.open() {
             let mut list = w::column([]).spacing(6).align_x(Alignment::Center);
             let option = |name: &str, e: Event, accent: bool| {
-                button(
+                crate::view::option(
                     w::container(text(name, 14., if accent { c.mark } else { c.ink }))
                         .center_x(138)
                         .center_y(36)
@@ -224,22 +222,11 @@ impl Menu {
                     ))
                 }
             }
-            let panel = w::container(list)
-                .padding(if self.confirming() { 24 } else { 12 })
-                .class(theme::Container::custom(move |_| iw::container::Style {
-                    background: Some(c.glass.into()),
-                    border: iced::Border {
-                        width: 1.,
-                        radius: 20.into(),
-                        color: Color::WHITE.scale_alpha(0.36),
-                    },
-                    shadow: iced::Shadow {
-                        color: Color::BLACK.scale_alpha(0.28),
-                        offset: iced::Vector::new(0., 5.),
-                        blur_radius: 18.,
-                    },
-                    ..Default::default()
-                }));
+            let panel = visuals.popup(
+                w::container(list)
+                    .padding(if self.confirming() { 24 } else { 12 })
+                    .into(),
+            );
             if self.confirming() {
                 // Keep confirmation away from the menu to reject accidental double clicks.
                 return layers

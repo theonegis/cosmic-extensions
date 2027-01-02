@@ -229,7 +229,7 @@ impl cosmic::Application for Locker {
                 None,
             );
             if self.show && !self.busy && !self.sleeping {
-                self.power.overlay(scene, self.visuals.colors, Msg::Power)
+                self.power.overlay(scene, &self.visuals, Msg::Power)
             } else {
                 scene
             }

@@ -153,13 +153,27 @@ impl Login {
         };
         let mut choices = w::column([]).spacing(5).align_x(Alignment::End);
         if self.menu {
+            let mut sessions = w::column([]).spacing(5);
             for (i, s) in self.data.iter().enumerate() {
-                choices = choices.push(item(
-                    s.name.clone(),
+                let selected = i == self.selected;
+                sessions = sessions.push(view::option(
+                    w::container(view::text(
+                        s.name.clone(),
+                        14.,
+                        if selected { c.mark } else { c.ink },
+                    ))
+                    .padding([0, 14])
+                    .center_y(38)
+                    .into(),
                     Some(Msg::Select(i)),
-                    i == self.selected,
+                    c,
+                    selected,
                 ))
             }
+            choices = choices.push(
+                self.visuals
+                    .popup(w::container(sessions).padding(10).into()),
+            );
         }
         choices = choices.push(item(
             format!("{}  ⌄", self.data[self.selected].name),
@@ -243,7 +257,7 @@ impl cosmic::Application for Login {
         if self.step == Step::Busy {
             scene
         } else {
-            self.power.overlay(scene, self.visuals.colors, Msg::Power)
+            self.power.overlay(scene, &self.visuals, Msg::Power)
         }
     }
     fn on_escape(&mut self) -> Task<Msg> {

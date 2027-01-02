@@ -36,6 +36,7 @@ def snap(name):
     wait(.65)
     im=ImageGrab.grab(xdisplay=os.environ['DISPLAY'])
     im.save('build/'+name+'.png')
+    power.check_popup(im, name)
     return im
 trace=home/'trace'
 with trace.open('w') as log:

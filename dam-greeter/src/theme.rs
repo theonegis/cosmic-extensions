@@ -88,6 +88,15 @@ pub struct Colors {
     pub mark: Color,
 }
 
+pub(crate) const PRESSED_ALPHA: f32 = 0.09;
+impl Colors {
+    pub(crate) fn panel_tint(self) -> Color {
+        let mut tint = self.glass;
+        tint.a = if self.ink == Color::BLACK { 0.73 } else { 0.86 };
+        tint
+    }
+}
+
 pub fn style(path: &Path) -> Colors {
     let [mode, r, g, b, x, y, z] = read(path).unwrap_or([0, 0, 108, 87, 243, 243, 243]);
     let dark = mode == 1;
@@ -109,6 +118,26 @@ pub fn style(path: &Path) -> Colors {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn popup_contrast_at_both_wallpaper_extremes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("palette");
+        for (mode, base, wall) in [(0, 192, 0.), (1, 64, 255.)] {
+            std::fs::write(&path, [mode, 0, 0, 0, base, base, base]).unwrap();
+            let colors = style(&path);
+            let alpha = colors.panel_tint().a;
+            let bg = base as f32 * alpha + wall * (1. - alpha);
+            // The pressed row blends the foreground over the background.
+            let value = (bg * (1. - PRESSED_ALPHA) + wall * PRESSED_ALPHA).round() as u8;
+            let y = luminance([value; 3]) + 0.05;
+            let contrast = if colors.ink == Color::BLACK {
+                y / 0.05
+            } else {
+                1.05 / y
+            };
+            assert!(contrast >= 4.5);
+        }
+    }
     #[test]
     fn foreground_contrast() {
         for r in (0..=255).step_by(5) {

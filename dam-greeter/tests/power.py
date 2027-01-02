@@ -72,3 +72,26 @@ def exercise(xt, x, display, wait, snap, mode):
     click(300,300)  # blank background must not prevent subsequent keyboard entry
     snap("closed-"+mode)
     print("PASS private power simulation",mode,calls,flush=True)
+
+
+def check_popup(image, name, dark=False):
+    """Check rendered label contrast, including backend quad/image ordering."""
+    if name.startswith('power-'):
+        rows = [(1171, y, 60) for y in (614, 656, 698)]
+    elif name.startswith('confirm-'):
+        rows = [(640, y, 78) for y in (339, 367, 453)]
+    else:
+        return
+
+    def luminance(x, y):
+        def linear(v):
+            s = v / 255
+            return s / 12.92 if s <= 0.04045 else ((s + 0.055) / 1.055) ** 2.4
+        return sum(w * linear(v) for w, v in zip((.2126, .7152, .0722), image.getpixel((x, y))))
+
+    for x, y, offset in rows:
+        edges = [luminance(x + dx, y) for dx in (-offset, offset)]
+        label = [luminance(i, j) for i in range(x-10, x+10) for j in range(y-6, y+6)]
+        hi, lo = (max(label), max(edges)) if dark else (min(edges), min(label))
+        assert (hi + .05) / (lo + .05) >= 4.5, (name, y, hi, lo)
+    print("PASS rendered popup contrast", name, flush=True)

@@ -25,6 +25,7 @@ pub struct Visuals {
     avatar: iw::image::Handle,
     wallpaper: Option<iw::image::Handle>,
     pub colors: Colors,
+    frost: Option<crate::glass::Frost>,
 }
 fn font(weight: iced::font::Weight) -> Font {
     Font {
@@ -59,6 +60,37 @@ fn label<'a, M: 'a>(s: String, size: f32, height: f32) -> Element<'a, M> {
     .into()
 }
 
+pub fn option<'a, M: Clone + 'a>(
+    content: Element<'a, M>,
+    msg: Option<M>,
+    colors: Colors,
+    selected: bool,
+) -> Element<'a, M> {
+    if selected {
+        return button(content, msg, colors, true);
+    }
+    iw::button(content)
+        .padding(0)
+        .class(theme::iced::Button::Custom(Box::new(move |_, status| {
+            let alpha = match status {
+                iw::button::Status::Pressed => crate::theme::PRESSED_ALPHA,
+                iw::button::Status::Hovered => 0.06,
+                _ => 0.,
+            };
+            iw::button::Style {
+                background: Some(colors.ink.scale_alpha(alpha).into()),
+                border_radius: 12.into(),
+                border: Border {
+                    radius: 12.into(),
+                    ..Default::default()
+                },
+                text_color: colors.ink,
+                ..Default::default()
+            }
+        })))
+        .on_press_maybe(msg)
+        .into()
+}
 pub fn button<'a, M: Clone + 'a>(
     content: Element<'a, M>,
     msg: Option<M>,
@@ -98,11 +130,16 @@ pub fn button<'a, M: Clone + 'a>(
 }
 impl Visuals {
     pub fn new(base: &Path, user: &str) -> Self {
+        let wallpaper = avatar::picture(&base.join("wallpaper.jpg"));
         Self {
             avatar: avatar::portrait(user),
-            wallpaper: avatar::picture(&base.join("wallpaper.jpg")).map(avatar::handle),
+            frost: wallpaper.as_ref().map(crate::glass::Frost::new),
+            wallpaper: wallpaper.map(avatar::handle),
             colors: style(&base.join("palette")),
         }
+    }
+    pub fn popup<'a, M: 'a>(&'a self, content: Element<'a, M>) -> Element<'a, M> {
+        crate::glass::Panel(self.frost.as_ref(), self.colors).behind(content)
     }
     pub fn account(&mut self, user: &str) {
         self.avatar = avatar::portrait(user);
