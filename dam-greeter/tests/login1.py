@@ -42,6 +42,7 @@ def method(bus,sender,path,iface,member,args,call):
 def prop(bus,sender,path,iface,prop_name):
     if prop_name=="PreparingForSleep":return GLib.Variant('b',sleeping)
     if prop_name=="LockedHint":return GLib.Variant("b",bool(hints and hints[-1]))
+    if prop_name=="VTNr":return GLib.Variant("u",3)  # simulated session, no controlling terminal
     if prop_name=="Id":return GLib.Variant("s","test")
     if prop_name=="Type":return GLib.Variant("s","wayland")
     if prop_name=="User":return GLib.Variant("(uo)",(os.getuid(),"/user"))
@@ -53,8 +54,10 @@ for path,iface,xml in [(mgr,'Manager',power.xml+'''
     <method name="ListInhibitors"><arg type="a(ssssuu)" direction="out"/></method>
     <method name="LockSession"><arg type="s"/></method>
     <method name="Inhibit"><arg type="s"/><arg type="s"/><arg type="s"/><arg type="s"/><arg type="h" direction="out"/></method>
+    <signal name="PrepareForShutdown"><arg type="b"/></signal>
     <signal name="PrepareForSleep"><arg type="b"/></signal>'''),
     (session,'Session','''
+    <property name="VTNr" type="u" access="read"/>
     <property name="Id" type="s" access="read"/>
     <property name="Type" type="s" access="read"/>
     <property name="Remote" type="b" access="read"/>

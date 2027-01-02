@@ -29,6 +29,12 @@ python3 -B tests/quiet.py
 sudo /usr/bin/install -o root -g root -m 755 "$PWD/start" /usr/local/lib/dam-greeter/start
 ```
 
+## 重启和关机时的控制台交接
+
+在终端里执行 `sudo reboot` 或 `sudo poweroff` 时，系统的关机广播可能写到图形会话下方的虚拟终端，在 Plymouth 动画前后短暂露出。可用 `sudo reboot --no-wall` 或 `sudo poweroff --no-wall` 做单次对照，这也会取消本次给其他终端的广播。
+
+启用会话锁屏后，DAM 复用登录管理器的 `PrepareForShutdown(true)` 通知，只在本地 Wayland 会话的控制终端、前台进程组、活动虚拟终端和图形模式都匹配时清除该终端的当前文字页。保留终端滚动历史和系统日志，不切换终端、不延迟关机、不修改 Plymouth 或内核设置。无法确认时跳过。桌面先退出或之后才出现的内核、固件和恢复提示不受控制。隔离测试不触发物理关机。
+
 ## 跟随桌面配色
 
 登录界面使用安装时指定的默认账号上次同步的 COSMIC 配色。DAM 的「COSMIC 主题」任务监听明暗模式、强调色和背景色。桌面用户运行 `dam-greeter --sync-theme`，将模式和两组 RGB 共 7 字节写入安装目录中的 `palette`。该文件归默认用户所有，由登录器账号所在组读取。目录和程序仍由管理员管理。登录器不读取用户家目录，也不接受外部 CSS。切换用户名时保持同一套配色，锁屏不受影响。

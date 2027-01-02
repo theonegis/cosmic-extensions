@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! One login1 connection. Only a completed Wayland lock may release the sleep delay.
+#[path = "console.rs"]
+mod console;
+
 use super::Msg;
 use cosmic::iced::{
-    futures::{SinkExt, Stream, StreamExt, channel::mpsc::Sender},
+    futures::{FutureExt, SinkExt, Stream, StreamExt, channel::mpsc::Sender},
     stream,
 };
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
@@ -57,6 +60,8 @@ async fn listen(mut out: Sender<Msg>) -> zbus::Result<()> {
     let mut lock = session.receive_signal("Lock").await?;
     let mut sleep = mgr.receive_signal("PrepareForSleep").await?;
     let mut inhibitor = Some(delay(&mgr).await?);
+    // Registration and VT discovery must not hold up the lock or sleep inhibitor.
+    let mut handoff = std::pin::pin!(console::watch(&mgr, &session).fuse());
     let (tx, mut rx) = unbounded_channel();
     if out.send(Msg::Ready(tx)).await.is_err() {
         return Ok(());
@@ -77,6 +82,7 @@ async fn listen(mut out: Sender<Msg>) -> zbus::Result<()> {
                 let suspend=event.body().deserialize::<bool>()?;
                 let _=out.send(Msg::Sleep(suspend)).await;
             }
+            _ = &mut handoff => {}
             value=rx.recv()=>{
                 let Some(locked)=value else{break};
                 if locked {inhibitor.take();}

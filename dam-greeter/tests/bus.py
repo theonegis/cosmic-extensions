@@ -40,7 +40,7 @@ def snap(name):
     return im
 trace=home/'trace'
 with trace.open('w') as log:
-    p=subprocess.Popen([home/'nested','--nested'],stderr=log,env=dict(os.environ,WAYLAND_DEBUG='client'))
+    p=subprocess.Popen([home/'nested','--nested'],start_new_session=True,stderr=log,env=dict(os.environ,WAYLAND_DEBUG='client'))
 try:
     wait(6,lambda: pipes)
     wait(.35)
@@ -120,6 +120,12 @@ try:
     bus.emit_signal(None,session,name+'.Session','Lock',None)
     wait(.45)
     assert hints==[True,False,True,False,True]
+    # A shutdown notification and its cancellation must never unlock or exit.
+    for preparing in (True, False):
+        bus.emit_signal(None,mgr,name+'.Manager','PrepareForShutdown',GLib.Variant('(b)',(preparing,)))
+        wait(.15)
+        assert hints==[True,False,True,False,True] and not held(pipes[-1])
+    print("PASS shutdown and cancellation leave the nested session locked")
     # Kill only the nested test client. No client-side unlock may be sent.
     p.kill()
     p.wait(timeout=3)
