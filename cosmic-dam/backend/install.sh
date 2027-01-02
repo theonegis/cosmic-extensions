@@ -21,6 +21,57 @@ previous_copy() {
  return 1
 }
 
+display_guard() (
+ local action=$1 helper="$base/display-ready" src=units/display-ready.conf
+ local task dir file tmp
+ local -a files=()
+ if [[ -L $helper || -L $helper.sha256 || -e $helper || -e $helper.sha256 ]]; then
+   if [[ ! -f $helper.sha256 || -L $helper.sha256 ]] || ! previous_copy "$helper" "$(<"$helper.sha256")"; then
+     echo "保留本地程序，停止修改 $helper" >&2
+     exit 1
+   fi
+ fi
+ for task in cosmic-app-grid cosmic-search-light cosmic-switcher dam-window cosmic-desktop-widgets; do
+   dir="$units/$task.service.d"
+   file="$dir/60-dam-display-ready.conf"
+   if [[ -L $dir || -L $file || ( -e $dir && ! -d $dir ) || ( -e $file && ! -f $file ) ]] ||
+      { [[ -f $file ]] && ! cmp -s "$src" "$file"; }; then
+     echo "保留本地配置，停止修改 $file" >&2
+     exit 1
+   fi
+   files+=("$file")
+ done
+ if [[ $action == remove ]]; then
+   for file in "${files[@]}"; do
+     if [[ -f $file ]]; then
+       rm -- "$file"
+       rmdir -- "${file%/*}" 2>/dev/null || true
+     fi
+   done
+   return 0
+ fi
+ mkdir -p "$base"
+ tmp=$(mktemp -d "$base/.display-ready.XXXXXX")
+ trap 'rm -rf -- "$tmp"' EXIT
+ c++ -std=c++17 -Wall -Wextra -O2 -s display-ready.cpp -o "$tmp/display-ready"
+ sha256sum < "$tmp/display-ready" | cut -d' ' -f1 > "$tmp/sum"
+ mv -fT "$tmp/display-ready" "$helper"
+ mv -fT "$tmp/sum" "$helper.sha256"
+ for file in "${files[@]}"; do
+   install -D -C -m644 "$src" "$file"
+ done
+)
+
+case ${1:-} in
+ --display-guard|--remove-display-guard)
+   if [[ $1 == --display-guard ]]; then display_guard install; else display_guard remove; fi
+   systemctl --user daemon-reload
+   if [[ $1 == --remove-display-guard && -f $base/display-ready ]]; then
+     rm -- "$base/display-ready" "$base/display-ready.sha256"
+   fi
+   exit ;;
+esac
+
 install_monitor() {
  local target="$bin/cosmic-monitor" src=maintenance/scripts/cosmic-monitor
  [[ -x /usr/bin/cosmic-monitor ]] || return 0
@@ -72,6 +123,7 @@ done
 if [[ -d "$HOME/.zim" && ! -e "$state/resources/zim" ]]; then
  rsync -rlt --exclude=.git "$HOME/.zim/" "$state/resources/zim/"
 fi
+display_guard install
 ./switch/build "$base/previous-window.new"
 mv "$base/previous-window.new" "$base/previous-window"
 # Install templates together. Only new tasks inherit first-install defaults.

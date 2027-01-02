@@ -14,6 +14,10 @@ Rust + GTK 4 [图形界面与安装步骤](../) 位于扩展仓库。已完整�
 
 `dam tasks` 同时列出 `grid`（应用网格）、`light`（Search Light）和 `switcher`。例如 `dam logs grid` 可以查看网格的启动日志。直接管理已有的用户服务，保留各自的快捷键和配置。新图形界面使用 Rust，安装和自动维护统一使用 Release 构建。开发测试可以单独使用调试版。
 
+完整安装会给应用网格、Search Light、窗口切换器、窗口轮换和桌面小组件添加用户级启动条件。每次启动前仅探测一次 Wayland 套接字。注销或关机后，即使环境变量或失效的套接字仍在，服务也会跳过启动。显示连接正常时保留原有的失败重启策略。下次登录仍由原会话目标启动已启用的服务。
+
+已有安装可单独执行 `./install.sh --display-guard`，用 `./install.sh --remove-display-guard` 撤销。两者只重载用户服务定义，保留运行中的进程、启用状态和其他附加配置。单独验证可运行 `python3 -B -m unittest discover -s tests -p test_installer.py`。
+
 ## 终端操作
 
 | 页面 | 操作 |

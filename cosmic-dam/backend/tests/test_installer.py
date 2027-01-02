@@ -3,6 +3,7 @@ import hashlib
 import os
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import tempfile
 import unittest
@@ -44,6 +45,47 @@ esac""")
         self.log.write_text('')
         subprocess.run(['bash','install.sh',*args],cwd=self.src,env=env,check=True)
         return self.log.read_text().splitlines()
+
+    def test_display_guard(self):
+        guard = self.home/'.local/lib/desktop-appearance-manager/display-ready'
+        units = ['cosmic-app-grid','cosmic-search-light','cosmic-switcher',
+                 'dam-window','cosmic-desktop-widgets']
+        paths = [self.units/f'{name}.service.d/60-dam-display-ready.conf' for name in units]
+        bars = paths[2].with_name('frosted-bars.conf')
+        bars.parent.mkdir(parents=True)
+        bars.write_text('local')
+        for _ in range(2):
+            self.assertEqual(self.install('--display-guard'), ['--user daemon-reload'])
+            for path in paths:
+                self.assertEqual(path.read_text(), '[Service]\nExecCondition=%h/.local/lib/'
+                                 'desktop-appearance-manager/display-ready\n')
+
+        def ready(display, code):
+            env = dict(XDG_RUNTIME_DIR=str(self.home), WAYLAND_DISPLAY=display)
+            self.assertEqual(subprocess.run([guard],env=env,timeout=2).returncode, code)
+
+        name = 'test socket'
+        addr = str(self.home/name)
+        ready('',1)
+        ready(name,1)
+        with socket.socket(socket.AF_UNIX) as server:
+            server.bind(addr)
+            server.listen(1)
+            ready(name,0)
+            ready(addr,0)
+            ready(name,0)  # full backlog must not hang or suppress recovery
+        ready(name,1)  # stale socket
+        self.assertEqual(self.install('--remove-display-guard'), ['--user daemon-reload'])
+        self.assertFalse(guard.exists())
+        self.assertFalse(any(path.exists() for path in paths))
+        self.assertEqual(bars.read_text(),'local')
+        paths[-1].parent.mkdir()
+        paths[-1].symlink_to(bars)
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.install('--display-guard')
+        self.assertFalse(guard.exists())
+        self.assertFalse(paths[0].exists())
+        self.assertEqual(bars.read_text(),'local')
 
     def test_repeat_install_keeps_paused_jobs_and_migrates_enabled_timer(self):
         first = self.install()
