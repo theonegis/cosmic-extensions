@@ -6,6 +6,7 @@ use cosmic::{
     iced::{self, Alignment, Color, Length::Fill, Subscription, window},
     theme, widget as w,
 };
+use dam_greeter::power;
 use dam_greeter::view::{self, Visuals};
 use greetd_ipc::Request;
 use std::{env, fs, os::unix::net::UnixStream, path::PathBuf, sync::Arc};
@@ -27,7 +28,9 @@ enum Msg {
     Menu,
     Select(usize),
     Reply(Option<Outcome>),
+    Power(power::Event),
     Tick,
+    Refocus,
     Open(window::Id),
 }
 impl std::fmt::Debug for Msg {
@@ -46,6 +49,7 @@ struct Login {
     data: Vec<session::Session>,
     selected: usize,
     menu: bool,
+    power: power::Menu,
     visuals: Visuals,
 }
 
@@ -87,6 +91,11 @@ impl Login {
     }
     fn input(&self) -> Element<'_, Msg> {
         let c = self.visuals.colors;
+        if self.power.open() {
+            let prompt =
+                w::container(view::text(&self.prompt, 15., c.ink.scale_alpha(0.81))).width(Fill);
+            return self.visuals.field(prompt.into(), None);
+        }
         let style = move |_: &cosmic::Theme| w::text_input::Appearance {
             background: Color::TRANSPARENT.into(),
             border_radius: 0.into(),
@@ -116,6 +125,7 @@ impl Login {
         }
         if self.step != Step::Busy {
             entry = entry
+                .on_unfocus(Msg::Refocus)
                 .on_input(|s| Msg::Input(Zeroizing::new(s)))
                 .on_submit(|mut s| {
                     s.zeroize();
@@ -166,7 +176,7 @@ impl Login {
             .push(w::Space::new().width(Fill))
             .push(choices);
         w::container(row)
-            .padding([0, 28, 24, 24])
+            .padding([0, 76, 24, 24])
             .width(Fill)
             .height(Fill)
             .align_y(Alignment::End)
@@ -205,6 +215,7 @@ impl cosmic::Application for Login {
             name: name.clone(),
             selected: 0,
             menu: false,
+            power: power::Menu::default(),
             prompt: String::new(),
             notice: String::new(),
             entry: Zeroizing::default(),
@@ -219,16 +230,25 @@ impl cosmic::Application for Login {
         ])
     }
     fn view(&self) -> Element<'_, Msg> {
-        self.visuals.scene(
+        let scene = self.visuals.scene(
             if self.name.is_empty() {
                 "其他用户"
             } else {
                 &self.name
             },
-            Some(self.input()),
+            (!self.power.confirming()).then(|| self.input()),
             &self.notice,
-            Some(self.footer()),
-        )
+            (!self.power.confirming()).then(|| self.footer()),
+        );
+        if self.step == Step::Busy {
+            scene
+        } else {
+            self.power.overlay(scene, self.visuals.colors, Msg::Power)
+        }
+    }
+    fn on_escape(&mut self) -> Task<Msg> {
+        self.menu = false;
+        self.update(Msg::Power(power::Event::Dismiss))
     }
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
@@ -260,6 +280,19 @@ impl cosmic::Application for Login {
                 return w::text_input::focus("login".into());
             }
             _ if self.step == Step::Busy => (),
+            Msg::Power(e) => {
+                self.menu = false;
+                if matches!(e, power::Event::Toggle) {
+                    self.entry.zeroize()
+                }
+                let t = self.power.update(e).map(|e| Msg::Power(e).into());
+                if !self.power.open() {
+                    return Task::batch([t, w::text_input::focus("login".into())]);
+                }
+                return t;
+            }
+            _ if self.power.open() => (),
+            Msg::Refocus if !self.menu => return w::text_input::focus("login".into()),
             Msg::Input(s) => self.entry = s,
             Msg::Submit => {
                 let req = if self.step == Step::User {

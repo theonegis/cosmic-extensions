@@ -25,6 +25,7 @@ if [[ ${TEST_THEME:-light} != fallback ]]; then
     fi
 fi
 echo 'Luna' >"$HOME/user"
+export DBUS_SYSTEM_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS"
 python3 -B tests/mock.py & mock=$!
 trap 'kill "$mock" ${comp:-} 2>/dev/null || :' EXIT
 for _ in {1..60};do [[ -S "$GREETD_SOCK" ]] && break;sleep .05;done

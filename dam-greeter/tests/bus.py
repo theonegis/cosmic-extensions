@@ -22,16 +22,17 @@ def type_keys(*keys):
             xt.XTestFakeKeyEvent(display,key,down,24)
     x.XSync(display,0)
 
-bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
-name='org.freedesktop.login1'
-mgr='/org/freedesktop/login1'
+import power
+bus=power.register()
+name=power.name
+mgr=power.mgr
 session=mgr+'/session/test'
-bus.call_sync('org.freedesktop.DBus','/org/freedesktop/DBus','org.freedesktop.DBus','RequestName',
-              GLib.Variant('(su)',(name,0)),None,Gio.DBusCallFlags.NONE,1000,None)
 hints=[]
 pipes=[]
 def method(bus,sender,path,iface,member,args,call):
-    if member=='GetSession':
+    if member.startswith('Can') or member in power.actions:
+        power.respond(bus,sender,path,iface,member,args,call)
+    elif member=='GetSession':
         call.return_value(GLib.Variant('(o)',(session,)))
     elif member=='Inhibit':
         r,w=os.pipe2(os.O_NONBLOCK)
@@ -49,7 +50,7 @@ def prop(bus,sender,path,iface,prop_name):
     if prop_name=="Type":return GLib.Variant("s","wayland")
     if prop_name=="User":return GLib.Variant("(uo)",(os.getuid(),"/user"))
     return GLib.Variant('b',False)
-for path,iface,xml in [(mgr,'Manager','''
+for path,iface,xml in [(mgr,'Manager',power.xml+'''
     <property name="PreparingForSleep" type="b" access="read"/>
     <method name="GetSession"><arg type="s"/><arg type="o" direction="out"/></method>
     <method name="Inhibit"><arg type="s"/><arg type="s"/><arg type="s"/><arg type="s"/><arg type="h" direction="out"/></method>
@@ -103,6 +104,8 @@ try:
             second.terminate()
             second.wait(timeout=3)
     im=snap('locker')
+    power.exercise(xt,x,display,wait,snap,"lock")
+    assert hints==[True]
     assert sum(min(im.getpixel((x,y)))>225 for y in range(35,280) for x in range(440,840))>1600
     xt.XTestFakeMotionEvent(display,0,621,508,1)
     for down in [1,0]: xt.XTestFakeButtonEvent(display,1,down,40)

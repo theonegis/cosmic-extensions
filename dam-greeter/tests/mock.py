@@ -9,6 +9,16 @@ x.XOpenDisplay.restype=c_void_p
 d=c_void_p(x.XOpenDisplay(None))
 import socket,struct,json
 from PIL import ImageGrab
+import power
+from gi.repository import Gio, GLib
+bus=power.register()
+node=Gio.DBusNodeInfo.new_for_xml(f'<node><interface name="{power.name}.Manager">{power.xml}</interface></node>')
+bus.register_object(power.mgr,node.interfaces[0],power.respond,None,None)
+def wait(seconds):
+    until=time.monotonic()+seconds
+    while time.monotonic()<until:
+        GLib.MainContext.default().iteration(False)
+        time.sleep(.004)
 def snap(name):
     time.sleep(.6)
     image=ImageGrab.grab(xdisplay=os.environ["DISPLAY"])
@@ -56,6 +66,8 @@ x.XSetInputFocus(d,w,2,0)
 x.XSync(d,0)
 time.sleep(1.5)
 snap('greeter')
+if os.getenv("TEST_THEME")=="light":
+    power.exercise(t,x,d,wait,snap,"login")
 send()
 respond('post_auth_message_response',type='error',error_type='auth_error',description='Rejected')
 prompt('create_session')

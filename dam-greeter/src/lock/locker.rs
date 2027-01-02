@@ -14,7 +14,7 @@ use cosmic::{
         window::Id,
     },
 };
-use dam_greeter::view;
+use dam_greeter::{power, view};
 use std::{collections::HashMap, time::Duration};
 use wayland_client::protocol::wl_output::WlOutput;
 use zeroize::{Zeroize, Zeroizing};
@@ -29,6 +29,7 @@ pub(crate) enum Msg {
     Key(keyboard::Event),
     Reveal,
     Submit,
+    Power(power::Event),
     Tick,
     Hide(u64),
     Verified(u64, bool),
@@ -61,6 +62,7 @@ pub(crate) struct Locker {
     show: bool,
     activity: u64,
     epoch: u64,
+    power: power::Menu,
     name: String,
     visuals: view::Visuals,
 }
@@ -90,6 +92,7 @@ fn events(evt: iced::Event, _: iced::event::Status, _: Id) -> Option<Msg> {
 }
 impl Locker {
     fn clear(&mut self) {
+        self.power.close();
         self.secret.zeroize();
         self.error = false;
         self.show = false;
@@ -169,6 +172,7 @@ impl cosmic::Application for Locker {
                 show: false,
                 activity: 0,
                 epoch: 0,
+                power: power::Menu::default(),
                 name: user.name,
                 visuals: view::Visuals::new(
                     std::env::current_exe().unwrap().parent().unwrap(),
@@ -193,7 +197,7 @@ impl cosmic::Application for Locker {
     }
     fn view_window(&self, id: Id) -> Element<'_, Msg> {
         if self.phase == Phase::Locked && self.outputs.values().any(|v| *v == id) {
-            let field = self.show.then(|| {
+            let field = (self.show && !self.power.confirming()).then(|| {
                 let value = if self.busy {
                     "正在验证…".to_string()
                 } else if self.secret.is_empty() {
@@ -208,7 +212,7 @@ impl cosmic::Application for Locker {
                 self.visuals
                     .field(entry, (!self.busy && !self.sleeping).then_some(Msg::Submit))
             });
-            self.visuals.scene(
+            let scene = self.visuals.scene(
                 &self.name,
                 field,
                 if self.error {
@@ -217,7 +221,12 @@ impl cosmic::Application for Locker {
                     ""
                 },
                 None,
-            )
+            );
+            if self.show && !self.busy && !self.sleeping {
+                self.power.overlay(scene, self.visuals.colors, Msg::Power)
+            } else {
+                scene
+            }
         } else {
             self.view()
         }
@@ -291,6 +300,22 @@ impl cosmic::Application for Locker {
                 eprintln!("合成器拒绝或结束会话锁。");
                 std::process::exit(5)
             }
+            Msg::Power(event)
+                if self.phase == Phase::Locked && self.show && !self.busy && !self.sleeping =>
+            {
+                self.secret.zeroize();
+                self.error = false;
+                let task = self.power.update(event).map(|e| Msg::Power(e).into());
+                return Task::batch([task, self.reveal()]);
+            }
+            Msg::Key(keyboard::Event::KeyPressed {
+                key: Key::Named(Named::Escape),
+                ..
+            }) if self.power.open() => {
+                self.power.close();
+                return self.reveal();
+            }
+            Msg::Key(_) | Msg::Submit if self.power.open() => (),
             Msg::Key(keyboard::Event::KeyPressed {
                 key,
                 text,
