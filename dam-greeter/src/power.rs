@@ -16,6 +16,8 @@ pub enum Action {
     PowerOff,
 }
 impl Action {
+    const ALL: [Self; 3] = [Self::Suspend, Self::Reboot, Self::PowerOff];
+
     fn name(self) -> &'static str {
         match self {
             Self::Suspend => "挂起",
@@ -54,13 +56,13 @@ async fn available() -> Vec<Action> {
     let Ok(p) = manager().await else {
         return vec![];
     };
-    let mut found = vec![];
-    for action in [Action::Suspend, Action::Reboot, Action::PowerOff] {
-        if action.allowed(&p).await {
-            found.push(action)
-        }
-    }
-    found
+    let [suspend, reboot, off] = Action::ALL.map(|a| a.allowed(&p));
+    let (suspend, reboot, off) = tokio::join!(suspend, reboot, off);
+    Action::ALL
+        .into_iter()
+        .zip([suspend, reboot, off])
+        .filter_map(|(action, allowed)| allowed.then_some(action))
+        .collect()
 }
 async fn request(action: Action) -> bool {
     let Ok(p) = manager().await else { return false };
@@ -241,21 +243,31 @@ impl Menu {
             .push(visuals.popup(controls.into()));
         if self.open() {
             let mut list = w::column([]).spacing(6).align_x(Alignment::Center);
-            let option = |name: &str, e: Event, accent: bool| {
+            let option = |name: &str, e: Option<Event>, accent: bool| {
+                let ink = if e.is_none() {
+                    c.ink.scale_alpha(0.45)
+                } else if accent {
+                    c.mark
+                } else {
+                    c.ink
+                };
                 crate::view::option(
-                    w::container(text(name, 14., if accent { c.mark } else { c.ink }))
+                    w::container(text(name, 14., ink))
                         .center_x(138)
                         .center_y(36)
                         .into(),
-                    Some(map(e)),
+                    e.map(map),
                     c,
                     accent,
                 )
             };
             match &self.state {
-                State::List(items) if !items.is_empty() => {
-                    for &a in items {
-                        list = list.push(option(a.name(), Event::Select(a), false));
+                State::Loading | State::List(_) => {
+                    for a in Action::ALL {
+                        let enabled =
+                            matches!(&self.state, State::List(items) if items.contains(&a));
+                        list =
+                            list.push(option(a.name(), enabled.then_some(Event::Select(a)), false));
                     }
                 }
                 State::Confirm(a) => {
@@ -263,21 +275,12 @@ impl Menu {
                         .push(text(format!("确认{}？", a.name()), 17., c.ink))
                         .push(text("未保存的内容可能丢失", 14., c.ink))
                         .push(w::Space::new().height(4))
-                        .push(option(a.name(), Event::Confirm(*a), true))
-                        .push(option("取消", Event::Dismiss, false));
+                        .push(option(a.name(), Some(Event::Confirm(*a)), true))
+                        .push(option("取消", Some(Event::Dismiss), false));
                 }
-                _ => {
-                    list = list.push(text(
-                        match self.state {
-                            State::Loading => "正在检查权限…",
-                            State::Pending => "正在请求…",
-                            State::Failed => "操作未获允许或失败",
-                            _ => "暂无可用操作",
-                        },
-                        14.,
-                        c.ink,
-                    ))
-                }
+                State::Pending => list = list.push(text("正在请求…", 14., c.ink)),
+                State::Failed => list = list.push(text("操作未获允许或失败", 14., c.ink)),
+                State::Closed => unreachable!(),
             }
             let panel = visuals.popup(
                 w::container(list)
@@ -290,7 +293,7 @@ impl Menu {
                     .push(w::container(panel).center_x(Fill).center_y(Fill))
                     .into();
             }
-            column = column.push(panel);
+            column = column.push(iw::opaque(panel));
         }
         layers
             .push(
@@ -309,8 +312,7 @@ mod tests {
     use super::*;
     #[test]
     fn compact_menu_labels() {
-        let actions = [Action::Suspend, Action::Reboot, Action::PowerOff];
-        assert_eq!(actions.map(|a| a.name()), ["挂起", "重启", "关机"]);
+        assert_eq!(Action::ALL.map(|a| a.name()), ["挂起", "重启", "关机"]);
     }
 
     #[test]
@@ -321,6 +323,10 @@ mod tests {
         let _ = menu.update(Event::Toggle);
         let _ = menu.update(Event::Loaded(0, vec![Action::PowerOff]));
         assert!(matches!(menu.state, State::Loading));
+        for a in Action::ALL {
+            let _ = menu.update(Event::Select(a));
+            assert!(matches!(menu.state, State::Loading));
+        }
         let _ = menu.update(Event::Loaded(1, vec![Action::Reboot]));
         let _ = menu.update(Event::Select(Action::Suspend));
         let _ = menu.update(Event::Confirm(Action::Reboot));

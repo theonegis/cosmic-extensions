@@ -62,7 +62,7 @@ def exercise(xt, x, display, wait, snap, mode):
         assert not calls
     toggle=(1233,43)
     click(*toggle)
-    snap("power-"+mode)
+    enabled=snap("power-"+mode)
     click(1160,144)
     snap("confirm-"+mode)
     assert not calls
@@ -89,8 +89,17 @@ def exercise(xt, x, display, wait, snap, mode):
     click(300,300)
     permissions.update(Reboot="no",PowerOff="inhibited")
     click(*toggle)
-    click(1160,186)
+    disabled=snap("disabled-"+mode)
+    for y in (102,144,186):
+        # The same three labels remain visible, with lower contrast.
+        def contrast(image):
+            low, high=image.crop((1152,y-9,1190,y+9)).convert("L").getextrema()
+            return high-low
+        assert 20 < contrast(disabled) < .75*contrast(enabled), (mode,y)
+        click(1160,y)
     assert len(calls)==3
+    # A disabled click must not propagate to the backdrop and dismiss the panel.
+    assert snap("still-disabled-"+mode).crop((1110,90,1220,199)).tobytes()==disabled.crop((1110,90,1220,199)).tobytes()
     click(300,300)
     click(300,300)  # blank background must not prevent subsequent keyboard entry
     snap("closed-"+mode)
