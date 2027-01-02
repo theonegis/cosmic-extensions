@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Sample only the greeter's wallpaper, never the desktop or the input field.
-use crate::{avatar, theme::Colors};
+use crate::theme::Colors;
 use cosmic::{
     Element, Renderer, Theme,
     iced::{
@@ -52,7 +52,19 @@ impl Frost {
             return handle.clone();
         }
         let tile = img.crop_imm(x, y, width, height);
-        let handle = avatar::handle(tile.resize(256, 256, image::imageops::FilterType::Triangle));
+        let mut pixels = tile
+            .resize(256, 256, image::imageops::FilterType::Triangle)
+            .into_rgba8();
+        // The source sits below the screen shade. Keep the grain fixed between redraws.
+        let mut seed = 1u32;
+        for pixel in pixels.pixels_mut() {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            let grain = (seed >> 29) as i16 - 3;
+            for channel in &mut pixel.0[..3] {
+                *channel = (i16::from(*channel) * 3 / 4 + grain).max(0) as u8;
+            }
+        }
+        let handle = texture::Handle::from_rgba(pixels.width(), pixels.height(), pixels.into_raw());
         // Keep the status strip and its menu cached together, even on two outputs.
         if tiles.len() >= 4 {
             tiles.remove(0);

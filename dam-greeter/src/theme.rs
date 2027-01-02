@@ -97,7 +97,8 @@ impl Colors {
             tint.r = lift(tint.r);
             tint.g = lift(tint.g);
             tint.b = lift(tint.b);
-            tint.a = 0.84;
+            // Preserve the TopBar's wallpaper tint with a legible gray floor.
+            tint.a = 0.58;
         } else {
             tint.a = 0.86;
         }
@@ -136,7 +137,7 @@ mod tests {
             let tint = colors.panel_tint();
             let bg = tint.r * 255. * tint.a + wall * (1. - tint.a);
             if mode == 0 {
-                assert!(bg > 185.);
+                assert!((128. ..=150.).contains(&bg));
             }
             // The pressed row blends the foreground over the background.
             let value = (bg * (1. - PRESSED_ALPHA) + wall * PRESSED_ALPHA).round() as u8;
