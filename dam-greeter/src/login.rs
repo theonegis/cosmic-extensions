@@ -141,53 +141,40 @@ impl Login {
     fn footer(&self) -> Element<'_, Msg> {
         let c = self.visuals.colors;
         let enabled = self.step != Step::Busy;
-        let item = |s: String, msg: Option<Msg>, selected: bool| {
-            view::button(
-                w::container(view::text(s, 14., if selected { c.mark } else { c.ink }))
-                    .padding([0, 14])
-                    .center_y(38)
-                    .into(),
-                msg,
-                c,
-                selected,
-            )
-        };
-        let mut choices = w::column([]).spacing(5).align_x(Alignment::End);
+        let mut choices = w::column([])
+            .spacing(view::MENU_GAP)
+            .align_x(Alignment::End);
         if self.menu {
-            let mut sessions = w::column([]).spacing(5);
-            for (i, s) in self.data.iter().enumerate() {
-                let selected = i == self.selected;
-                sessions = sessions.push(view::option(
-                    w::container(view::text(
-                        s.name.clone(),
-                        14.,
-                        if selected { c.mark } else { c.ink },
-                    ))
-                    .padding([0, 14])
-                    .center_y(38)
-                    .into(),
-                    Some(Msg::Select(i)),
-                    c,
-                    selected,
-                ))
-            }
-            choices = choices.push(
-                self.visuals
-                    .popup(w::container(sessions).padding(10).into()),
-            );
+            choices = choices.push(self.visuals.menu(self.data.iter().enumerate().map(
+                |(i, s)| {
+                    (
+                        s.name.as_str(),
+                        enabled.then_some(Msg::Select(i)),
+                        i == self.selected,
+                    )
+                },
+            )));
         }
-        choices = choices.push(item(
-            format!("{}  ⌄", self.data[self.selected].name),
+        let label = view::menu_label(
+            &self.data[self.selected].name,
+            c.ink,
+            view::MenuMark::Disclosure(self.menu),
+        );
+        choices = choices.push(self.visuals.popup(view::option(
+            label,
             enabled.then_some(Msg::Menu),
-            false,
-        ));
+            c,
+        )));
+        let switch = w::container(view::text("切换用户", 14., c.ink))
+            .padding([0, 14])
+            .center_y(38);
         let row = w::row([])
             .align_y(Alignment::End)
-            .push(item(
-                "切换用户".into(),
+            .push(self.visuals.popup(view::option(
+                switch.into(),
                 (enabled && self.step != Step::User).then_some(Msg::Switch),
-                false,
-            ))
+                c,
+            )))
             .push(w::Space::new().width(Fill))
             .push(choices);
         w::container(row)

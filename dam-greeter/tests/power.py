@@ -110,6 +110,15 @@ def check_popup(image, name, dark=False):
     """Check rendered label contrast, including backend quad/image ordering."""
     if name.startswith('power-'):
         rows = [(1171, y, 60) for y in (102, 144, 186)]
+    elif name.startswith('sessions-'):
+        # The active session has a check in the left gutter, never an accent pill.
+        # More than one installed desktop can move the first row up by 42px each.
+        def checked(y):
+            lo,hi=image.crop((1106,y-8,1122,y+8)).convert("L").getextrema()
+            return hi-lo > 85
+        y=next((cy for cy in range(698,80,-42) if checked(cy)),None)
+        assert y is not None, (name,"missing active session mark")
+        rows=[(1171,y,70),(1171,757,42)]
     elif name.startswith('confirm-'):
         rows = [(640, y, 78) for y in (339, 367, 453)]
     else:

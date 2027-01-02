@@ -60,15 +60,68 @@ fn label<'a, M: 'a>(s: String, size: f32, height: f32) -> Element<'a, M> {
     .into()
 }
 
+pub const MENU_GAP: u16 = 10;
+const MENU_PADDING: u16 = 12;
+const ROW_WIDTH: u16 = 138;
+const ROW_HEIGHT: u16 = 36;
+
+pub(crate) fn icon<'a, M: 'a>(paths: &str, ink: Color, size: u16) -> Element<'a, M> {
+    let ink = if ink == Color::BLACK {
+        "black"
+    } else {
+        "white"
+    };
+    let svg = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g stroke="{ink}" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{paths}</g></svg>"#
+    );
+    w::icon(w::icon::from_svg_bytes(svg.into_bytes()))
+        .size(size)
+        .into()
+}
+
+pub enum MenuMark {
+    None,
+    Check,
+    Disclosure(bool),
+}
+
+pub fn menu_label<'a, M: 'a>(name: &str, ink: Color, mark: MenuMark) -> Element<'a, M> {
+    let (width, height) = match mark {
+        MenuMark::Disclosure(_) => (ROW_WIDTH + 2 * MENU_PADDING, 38),
+        _ => (ROW_WIDTH, ROW_HEIGHT),
+    };
+    // Equal gutters keep the label centered. Shrink height leaves the minimum
+    // width spacer in the layout and allows longer session names to grow.
+    let side = 24;
+    let label = w::column([])
+        .align_x(Alignment::Center)
+        .push(w::Space::new().width(width - 2 * side))
+        .push(text(name, 14., ink));
+    let blank = || w::Space::new().width(side).into();
+    let gutter = |path| w::container(icon(path, ink, 16)).center_x(side).into();
+    let (left, right): (Element<'a, M>, Element<'a, M>) = match mark {
+        MenuMark::None => (blank(), blank()),
+        MenuMark::Check => (gutter(r#"<path d="m4 12 5 5L20 6"/>"#), blank()),
+        MenuMark::Disclosure(open) => (
+            blank(),
+            gutter(if open {
+                r#"<path d="m6 15 6-6 6 6"/>"#
+            } else {
+                r#"<path d="m6 9 6 6 6-6"/>"#
+            }),
+        ),
+    };
+    w::row([left, label.into(), right])
+        .align_y(Alignment::Center)
+        .height(height)
+        .into()
+}
+
 pub fn option<'a, M: Clone + 'a>(
     content: Element<'a, M>,
     msg: Option<M>,
     colors: Colors,
-    selected: bool,
 ) -> Element<'a, M> {
-    if selected {
-        return button(content, msg, colors, true);
-    }
     iw::button(content)
         .padding(0)
         .class(theme::iced::Button::Custom(Box::new(move |_, status| {
@@ -91,11 +144,10 @@ pub fn option<'a, M: Clone + 'a>(
         .on_press_maybe(msg)
         .into()
 }
-pub fn button<'a, M: Clone + 'a>(
+pub(crate) fn primary<'a, M: Clone + 'a>(
     content: Element<'a, M>,
     msg: Option<M>,
     colors: Colors,
-    accent: bool,
 ) -> Element<'a, M> {
     iw::button(content)
         .padding(0)
@@ -104,16 +156,12 @@ pub fn button<'a, M: Clone + 'a>(
                 status,
                 iw::button::Status::Hovered | iw::button::Status::Pressed
             );
-            let mut bg = if accent { colors.accent } else { colors.glass };
-            if hover {
-                bg.a = 1.;
-            }
             iw::button::Style {
-                background: Some(bg.into()),
-                text_color: if accent { colors.mark } else { colors.ink },
+                background: Some(colors.accent.into()),
+                text_color: colors.mark,
                 border: Border {
                     radius: 22.into(),
-                    width: if hover && accent { 2. } else { 0. },
+                    width: if hover { 2. } else { 0. },
                     color: colors.mark.scale_alpha(0.35),
                 },
                 border_radius: 22.into(),
@@ -141,6 +189,27 @@ impl Visuals {
     pub fn popup<'a, M: 'a>(&'a self, content: Element<'a, M>) -> Element<'a, M> {
         crate::glass::Panel(self.frost.as_ref(), self.colors).behind(content)
     }
+    pub fn menu<'a, 's, M: Clone + 'a>(
+        &'a self,
+        items: impl IntoIterator<Item = (&'s str, Option<M>, bool)>,
+    ) -> Element<'a, M> {
+        let mut rows = w::column([]).spacing(6).align_x(Alignment::Center);
+        for (name, msg, selected) in items {
+            let mark = if selected {
+                MenuMark::Check
+            } else {
+                MenuMark::None
+            };
+            let ink = self
+                .colors
+                .ink
+                .scale_alpha(if msg.is_some() { 1. } else { 0.45 });
+            let label = menu_label(name, ink, mark);
+            rows = rows.push(option(label, msg, self.colors));
+        }
+        iw::opaque(self.popup(w::container(rows).padding(MENU_PADDING).into()))
+    }
+
     pub fn account(&mut self, user: &str) {
         self.avatar = avatar::portrait(user);
     }
@@ -150,14 +219,13 @@ impl Visuals {
         submit: Option<M>,
     ) -> Element<'a, M> {
         let c = self.colors;
-        let arrow = button(
+        let arrow = primary(
             w::container(text("→", 20., c.mark))
                 .center_x(32)
                 .center_y(32)
                 .into(),
             submit,
             c,
-            true,
         );
         let row = w::row([entry, arrow]).spacing(6).align_y(Alignment::Center);
         w::container(row)

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Shared controls. Ask login1 as the current account, without elevation or
 //! inhibitor overrides. Never cache permissions between menu openings.
-use crate::view::{Visuals, text};
+use crate::view::{self, Visuals, text};
 use cosmic::{
     Element,
     iced::{Alignment, Color, Length::Fill, Task, widget as iw},
@@ -172,17 +172,7 @@ impl Menu {
             .on_release(map(Event::Dismiss));
             layers = layers.push(area);
         }
-        let icon = |paths: &str| {
-            let ink = if c.ink == Color::BLACK {
-                "black"
-            } else {
-                "white"
-            };
-            let svg = format!(
-                r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g stroke="{ink}" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{paths}</g></svg>"#
-            );
-            w::icon(w::icon::from_svg_bytes(svg.into_bytes())).size(19)
-        };
+        let icon = |paths: &str| view::icon::<M>(paths, c.ink, 19);
         let square = |item: Element<'a, M>| w::container(item).center_x(38).center_y(38);
         let wifi = icon(if self.status.wired {
             r#"<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/>"#
@@ -229,71 +219,52 @@ impl Menu {
                     }))
                     .into(),
             ))
-            .push(square(wifi.into()))
-            .push(square(battery.into()))
-            .push(crate::view::option(
-                square(shutdown.into()).into(),
+            .push(square(wifi))
+            .push(square(battery))
+            .push(view::option(
+                square(shutdown).into(),
                 Some(map(Event::Toggle)),
                 c,
-                false,
             ));
         let mut column = w::column([])
             .align_x(Alignment::End)
-            .spacing(10)
+            .spacing(view::MENU_GAP)
             .push(visuals.popup(controls.into()));
-        if self.open() {
-            let mut list = w::column([]).spacing(6).align_x(Alignment::Center);
-            let option = |name: &str, e: Option<Event>, accent: bool| {
-                let ink = if e.is_none() {
-                    c.ink.scale_alpha(0.45)
-                } else if accent {
-                    c.mark
-                } else {
-                    c.ink
-                };
-                crate::view::option(
-                    w::container(text(name, 14., ink))
-                        .center_x(138)
-                        .center_y(36)
-                        .into(),
-                    e.map(map),
-                    c,
-                    accent,
-                )
-            };
-            match &self.state {
-                State::Loading | State::List(_) => {
-                    for a in Action::ALL {
-                        let enabled =
-                            matches!(&self.state, State::List(items) if items.contains(&a));
-                        list =
-                            list.push(option(a.name(), enabled.then_some(Event::Select(a)), false));
-                    }
-                }
-                State::Confirm(a) => {
-                    list = list
-                        .push(text(format!("确认{}？", a.name()), 17., c.ink))
-                        .push(text("未保存的内容可能丢失", 14., c.ink))
-                        .push(w::Space::new().height(4))
-                        .push(option(a.name(), Some(Event::Confirm(*a)), true))
-                        .push(option("取消", Some(Event::Dismiss), false));
-                }
-                State::Pending => list = list.push(text("正在请求…", 14., c.ink)),
-                State::Failed => list = list.push(text("操作未获允许或失败", 14., c.ink)),
-                State::Closed => unreachable!(),
+        match &self.state {
+            State::Loading | State::List(_) => {
+                column = column.push(visuals.menu(Action::ALL.map(|a| {
+                    let enabled = matches!(&self.state, State::List(items) if items.contains(&a));
+                    (a.name(), enabled.then(|| map(Event::Select(a))), false)
+                })));
             }
-            let panel = visuals.popup(
-                w::container(list)
-                    .padding(if self.confirming() { 24 } else { 12 })
-                    .into(),
-            );
-            if self.confirming() {
+            State::Confirm(a) => {
+                let confirm = view::menu_label(a.name(), c.mark, view::MenuMark::None);
+                let cancel = view::menu_label("取消", c.ink, view::MenuMark::None);
+                let list = w::column([])
+                    .spacing(6)
+                    .align_x(Alignment::Center)
+                    .push(text(format!("确认{}？", a.name()), 17., c.ink))
+                    .push(text("未保存的内容可能丢失", 14., c.ink))
+                    .push(w::Space::new().height(4))
+                    .push(view::primary(confirm, Some(map(Event::Confirm(*a))), c))
+                    .push(view::option(cancel, Some(map(Event::Dismiss)), c));
+                let panel = visuals.popup(w::container(list).padding(24).into());
                 // Keep confirmation away from the menu to reject accidental double clicks.
                 return layers
                     .push(w::container(panel).center_x(Fill).center_y(Fill))
                     .into();
             }
-            column = column.push(iw::opaque(panel));
+            State::Pending | State::Failed => {
+                let status = if matches!(self.state, State::Pending) {
+                    "正在请求…"
+                } else {
+                    "操作未获允许或失败"
+                };
+                column = column.push(iw::opaque(
+                    visuals.popup(w::container(text(status, 14., c.ink)).padding(12).into()),
+                ));
+            }
+            State::Closed => {}
         }
         layers
             .push(
