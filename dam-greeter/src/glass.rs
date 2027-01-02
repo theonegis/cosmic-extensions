@@ -91,7 +91,7 @@ impl<M> Widget<M, Theme, Renderer> for Panel<'_> {
         let bounds = layout.bounds();
         let c = self.1;
         let radius = 20.into();
-        let mut base = c.glass;
+        let mut base = c.panel_tint();
         base.a = 1.;
         r.fill_quad(
             renderer::Quad {

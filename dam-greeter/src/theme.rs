@@ -92,7 +92,15 @@ pub(crate) const PRESSED_ALPHA: f32 = 0.09;
 impl Colors {
     pub(crate) fn panel_tint(self) -> Color {
         let mut tint = self.glass;
-        tint.a = if self.ink == Color::BLACK { 0.73 } else { 0.86 };
+        if self.ink == Color::BLACK {
+            let lift = |v: f32| v + (1. - v) * 0.5;
+            tint.r = lift(tint.r);
+            tint.g = lift(tint.g);
+            tint.b = lift(tint.b);
+            tint.a = 0.84;
+        } else {
+            tint.a = 0.86;
+        }
         tint
     }
 }
@@ -125,8 +133,11 @@ mod tests {
         for (mode, base, wall) in [(0, 192, 0.), (1, 64, 255.)] {
             std::fs::write(&path, [mode, 0, 0, 0, base, base, base]).unwrap();
             let colors = style(&path);
-            let alpha = colors.panel_tint().a;
-            let bg = base as f32 * alpha + wall * (1. - alpha);
+            let tint = colors.panel_tint();
+            let bg = tint.r * 255. * tint.a + wall * (1. - tint.a);
+            if mode == 0 {
+                assert!(bg > 185.);
+            }
             // The pressed row blends the foreground over the background.
             let value = (bg * (1. - PRESSED_ALPHA) + wall * PRESSED_ALPHA).round() as u8;
             let y = luminance([value; 3]) + 0.05;

@@ -91,6 +91,8 @@ def check_popup(image, name, dark=False):
 
     for x, y, offset in rows:
         edges = [luminance(x + dx, y) for dx in (-offset, offset)]
+        if not dark:
+            assert min(edges) > .55, (name, y, edges)
         label = [luminance(i, j) for i in range(x-10, x+10) for j in range(y-6, y+6)]
         hi, lo = (max(label), max(edges)) if dark else (min(edges), min(label))
         assert (hi + .05) / (lo + .05) >= 4.5, (name, y, hi, lo)
