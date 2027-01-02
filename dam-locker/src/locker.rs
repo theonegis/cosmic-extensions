@@ -1,0 +1,328 @@
+// SPDX-License-Identifier: GPL-3.0-only
+use crate::{auth, session, view};
+use cosmic::{
+    Element,
+    app::{Core, Settings, Task},
+    iced::{
+        self, Subscription,
+        event::{
+            PlatformSpecific,
+            wayland::{Event as Wayland, OutputEvent, SessionLockEvent as Lock},
+        },
+        keyboard::{self, Key, key::Named},
+        platform_specific::shell::commands::session_lock as protocol,
+        window::Id,
+    },
+};
+use std::{collections::HashMap, time::Duration};
+use wayland_client::protocol::wl_output::WlOutput;
+use zeroize::{Zeroize, Zeroizing};
+
+#[derive(Clone)]
+pub(crate) enum Msg {
+    Ready(session::Reports),
+    Lock,
+    Sleep(bool),
+    Disconnected,
+    Wayland(Wayland),
+    Key(keyboard::Event),
+    Reveal,
+    Submit,
+    Tick,
+    Hide(u64),
+    Verified(u64, bool),
+}
+// Do not expose typed characters to tracing.
+impl std::fmt::Debug for Msg {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("LockerEvent")
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Phase {
+    Idle,
+    Requesting,
+    AwaitAck,
+    Locked,
+    Releasing,
+}
+pub(crate) struct Locker {
+    core: Core,
+    outputs: HashMap<WlOutput, Id>,
+    report: Option<session::Reports>,
+    phase: Phase,
+    sleeping: bool,
+    relock: bool,
+    pub(crate) busy: bool,
+    pub(crate) secret: Zeroizing<String>,
+    pub(crate) error: bool,
+    pub(crate) show: bool,
+    activity: u64,
+    epoch: u64,
+    visuals: view::Visuals,
+}
+
+pub(crate) fn run(user: auth::User) -> iced::Result {
+    cosmic::app::run::<Locker>(
+        Settings::default()
+            .no_main_window(true)
+            .exit_on_close(false)
+            .antialiasing(true)
+            .debug(false),
+        user,
+    )
+}
+fn minutes() -> impl iced::futures::Stream<Item = Msg> {
+    iced::futures::stream::unfold((), |_| async {
+        let ms = 60_000 - chrono::Local::now().timestamp_millis().rem_euclid(60_000);
+        tokio::time::sleep(Duration::from_millis(ms as u64)).await;
+        Some((Msg::Tick, ()))
+    })
+}
+
+fn events(evt: iced::Event, _: iced::event::Status, _: Id) -> Option<Msg> {
+    match evt {
+        iced::Event::PlatformSpecific(PlatformSpecific::Wayland(
+            e @ (Wayland::Output(..) | Wayland::SessionLock(_)),
+        )) => Some(Msg::Wayland(e)),
+        iced::Event::Keyboard(k @ keyboard::Event::KeyPressed { .. }) => Some(Msg::Key(k)),
+        iced::Event::Mouse(
+            iced::mouse::Event::CursorMoved { .. } | iced::mouse::Event::ButtonPressed(_),
+        )
+        | iced::Event::Touch(_) => Some(Msg::Reveal),
+        _ => None,
+    }
+}
+impl Locker {
+    fn clear(&mut self) {
+        self.secret.zeroize();
+        self.error = false;
+        self.show = false;
+        self.epoch = self.epoch.wrapping_add(1);
+    }
+    fn request(&mut self) -> Task<Msg> {
+        self.clear();
+        match self.phase {
+            Phase::Idle => {
+                self.phase = Phase::Requesting;
+                return protocol::lock();
+            }
+            Phase::Releasing => self.relock = true,
+            _ => (),
+        }
+        Task::none()
+    }
+    fn report(&self, value: bool) {
+        if let Some(tx) = &self.report {
+            let _ = tx.send(value);
+        }
+    }
+    fn reveal(&mut self) -> Task<Msg> {
+        self.show = true;
+        self.activity += 1;
+        let id = self.activity;
+        Task::perform(
+            async { tokio::time::sleep(Duration::from_secs(15)).await },
+            move |_| Msg::Hide(id).into(),
+        )
+    }
+    fn submit(&mut self) -> Task<Msg> {
+        if self.busy || self.sleeping || self.secret.is_empty() || self.phase != Phase::Locked {
+            return Task::none();
+        }
+        self.busy = true;
+        let secret =
+            std::mem::replace(&mut self.secret, Zeroizing::new(String::with_capacity(512)));
+        let epoch = self.epoch;
+        Task::perform(
+            async move {
+                let ok = tokio::task::spawn_blocking(move || auth::verify(secret))
+                    .await
+                    .unwrap_or(false);
+                if !ok {
+                    tokio::time::sleep(Duration::from_millis(900)).await
+                }
+                ok
+            },
+            move |ok| Msg::Verified(epoch, ok).into(),
+        )
+    }
+}
+impl cosmic::Application for Locker {
+    type Executor = cosmic::SingleThreadExecutor;
+    type Message = Msg;
+    type Flags = auth::User;
+    const APP_ID: &'static str = "local.dam.Locker";
+    fn core(&self) -> &Core {
+        &self.core
+    }
+    fn core_mut(&mut self) -> &mut Core {
+        &mut self.core
+    }
+    fn init(core: Core, user: auth::User) -> (Self, Task<Msg>) {
+        (
+            Self {
+                core,
+                outputs: HashMap::new(),
+                report: None,
+                phase: Phase::Idle,
+                sleeping: false,
+                relock: false,
+                busy: false,
+                secret: Zeroizing::new(String::with_capacity(512)),
+                error: false,
+                show: false,
+                activity: 0,
+                epoch: 0,
+                visuals: view::Visuals::new(user),
+            },
+            Task::none(),
+        )
+    }
+    fn subscription(&self) -> Subscription<Msg> {
+        let mut subs = vec![
+            Subscription::run(session::events),
+            iced::event::listen_raw(events),
+        ];
+        if self.phase == Phase::Locked {
+            subs.push(Subscription::run(minutes))
+        }
+        Subscription::batch(subs)
+    }
+    fn view(&self) -> Element<'_, Msg> {
+        cosmic::widget::Space::new().into()
+    }
+    fn view_window(&self, id: Id) -> Element<'_, Msg> {
+        if self.phase == Phase::Locked && self.outputs.values().any(|v| *v == id) {
+            self.visuals.render(self)
+        } else {
+            self.view()
+        }
+    }
+    fn update(&mut self, m: Msg) -> Task<Msg> {
+        match m {
+            Msg::Ready(tx) => self.report = Some(tx),
+            Msg::Disconnected => {
+                self.report = None;
+                if self.phase == Phase::Idle {
+                    std::process::exit(4)
+                } else {
+                    self.clear()
+                }
+            }
+            Msg::Lock => return self.request(),
+            Msg::Sleep(s) => {
+                self.sleeping = s;
+                if s {
+                    return self.request();
+                } else if self.phase == Phase::Locked {
+                    return self.reveal();
+                }
+            }
+            Msg::Wayland(Wayland::Output(OutputEvent::Created(_), output)) => {
+                if !self.outputs.contains_key(&output) {
+                    let id = Id::unique();
+                    self.outputs.insert(output.clone(), id);
+                    if matches!(self.phase, Phase::Locked | Phase::AwaitAck) {
+                        return protocol::get_lock_surface(id, output);
+                    }
+                }
+            }
+            Msg::Wayland(Wayland::Output(OutputEvent::Removed, output)) => {
+                if let Some(id) = self.outputs.remove(&output)
+                    && matches!(self.phase, Phase::Locked | Phase::AwaitAck)
+                {
+                    self.clear();
+                    return protocol::destroy_lock_surface(id);
+                }
+            }
+            Msg::Wayland(Wayland::SessionLock(Lock::Locked)) if self.phase == Phase::Requesting => {
+                self.phase = Phase::AwaitAck;
+                // Pinned iced emits Locked once on request and again for the compositor acknowledgement.
+                let mut tasks = vec![];
+                for (output, id) in &mut self.outputs {
+                    *id = Id::unique();
+                    tasks.push(protocol::get_lock_surface(*id, output.clone()))
+                }
+                return Task::batch(tasks);
+            }
+            Msg::Wayland(Wayland::SessionLock(Lock::Locked)) if self.phase == Phase::AwaitAck => {
+                self.phase = Phase::Locked;
+                self.report(true);
+                return self.reveal();
+            }
+            Msg::Wayland(Wayland::SessionLock(Lock::Unlocked))
+                if self.phase == Phase::Releasing =>
+            {
+                self.phase = Phase::Idle;
+                self.clear();
+                if std::mem::take(&mut self.relock) || self.sleeping {
+                    return self.request();
+                }
+                self.report(false);
+                if self.report.is_none() {
+                    std::process::exit(4)
+                }
+            }
+            Msg::Wayland(Wayland::SessionLock(Lock::Finished | Lock::NotSupported)) => {
+                eprintln!("合成器拒绝或结束会话锁。");
+                std::process::exit(5)
+            }
+            Msg::Key(keyboard::Event::KeyPressed {
+                key,
+                text,
+                modifiers,
+                repeat,
+                ..
+            }) if self.phase == Phase::Locked && !self.busy && !self.sleeping => {
+                self.error = false;
+                match key {
+                    Key::Named(Named::Enter) if !repeat && !self.secret.is_empty() => {
+                        return self.submit();
+                    }
+                    Key::Named(Named::Backspace) => {
+                        self.secret.pop();
+                    }
+                    Key::Named(Named::Escape) => {
+                        self.clear();
+                        return Task::none();
+                    }
+                    _ if !modifiers.control() && !modifiers.logo() => {
+                        if let Some(chars) = text
+                            && !chars.chars().any(char::is_control)
+                            && self.secret.len() + chars.len() < 512
+                        {
+                            self.secret.push_str(&chars)
+                        }
+                    }
+                    _ => (),
+                }
+                return self.reveal();
+            }
+            Msg::Submit => return self.submit(),
+            Msg::Verified(epoch, ok) if self.busy => {
+                self.busy = false;
+                if epoch == self.epoch && self.phase == Phase::Locked && !self.sleeping {
+                    if ok {
+                        self.phase = Phase::Releasing;
+                        self.clear();
+                        return protocol::unlock().chain(Task::batch(
+                            self.outputs
+                                .values()
+                                .map(|id| protocol::destroy_lock_surface(*id)),
+                        ));
+                    }
+                    self.error = true;
+                    return self.reveal();
+                }
+            }
+            Msg::Hide(id) if self.activity == id && !self.busy => self.clear(),
+            Msg::Reveal if self.phase == Phase::Locked && !self.show && !self.sleeping => {
+                return self.reveal();
+            }
+            _ => (),
+        }
+        Task::none()
+    }
+}

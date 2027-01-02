@@ -10,6 +10,8 @@
 
 [DAM Greeter](dam-greeter/) 是可选的独立 Rust + GTK 4 登录前端。沿用 greetd 和系统认证，保留磨砂壁纸，跟随默认用户的明暗模式、强调色和背景色，显示时间和系统账户头像，切换用户时同步更新头像，右下角选择 Wayland 桌面。锁屏保留原版。
 
+[DAM Locker](dam-locker/) 是使用 Rust 和 libcosmic 开发的独立会话锁屏原型。当前仅供隔离测试，保留系统锁屏、休眠行为和 `Super+L`。
+
 DAM 通过 input-remapper 将 `Super+C`、`Super+V` 分别映射为 `Ctrl+Shift+C`、`Ctrl+Shift+V`，具体操作取决于当前应用。
 
 `Super+F` 切换当前窗口全屏。DAM 把进入全屏的窗口送到同屏独立工作区，应用自行全屏也适用。退出后优先返回仍可用的原工作区，并恢复进入全屏前的最大化状态。
