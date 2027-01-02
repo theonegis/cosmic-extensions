@@ -4,7 +4,7 @@ import os
 import subprocess
 import time
 from pathlib import Path
-from PIL import ImageGrab
+from PIL import ImageGrab, ImageChops
 
 home=Path.home()
 assert home.parent==Path('/tmp') and home.name.startswith('dam-button-test-')
@@ -54,3 +54,21 @@ restored=snap()
 assert restored.getpixel((right-80,top+10))[0]>im.getpixel((right-80,top+10))[0]+4
 assert restored.getpixel((right-110,top+21))[0]<140
 print('Passed: capture, three independent hover regions and live disable')
+
+# A GTK context menu can overlap the parent focus ring. Count only new pixels.
+point(640,430)
+before=snap()
+for down in (1,0):
+    xt.XTestFakeButtonEvent(d,3,down,40)
+x11.XSync(d,0)
+time.sleep(.55)
+menu=snap()
+box=(400,220,880,680)
+assert ImageChops.difference(before.crop(box),menu.crop(box)).convert("L").getbbox()
+def accent(im):
+    return {(x,y) for y in range(box[1],box[3]) for x in range(box[0],box[2])
+            if (rgb:=im.getpixel((x,y)))[1]-rgb[0]>86 and rgb[1]>180}
+added=accent(menu)-accent(before)
+print('additional menu focus pixels',len(added))
+assert "100% alpha=false blur=true" in (home/"trace").read_text()
+assert not added

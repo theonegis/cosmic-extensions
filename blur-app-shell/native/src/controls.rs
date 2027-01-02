@@ -52,7 +52,6 @@ impl HitBox {
 #[derive(Default)]
 struct Window {
     top: u32,
-    modal: bool,
     scale: u32,
     viewport: Option<(u32, u32)>,
     transformed: bool,
@@ -117,12 +116,7 @@ impl Controls {
         let Some(win) = windows.get(&id) else {
             return false;
         };
-        self.windows.contains_key(&id)
-            && win.app == key(&cal.app_id)
-            && !win.startup.parent
-            && !win.startup.splash()
-            && !self.windows[&id].modal
-            && (win.startup.max == (0, 0) || win.startup.max != win.startup.min)
+        self.windows.contains_key(&id) && win.app == key(&cal.app_id) && win.startup.primary()
     }
 }
 
@@ -375,11 +369,6 @@ impl Relay {
                     }
                 }
             }
-            ("xdg_dialog_v1", 1 | 2) => {
-                if let Some(w) = self.roles.get(&id).and_then(|s| c.windows.get_mut(s)) {
-                    w.modal = op == 1;
-                }
-            }
             ("xdg_surface", 1) => {
                 if let Some(s) = self.roles.get(&id) {
                     c.windows.entry(*s).or_default().top = get(b, 8)?;
@@ -620,9 +609,9 @@ mod tests {
         r.buttons.windows.entry(66).or_default().top = 67;
         r.windows.entry(66).or_default().app = "test".into();
         assert!(r.buttons.primary(&r.windows, 66));
-        r.buttons.windows.get_mut(&66).unwrap().modal = true;
+        r.windows.get_mut(&66).unwrap().startup.modal = true;
         assert!(!r.buttons.primary(&r.windows, 66));
-        r.buttons.windows.get_mut(&66).unwrap().modal = false;
+        r.windows.get_mut(&66).unwrap().startup.modal = false;
         r.windows.get_mut(&66).unwrap().startup.parent = true;
         assert!(!r.buttons.primary(&r.windows, 66));
         r.windows.get_mut(&66).unwrap().startup.parent = false;

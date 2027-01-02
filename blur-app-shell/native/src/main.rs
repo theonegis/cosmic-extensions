@@ -126,7 +126,7 @@ fn run() -> Result<u8> {
         .context("usage: cosmic-native-blur [--app ID] -- PROGRAM [ARGS]")?;
     if opt == "--check" {
         println!(
-            "原生 Wayland 磨砂 · 启用的应用 ID 和别名共 {} 个。\n磨砂强度跟随系统主题，整个窗口的不透明度可单独调整。首次开启后请完全退出应用，再从应用程序列表启动。",
+            "原生 Wayland 磨砂 · 启用的应用 ID 和别名共 {} 个。\n不透明度仅影响主窗口。交互式菜单可使用磨砂，跳过可识别的对话框、登录窗和闪屏。首次开启后请完全退出应用，再从应用程序列表启动。",
             rules::load(&path)?.len()
         );
         return Ok(0);

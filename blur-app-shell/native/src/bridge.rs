@@ -7,7 +7,7 @@ mod controls;
 pub mod warp;
 use crate::{
     rules::{Rules, key},
-    startup::{Startup, splash_marker},
+    startup::{Hint, Startup},
     wire::*,
 };
 use anyhow::{Context, Result, ensure};
@@ -64,7 +64,15 @@ impl Decoration {
 }
 
 #[derive(Default)]
+struct Popup {
+    grabbed: bool,
+    geometry: Option<[u32; 4]>,
+    changed: bool,
+}
+
+#[derive(Default)]
 struct Effect {
+    popup: Option<Popup>,
     app: String,
     startup: Startup,
     decoration: Option<Decoration>,
@@ -202,12 +210,29 @@ impl Relay {
         if let Some(dec) = &mut w.decoration {
             dec.update(splash, &mut self.up);
         }
-        let opacity = if w.startup.ready() {
+        // Interactive menus can blur behind their content. Never fade their
+        // text or guess the size of transparent client-side shadow margins.
+        let mut area = [0, 0, 1 << 20, 1 << 20];
+        let mut changed = false;
+        let opacity = if let Some(popup) = &mut w.popup {
+            if popup.grabbed
+                && w.startup.attached
+                && !w.owns_blur
+                && let Some(rect) = popup.geometry
+                && self.rules.contains_key(&w.app)
+            {
+                area = rect;
+                changed = popup.changed;
+                Some(100)
+            } else {
+                None
+            }
+        } else if w.startup.ready() {
             self.rules.get(&w.app).copied()
         } else {
             None
         };
-        if opacity == w.applied {
+        if opacity == w.applied && !changed {
             return Ok(());
         }
         if opacity.is_some() && (self.compositor == 0 || self.alpha == 0 || !self.capable) {
@@ -223,7 +248,7 @@ impl Relay {
             return Ok(());
         };
 
-        if !w.owns_alpha {
+        if w.popup.is_none() && !w.owns_alpha {
             let id = if let Some(id) = w.alpha {
                 id
             } else {
@@ -235,17 +260,25 @@ impl Relay {
             self.up
                 .send(id, 1, &[((u32::MAX as u64 * percent as u64) / 100) as u32]);
         }
-        if !w.owns_blur && w.blur.is_none() {
-            let id = self
-                .objects
-                .new_id(None, "ext_background_effect_surface_v1")?;
+        if !w.owns_blur && (w.blur.is_none() || changed) {
+            let id = if let Some(id) = w.blur {
+                id
+            } else {
+                let id = self
+                    .objects
+                    .new_id(None, "ext_background_effect_surface_v1")?;
+                self.up.send(self.blur, 1, &[id, surface]);
+                w.blur = Some(id);
+                id
+            };
             let region = self.objects.new_id(None, "wl_region")?;
-            self.up.send(self.blur, 1, &[id, surface]);
             self.up.send(self.compositor, 1, &[region]);
-            self.up.send(region, 1, &[0, 0, 1 << 20, 1 << 20]);
+            self.up.send(region, 1, &area);
             self.up.send(id, 1, &[region]);
             self.up.send(region, 0, &[]);
-            w.blur = Some(id);
+            if let Some(popup) = &mut w.popup {
+                popup.changed = false;
+            }
         }
         w.applied = opacity;
         if self.trace {
@@ -278,6 +311,41 @@ impl Relay {
                     self.windows.entry(s).or_default();
                 }
             }
+            ("xdg_surface", 2) => {
+                // get_popup refers to the parent's xdg_surface, not its toplevel.
+                let parent = get(b, 12)?;
+                if let Some(&s) = self.roles.get(&id)
+                    && let Some(w) = self.roles.get(&parent).and_then(|p| self.windows.get(p))
+                    && w.popup
+                        .as_ref()
+                        .map_or_else(|| w.startup.primary(), |p| p.grabbed)
+                {
+                    let app = w.app.clone();
+                    self.roles.insert(get(b, 8)?, s);
+                    let child = self.windows.entry(s).or_default();
+                    child.startup.parent = true;
+                    child.app = app;
+                    child.popup = Some(Popup::default());
+                }
+            }
+            ("xdg_popup", 1) | ("xdg_surface", 3) => {
+                if let Some(popup) = self
+                    .roles
+                    .get(&id)
+                    .and_then(|s| self.windows.get_mut(s))
+                    .and_then(|w| w.popup.as_mut())
+                {
+                    if iface == "xdg_popup" {
+                        popup.grabbed = true;
+                    } else {
+                        let rect = [get(b, 8)?, get(b, 12)?, get(b, 16)?, get(b, 20)?];
+                        if popup.geometry != Some(rect) {
+                            popup.geometry = Some(rect);
+                            popup.changed = true;
+                        }
+                    }
+                }
+            }
             ("zxdg_decoration_manager_v1" | "xdg_wm_dialog_v1", 1) => {
                 let object = get(b, 8)?;
                 if let Some(&surface) = self.roles.get(&get(b, 12)?)
@@ -302,7 +370,15 @@ impl Relay {
                         w.decoration = None;
                     } else if w.dialog == Some(id) {
                         w.dialog = None;
+                        w.startup.modal = false;
                     }
+                }
+            }
+            ("xdg_dialog_v1", 1 | 2) => {
+                if let Some(w) = self.roles.get(&id).and_then(|s| self.windows.get_mut(s))
+                    && w.dialog == Some(id)
+                {
+                    w.startup.modal = op == 1;
                 }
             }
             ("xdg_toplevel", 1 | 2 | 3 | 7 | 8) => {
@@ -312,7 +388,7 @@ impl Relay {
                         2 => w.startup.title(string(b, 8)?),
                         3 => {
                             w.app = key(string(b, 8)?);
-                            w.startup.splash_id = splash_marker(&w.app);
+                            w.startup.app_id = Hint::marker(&w.app);
                             if self.trace {
                                 eprintln!(
                                     "native-blur: toplevel {:?} matched={}",
@@ -333,7 +409,7 @@ impl Relay {
                     .get(&get(b, 8)?)
                     .and_then(|s| self.windows.get_mut(s))
                 {
-                    w.startup.tagged = splash_marker(string(b, 12)?);
+                    w.startup.tag = Hint::marker(string(b, 12)?);
                 }
             }
             ("wl_surface", 1) => {
@@ -344,7 +420,7 @@ impl Relay {
                     }
                 }
             }
-            ("xdg_toplevel", 0) | ("xdg_surface", 0) => {
+            ("xdg_toplevel" | "xdg_surface" | "xdg_popup", 0) => {
                 if let Some(s) = self.roles.remove(&id)
                     && let Some(mut w) = self.windows.remove(&s)
                 {
@@ -637,6 +713,115 @@ mod tests {
     }
 
     #[test]
+    fn only_primary_toplevels_keep_effects_without_button_tracking() {
+        let mut r = Relay::new(Rules::from([("example".into(), 82)]), false).unwrap();
+        r.compositor = 3;
+        r.alpha = 4;
+        r.blur = 5;
+        r.capable = true;
+        let request = |r: &mut Relay, id, iface, op, args: &[u32]| {
+            r.request(id, iface, op, &message(id, op, args)).unwrap();
+        };
+        for (top, surface) in [(11, 44), (12, 45)] {
+            r.roles.insert(top, surface);
+            let w = r.windows.entry(surface).or_default();
+            w.app = "example".into();
+            w.startup.attached = true;
+        }
+        let commit = |r: &mut Relay, expected| {
+            request(r, 45, "wl_surface", 6, &[]);
+            let w = &r.windows[&45];
+            assert_eq!(w.applied, expected);
+            assert_eq!(w.alpha.is_some(), expected.is_some());
+            assert_eq!(w.blur.is_some(), expected.is_some());
+        };
+        request(&mut r, 44, "wl_surface", 6, &[]);
+        request(&mut r, 12, "xdg_toplevel", 1, &[11]);
+        r.up.bytes.clear();
+        commit(&mut r, None);
+        assert!(r.up.bytes.is_empty());
+        // Some toolkits create a dialog object on every main window.
+        request(&mut r, 12, "xdg_toplevel", 1, &[0]);
+        request(&mut r, 7, "xdg_wm_dialog_v1", 1, &[70, 12]);
+        commit(&mut r, Some(82));
+        let alpha = r.windows[&45].alpha.unwrap();
+        let blur = r.windows[&45].blur.unwrap();
+        r.up.bytes.clear();
+        request(&mut r, 70, "xdg_dialog_v1", 1, &[]);
+        commit(&mut r, None);
+        assert!(
+            r.up.bytes
+                .ends_with(&[message(alpha, 0, &[]), message(blur, 0, &[])].concat())
+        );
+        r.update(Rules::from([("example".into(), 67)]));
+        commit(&mut r, None);
+        request(&mut r, 70, "xdg_dialog_v1", 2, &[]);
+        commit(&mut r, Some(67));
+        request(&mut r, 70, "xdg_dialog_v1", 1, &[]);
+        commit(&mut r, None);
+        request(&mut r, 70, "xdg_dialog_v1", 0, &[]);
+        commit(&mut r, Some(67));
+        request(&mut r, 12, "xdg_toplevel", 1, &[11]);
+        commit(&mut r, None);
+        assert_eq!(r.windows[&44].applied, Some(82));
+    }
+
+    #[test]
+    fn menu_blur_uses_only_content_and_preserves_alpha() {
+        let mut r = Relay::new(Rules::from([("editor".into(), 75)]), false).unwrap();
+        r.compositor = 30;
+        r.alpha = 31;
+        r.blur = 32;
+        r.capable = true;
+        r.roles.insert(10, 44);
+        let parent = r.windows.entry(44).or_default();
+        parent.app = "editor".into();
+        parent.startup.attached = true;
+        r.apply(44).unwrap();
+        r.up.bytes.clear();
+        for (xdg, surface, popup) in [(11, 45, 21), (12, 46, 22)] {
+            r.request(5, "xdg_wm_base", 2, &message(5, 2, &[xdg, surface]))
+                .unwrap();
+            r.request(xdg, "xdg_surface", 2, &message(xdg, 2, &[popup, 10, 23]))
+                .unwrap();
+            if popup == 22 {
+                r.request(popup, "xdg_popup", 1, &message(popup, 1, &[7, 8]))
+                    .unwrap();
+            }
+            r.windows.get_mut(&surface).unwrap().startup.attached = true;
+            r.apply(surface).unwrap();
+            assert!(r.up.bytes.is_empty()); // Unknown margins.
+            r.request(xdg, "xdg_surface", 3, &message(xdg, 3, &[12, 8, 220, 180]))
+                .unwrap();
+            r.apply(surface).unwrap();
+        }
+        assert!(r.windows[&45].blur.is_none()); // Non-interactive tooltip.
+        assert!(r.windows[&46].alpha.is_none());
+        let blur = r.windows[&46].blur.unwrap();
+        assert!(
+            r.up.bytes
+                .windows(16)
+                .any(|v| v == &message(1, 1, &[12, 8, 220, 180])[8..])
+        );
+        r.up.bytes.clear();
+        r.apply(46).unwrap();
+        assert!(r.up.bytes.is_empty());
+        r.request(12, "xdg_surface", 3, &message(12, 3, &[12, 8, 250, 190]))
+            .unwrap();
+        r.apply(46).unwrap();
+        assert_eq!(r.windows[&46].blur, Some(blur));
+        assert!(
+            r.up.bytes
+                .windows(16)
+                .any(|v| v == &message(1, 1, &[12, 8, 250, 190])[8..])
+        );
+        r.request(22, "xdg_popup", 0, &message(22, 0, &[])).unwrap();
+        assert!(!r.windows.contains_key(&46));
+        assert!(r.up.bytes.ends_with(&message(blur, 0, &[])));
+        assert_eq!(r.windows[&44].applied, Some(75));
+    }
+
+    #[test]
     fn splash_role_stays_opaque_across_rule_changes() {
         let mut r = Relay::new(Rules::from([("app".into(), 82)]), false).unwrap();
         r.compositor = 3;
@@ -668,10 +853,16 @@ mod tests {
         tag(&mut r, "main window");
         r.apply(44).unwrap();
         assert_eq!(r.windows[&44].applied, Some(60));
+        tag(&mut r, "app.login");
+        r.apply(44).unwrap();
+        assert_eq!(r.windows[&44].applied, None);
+        tag(&mut r, "main window");
+        r.apply(44).unwrap();
+        assert_eq!(r.windows[&44].applied, Some(60));
         tag(&mut r, "SplashScreen");
         r.apply(44).unwrap();
         assert_eq!(r.windows[&44].applied, None);
-        assert!(!splash_marker("org.unsplash.app"));
+        assert!(Hint::marker("org.unsplash.app") == Hint::Unknown);
     }
 
     #[test]
@@ -679,7 +870,7 @@ mod tests {
         let mut r = Relay::new(Rules::new(), false).unwrap();
         let id = r.objects.new_id(Some(10), DECORATION).unwrap();
         let mut w = Effect::default();
-        w.startup.splash_id = true;
+        w.startup.app_id = Hint::Splash;
         r.roles.insert(11, 44);
         r.windows.insert(44, w);
         r.request(
@@ -707,7 +898,7 @@ mod tests {
         r.apply(44).unwrap();
         assert!(r.up.bytes.is_empty());
         assert!(!request(&mut r, 1, &[2]));
-        r.windows.get_mut(&44).unwrap().startup.splash_id = false;
+        r.windows.get_mut(&44).unwrap().startup.app_id = Hint::Unknown;
         assert!(request(&mut r, 2, &[]));
         r.apply(44).unwrap();
         assert!(r.up.bytes.is_empty());

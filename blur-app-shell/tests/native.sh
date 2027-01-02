@@ -47,10 +47,10 @@ done
 "$native" --app org.example.Foreground -- python3 tests/window.py Foreground --splash & fg=$!
 sleep 1
 child=$(pgrep -P "$fg" -x python3)
-for opacity in splash 75 82 off; do
+for opacity in splash login 75 modal restored 82 off; do
     case "$opacity" in
         splash) ;; # Same app_id and geometry as the main view, rule already enabled.
-        75) kill -USR2 "$child" ;;
+        login|75|modal|restored) kill -USR2 "$child" ;;
         82|off)
             if [[ $opacity == off ]]; then echo '{}' > "$dir/new"
             else printf '{"org.example.Foreground":{"enabled":true,"opacity":%s,"strength":10}}' "$opacity" > "$dir/new"
@@ -64,10 +64,13 @@ for opacity in splash 75 82 off; do
     python3 - "$opacity" <<'PY'
 from PIL import ImageGrab,ImageStat
 import os,sys
-im=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("L")
+screen=ImageGrab.grab(xdisplay=os.environ["DISPLAY"])
+accent=sum(n for n,(r,g,b) in screen.convert("RGB").getcolors(screen.width*screen.height) if g-r>86 and g>180)
+print("focus pixels",accent)
+im=screen.convert("L")
 s=ImageStat.Stat(im.crop((600,330,760,430)))
 v=sys.argv[1]
 print(v,s.mean[0],s.stddev[0])
-assert abs(s.mean[0]-{"splash":255,"75":223,"82":232,"off":255}[v])<2 and s.stddev[0]<3
+assert abs(s.mean[0]-{"splash":255,"login":255,"75":223,"modal":255,"restored":223,"82":232,"off":255}[v])<2 and s.stddev[0]<3
 PY
 done

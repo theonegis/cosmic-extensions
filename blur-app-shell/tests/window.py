@@ -4,7 +4,8 @@ import sys
 
 import gi
 gi.require_version("Gtk", "4.0")
-from gi.repository import GLib, GLibUnix, Gtk
+gi.require_version("Gdk", "4.0")
+from gi.repository import Gdk, Gio, GLib, GLibUnix, Gtk
 
 backdrop = sys.argv[1] == "Backdrop"
 blue = False
@@ -46,15 +47,37 @@ def run(app):
 
         GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, toggle)
     elif sys.argv[1] == "Foreground":
+        if "--buttons" in sys.argv:
+            model = Gio.Menu()
+            model.append("Test context action", "win.test")
+            window.add_action(Gio.SimpleAction.new("test", None))
+            menu = Gtk.PopoverMenu.new_from_model(model)
+            menu.set_parent(drawing)
+            menu.set_has_arrow(False)
+            click = Gtk.GestureClick(button=3)
+
+            def show_menu(_, count, x, y):
+                point = Gdk.Rectangle()
+                point.x, point.y, point.width, point.height = int(x), int(y), 1, 1
+                menu.set_pointing_to(point)
+                menu.popup()
+
+            click.connect("pressed", show_menu)
+            drawing.add_controller(click)
         if "--splash" in sys.argv:
             window.set_title("正在启动…")
 
-            def show_main():
-                window.set_title("Foreground")
+            def change_role():
+                if window.get_title() == "正在启动…":
+                    window.set_title("Sign in")
+                elif window.get_title() != "Foreground":
+                    window.set_title("Foreground")
+                else:
+                    window.set_modal(not window.get_modal())
                 drawing.queue_draw()
-                return GLib.SOURCE_REMOVE
+                return GLib.SOURCE_CONTINUE
 
-            GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR2, show_main)
+            GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR2, change_role)
 
         GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1,
                             lambda: drawing.queue_draw() or GLib.SOURCE_CONTINUE)
