@@ -10,7 +10,9 @@ use cosmic::{
             wayland::{Event as Wayland, OutputEvent, SessionLockEvent as Lock},
         },
         keyboard::{self, Key, key::Named},
-        platform_specific::shell::commands::session_lock as protocol,
+        platform_specific::shell::commands::{
+            keyboard_shortcuts_inhibit::inhibit_shortcuts, session_lock as protocol,
+        },
         window::Id,
     },
 };
@@ -54,6 +56,7 @@ pub(crate) struct Locker {
     outputs: HashMap<WlOutput, Id>,
     report: Option<session::Reports>,
     phase: Phase,
+    focus: Option<Id>,
     sleeping: bool,
     relock: bool,
     busy: bool,
@@ -164,6 +167,7 @@ impl cosmic::Application for Locker {
                 outputs: HashMap::new(),
                 report: None,
                 phase: Phase::Idle,
+                focus: None,
                 sleeping: false,
                 relock: false,
                 busy: false,
@@ -200,6 +204,8 @@ impl cosmic::Application for Locker {
             let field = (self.show && !self.power.confirming()).then(|| {
                 let value = if self.busy {
                     "正在验证…".to_string()
+                } else if self.focus.is_none() && !self.sleeping {
+                    "请点按此处输入密码".to_string()
                 } else if self.secret.is_empty() {
                     "输入密码".to_string()
                 } else {
@@ -265,8 +271,26 @@ impl cosmic::Application for Locker {
                     && matches!(self.phase, Phase::Locked | Phase::AwaitAck)
                 {
                     self.clear();
+                    if self.focus == Some(id) {
+                        self.focus = None;
+                    }
                     return protocol::destroy_lock_surface(id);
                 }
+            }
+            // Only the focused lock surface may inhibit shortcuts. Some compositors
+            // consume bound Super chords even though their actions are disabled.
+            Msg::Wayland(Wayland::SessionLock(Lock::Focused(_, id)))
+                if matches!(self.phase, Phase::AwaitAck | Phase::Locked)
+                    && self.outputs.values().any(|v| *v == id) =>
+            {
+                self.focus = Some(id);
+                return inhibit_shortcuts(true).discard();
+            }
+            Msg::Wayland(Wayland::SessionLock(Lock::Unfocused(_, id)))
+                if self.focus == Some(id) =>
+            {
+                self.focus = None;
+                return inhibit_shortcuts(false).discard();
             }
             Msg::Wayland(Wayland::SessionLock(Lock::Locked)) if self.phase == Phase::Requesting => {
                 self.phase = Phase::AwaitAck;
@@ -335,7 +359,9 @@ impl cosmic::Application for Locker {
                         self.clear();
                         return Task::none();
                     }
-                    _ if !modifiers.control() && !modifiers.logo() => {
+                    // Super can be inherited from the lock shortcut. Trust only
+                    // composed printable text, never synthesize raw key codes.
+                    _ if !modifiers.control() => {
                         if let Some(chars) = text
                             && !chars.chars().any(char::is_control)
                             && self.secret.len() + chars.len() < 512
@@ -354,11 +380,15 @@ impl cosmic::Application for Locker {
                     if ok {
                         self.phase = Phase::Releasing;
                         self.clear();
-                        return protocol::unlock().chain(Task::batch(
-                            self.outputs
-                                .values()
-                                .map(|id| protocol::destroy_lock_surface(*id)),
-                        ));
+                        self.focus = None;
+                        return inhibit_shortcuts(false)
+                            .discard()
+                            .chain(protocol::unlock())
+                            .chain(Task::batch(
+                                self.outputs
+                                    .values()
+                                    .map(|id| protocol::destroy_lock_surface(*id)),
+                            ));
                     }
                     self.error = true;
                     return self.reveal();
