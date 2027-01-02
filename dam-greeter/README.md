@@ -65,3 +65,23 @@ sudo /usr/bin/python3 -I -B "$PWD/install.py" --restore
 ```
 
 恢复后重启。若没有仓库，在 `/etc/greetd/cosmic-greeter.toml` 的 `[default_session]` 段把 `command` 改回 `"cosmic-greeter-start"`。
+
+## 会话锁屏主题预览
+
+[锁屏主题](lock/) 把中文日期和大号时钟放在上方，圆形头像、账号和半透明输入栏居中靠下。仅在嵌套 COSMIC 会话用发行版 GTKLock 4 渲染，使用示例账号标识，不显示键盘布局按钮。预览保存在 `build/lock-preview.png`，不提交图片、账号或壁纸。
+
+**此主题仅用于隔离测试。** [COSMIC 原生锁屏](https://github.com/pop-os/cosmic-greeter/blob/master/src/locker.rs) 直接绘制当前键盘布局，未提供独立隐藏开关。它还要响应 logind 的锁定和挂起信号。一个客户端持有锁时，本机合成器拒绝另一客户端的锁定请求。此外，[GTKLock 4 的认证流程](https://github.com/jovanlanik/gtklock/blob/v4.0.0/src/auth.c) 未执行原锁屏的 PAM 账号状态检查。因此不把它绑定到 Super+L，不接管锁屏服务，也不改变登录器或 PAM 配置。
+
+使用系统仓库的 GTKLock 4 和 libgtk-session-lock0，可仅解压到测试目录。另需上文图形测试依赖及 zh_CN.UTF-8 语言环境。可选用 `prepare.py` 生成的磨砂壁纸，文件缺失时改用纯色背景。在本目录运行以下命令。
+
+```bash
+mkdir -p build/lock-debs
+(
+  cd build/lock-debs
+  apt-get download gtklock libgtk-session-lock0
+  for pkg in gtklock_*.deb libgtk-session-lock0_*.deb; do dpkg-deb -x "$pkg" samples; done
+)
+bash tests/lock.sh
+```
+
+测试新建独立 Xvfb 显示器、D-Bus 和 Wayland 套接字，检查锁定确认、时钟和解锁控件的可见性，再确认第二个客户端收到结束事件。测试不输入密码，不验证真实账号解锁。无需也不应将测试脚本设为锁屏命令。
