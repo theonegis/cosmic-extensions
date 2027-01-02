@@ -33,6 +33,27 @@ case ${1:-} in
         ln -T -- "$tmp" "$entry"
         echo '已添加用户锁屏入口，下次登录 COSMIC 生效。'
         ;;
+    --upgrade)
+        # The login frontend and user locker share the same installed executable.
+        owned && cmp -s build/dam-lock-entry "$entry" &&
+            [[ -O $record && ! -L $record && -f $record/original.sha256 &&
+               ! -L $record/original.sha256 && -x build/dam-greeter && -x $stock &&
+               $(head -n1 "$record/original.sha256") == "$(sha256sum "$stock")" ]] ||
+            { echo '锁屏入口、校验记录或系统原版有变动，请先核对。' >&2; exit 1; }
+        if ! cmp -s build/dam-greeter "$dam"; then
+            sha256sum -c "$record/original.sha256"
+            /usr/bin/sudo /usr/bin/python3 -I -B "$PWD/install.py" --upgrade
+        fi
+        cmp -s build/dam-greeter "$dam" ||
+            { echo '安装结果与 Release 构建不符，未更新记录。' >&2; exit 1; }
+        tmp=$(mktemp "$record/.checksums.XXXXXXXX")
+        trap 'rm -f -- "$tmp"' EXIT
+        head -n1 "$record/original.sha256" > "$tmp"
+        sha256sum "$dam" >> "$tmp"
+        sha256sum -c "$tmp"
+        mv -T -- "$tmp" "$record/original.sha256"
+        echo '登录与锁屏版本已核对，重新登录 COSMIC 生效。'
+        ;;
     --rollback)
         owned || { echo '入口缺失或已改变，未删除任何文件。' >&2; exit 1; }
         [[ -x $stock ]] || { echo '系统锁屏不可用，取消回退。' >&2; exit 1; }
@@ -46,5 +67,5 @@ case ${1:-} in
         echo "已启用 $entry"
         sha256sum -c "$record/original.sha256"
         ;;
-    *) echo "用法: bash lock-entry.sh --enable | --status | --rollback" >&2; exit 2 ;;
+    *) echo "用法: bash lock-entry.sh --enable | --upgrade | --status | --rollback" >&2; exit 2 ;;
 esac

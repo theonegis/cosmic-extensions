@@ -24,6 +24,18 @@ if bash lock-entry.sh --enable 2>/dev/null; then exit 1; fi
 unlink "$entry"
 bash lock-entry.sh --enable
 bash lock-entry.sh --status
+# The release is already mounted in the private namespace. Simulate the old
+# manifest left by install.py --upgrade. No real installer or sudo is run.
+manifest="$HOME/.local/state/dam-lock-entry/original.sha256"
+cp "$manifest" "$HOME/expected"
+sed -i '1s/^[^ ]*/invalid/' "$manifest"
+if bash lock-entry.sh --upgrade 2>/dev/null; then exit 1; fi
+cp "$HOME/expected" "$manifest"
+sed -i '2s/^[^ ]*/old/' "$manifest"
+bash lock-entry.sh --upgrade
+cmp "$manifest" "$HOME/expected"
+bash lock-entry.sh --status
+echo "PASS upgrade record refresh, guarded stock and unchanged user entry"
 if bash lock-entry.sh --enable 2>/dev/null; then exit 1; fi
 cmp build/dam-lock-entry "$entry"
 stock_version=$(/usr/bin/cosmic-greeter --version)
