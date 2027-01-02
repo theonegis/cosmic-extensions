@@ -1,6 +1,6 @@
 # DAM Greeter
 
-独立 Rust + libcosmic 全屏登录前端，沿用 Pop!_OS 的 `cosmic-greeter.service`、系统 `cosmic-comp`、[greetd IPC](https://docs.rs/greetd_ipc/) 及既有 PAM 配置。无需 gtkgreet、额外桌面或合成器补丁。同一个程序包含独立的会话锁屏模式，复用日期、时钟、头像、输入框外观、壁纸和主题。当前桌面锁屏仍由系统负责。
+独立 Rust + libcosmic 全屏登录前端，沿用 Pop!_OS 的 `cosmic-greeter.service`、系统 `cosmic-comp`、[greetd IPC](https://docs.rs/greetd_ipc/) 及既有 PAM 配置。无需 gtkgreet、额外桌面或合成器补丁。同一个程序包含独立的会话锁屏模式，复用日期、时钟、头像、输入框外观、壁纸和主题。默认保留系统锁屏，用户可以按下文单独启用会话入口。
 
 - 上方显示本地日期和时间，中间为账号头像、默认用户名和认证输入框。按回车或点击箭头提交，左下角可切换用户名。账号默认取安装时运行 sudo 的桌面用户。不会自动填入密码。
 - 启动和提交新用户名时，从 `/var/lib/AccountsService/icons/<用户名>` 读取系统头像，居中裁为圆形。仅支持不超过 2 MiB 的 PNG 或 JPEG 普通文件，不跟随符号链接，也不访问用户家目录。切换账号时清空上一个头像。没有可用图片时显示山景，登录流程保持不变。
@@ -73,8 +73,39 @@ sudo /usr/bin/python3 -I -B "$PWD/install.py" --restore
 
 ## 会话锁屏
 
-[本机版本的 cosmic-session](https://github.com/pop-os/cosmic-session/blob/c59ef03/src/main.rs#L349-L350) 直接启动系统锁屏客户端。当前没有独立选择程序的官方开关，因此 `--session` 只用于具备独占条件的实验会话。安装登录前端不会替换系统锁屏、修改快捷键、改变 PAM 或新增常驻服务。检测到同一用户运行原版或其他 DAM 锁屏时拒绝启动。进程检查不能保证独占，不要将实验入口绑定到 Super+L 或加入自启动。
+[本机版本的 cosmic-session](https://github.com/pop-os/cosmic-session/blob/c59ef03/src/main.rs#L349-L350) 按名称启动 `cosmic-greeter`。本项目提供可选的 Rust 入口，依赖用户会话的 PATH 将 `~/.local/bin` 排在 `/usr/bin` 前面。COSMIC 尚未提供独立选择锁屏器的设置，升级后需重新核对查找顺序、会话重启策略及隔离测试。
+
+仅当无参数、父进程是系统 cosmic-session、具备本地 Wayland 会话环境且无 greetd 套接字时，用户入口才尝试执行 `/usr/local/lib/dam-greeter/dam-greeter --session`。其他常规调用转交系统原版。登录服务使用独立的绝对路径。安装不改变 PAM、快捷键或自启动项。不要另行启动第二个客户端。
+
+### 验证及启用
+
+在本目录用桌面用户执行。要求系统原版仍在、登录前端已升级到相同的 Release 版本，且能通过 Ctrl+Alt+F3 登录文字终端。入口测试额外需要 Bubblewrap 和独立 PID、网络命名空间。
+
+```bash
+./build.sh --test
+bash tests/entry.sh
+bash lock-entry.sh --enable
+bash lock-entry.sh --status
+```
+
+入口测试在临时家目录安装和撤销，使用发行版 cosmic-session、cosmic-comp、原版锁屏及本项目 Release 程序，模拟 logind 挂起和唤醒，终止隔离的 DAM 进程并检查原版接管。密码输入和解锁另用模拟账号测试。不会挂起主机或向系统 PAM 提交密码。
+
+启用只新增 `~/.local/bin/cosmic-greeter`，保留原版，校验记录位于 `~/.local/state/dam-lock-entry/`。拒绝覆盖已有文件。重新登录后用 `ps -C dam-greeter,cosmic-greeter -o pid,ppid,args` 检查，预期当前用户只有 `dam-greeter --session`。先保存工作并在设备旁验证 Super+L 和密码解锁，再测试真实挂起唤醒。请勿在验证前依赖新锁屏无人值守。
+
+### 回退
+
+每个 logind 会话只尝试启动 DAM 一次。正常运行没有额外守护进程。若客户端退出且 COSMIC 再次启动它，入口会在本次会话改用原版，即使崩溃时桌面未锁也会请求锁定。一次性恢复任务最多运行 12 秒，检查原版休眠抑制器后通过 logind 重新请求锁屏，不发解锁请求。原版没有提供就绪确认，若会话管理器、合成器或 logind 本身出错，无法保证恢复。
+
+要永久恢复原版，或回退到不带锁屏模式的旧登录程序之前，先在桌面或文字终端执行以下命令。回退只删除与记录匹配的用户入口，下次登录生效，不会解锁当前会话。
+
+```bash
+bash lock-entry.sh --rollback
+```
+
+若黑屏，先在文字终端用 `loginctl list-sessions` 确认图形会话编号，可用 `loginctl lock-session 编号` 再次请求锁屏。若仍无法恢复，撤销用户入口后重启，未保存的工作可能丢失。
+
+### 锁屏行为
 
 会话模式不显示键盘布局标签和登录专用按钮。按 Esc 或闲置 15 秒清空输入并隐藏解锁区。程序监听 logind 锁屏和休眠信号，使用 [Wayland 会话锁](https://wayland.app/protocols/ext-session-lock-v1) 为每个输出创建独立表面。当前锁定的 iced 版本在请求与确认时各通知一次，升级时要重新核对顺序。
 
-锁屏通过当前用户及 `cosmic-greeter` PAM 服务进行认证、账号状态和最终用户名检查，不接受外部解锁信号。仅支持单次隐藏密码提示。登录则通过 greetd 支持多轮提示。图片只加载本地 JPEG 和 PNG，最大 2 MiB 且长宽各不超过 4096 像素。真实冷启动、密码认证、物理多屏热插拔、实际休眠和客户端崩溃后的恢复仍需独立验证。
+锁屏通过当前用户及 `cosmic-greeter` PAM 服务进行认证、账号状态和最终用户名检查，不接受外部解锁信号。仅支持单次隐藏密码提示。登录则通过 greetd 支持多轮提示。图片只加载本地 JPEG 和 PNG，最大 2 MiB 且长宽各不超过 4096 像素。真实冷启动、密码认证、物理多屏热插拔、实际休眠和真实硬件上的异常恢复仍需实机验证。

@@ -1,7 +1,7 @@
 """Run the independent test binary against a private login1 bus, never the desktop."""
 import os, time, subprocess, ctypes
 from pathlib import Path
-from gi.repository import Gio, GLib
+from gi.repository import GLib
 from PIL import ImageGrab
 
 home = Path.home()
@@ -23,48 +23,7 @@ def type_keys(*keys):
     x.XSync(display,0)
 
 import power
-bus=power.register()
-name=power.name
-mgr=power.mgr
-session=mgr+'/session/test'
-hints=[]
-pipes=[]
-def method(bus,sender,path,iface,member,args,call):
-    if member.startswith('Can') or member in power.actions:
-        power.respond(bus,sender,path,iface,member,args,call)
-    elif member=='GetSession':
-        call.return_value(GLib.Variant('(o)',(session,)))
-    elif member=='Inhibit':
-        r,w=os.pipe2(os.O_NONBLOCK)
-        pipes.append(r)
-        fds=Gio.UnixFDList.new()
-        fds.append(w)
-        os.close(w)
-        call.return_value_with_unix_fd_list(GLib.Variant('(h)',(0,)),fds)
-    elif member=='SetLockedHint':
-        hints.append(args.unpack()[0])
-        call.return_value(None)
-def prop(bus,sender,path,iface,prop_name):
-    if prop_name=="LockedHint":return GLib.Variant("b",bool(hints and hints[-1]))
-    if prop_name=="Id":return GLib.Variant("s","test")
-    if prop_name=="Type":return GLib.Variant("s","wayland")
-    if prop_name=="User":return GLib.Variant("(uo)",(os.getuid(),"/user"))
-    return GLib.Variant('b',False)
-for path,iface,xml in [(mgr,'Manager',power.xml+'''
-    <property name="PreparingForSleep" type="b" access="read"/>
-    <method name="GetSession"><arg type="s"/><arg type="o" direction="out"/></method>
-    <method name="Inhibit"><arg type="s"/><arg type="s"/><arg type="s"/><arg type="s"/><arg type="h" direction="out"/></method>
-    <signal name="PrepareForSleep"><arg type="b"/></signal>'''),
-    (session,'Session','''
-    <property name="Id" type="s" access="read"/>
-    <property name="Type" type="s" access="read"/>
-    <property name="Remote" type="b" access="read"/>
-    <property name="User" type="(uo)" access="read"/>
-    <property name="LockedHint" type="b" access="read"/>
-    <method name="SetLockedHint"><arg type="b"/></method>
-    <signal name="Lock"/>''')]:
-    info=Gio.DBusNodeInfo.new_for_xml(f'<node><interface name="{name}.{iface}">{xml}</interface></node>')
-    bus.register_object(path,info.interfaces[0],method,prop,None)
+from login1 import bus, name, mgr, session, hints, pipes, held
 def wait(seconds,until=None):
     deadline=time.monotonic()+seconds
     while time.monotonic()<deadline:
@@ -78,10 +37,6 @@ def snap(name):
     im=ImageGrab.grab(xdisplay=os.environ['DISPLAY'])
     im.save('build/'+name+'.png')
     return im
-def held(fd):
-    try: return os.read(fd,1)!=b''
-    except BlockingIOError: return True
-
 trace=home/'trace'
 with trace.open('w') as log:
     p=subprocess.Popen([home/'nested','--nested'],stderr=log,env=dict(os.environ,WAYLAND_DEBUG='client'))
