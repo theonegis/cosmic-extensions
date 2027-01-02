@@ -52,7 +52,7 @@ case ${1:-} in
         sha256sum "$dam" >> "$tmp"
         sha256sum -c "$tmp"
         mv -T -- "$tmp" "$record/original.sha256"
-        echo '登录与锁屏版本已核对，重新登录 COSMIC 生效。'
+        echo '登录与锁屏文件已核对。当前锁屏进程保持不变。测试关机画面前，请先注销并重新登录 COSMIC。'
         ;;
     --rollback)
         owned || { echo '入口缺失或已改变，未删除任何文件。' >&2; exit 1; }

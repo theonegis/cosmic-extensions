@@ -8,6 +8,8 @@ mgr=power.mgr
 session=mgr+'/session/test'
 hints=[]
 pipes=[]
+shutdown_pipes=[]
+deny_shutdown_delay=False
 owners=[]
 requests=[]
 sleeping=False
@@ -17,13 +19,19 @@ def method(bus,sender,path,iface,member,args,call):
     elif member in ('GetSession','GetSessionByPID'):
         call.return_value(GLib.Variant('(o)',(session,)))
     elif member=='Inhibit':
+        if args.unpack()[0] == "shutdown" and deny_shutdown_delay:
+            call.return_dbus_error("org.freedesktop.DBus.Error.AccessDenied","mock denial")
+            return
         r,w=os.pipe2(os.O_NONBLOCK)
-        owner=bus.call_sync('org.freedesktop.DBus','/org/freedesktop/DBus',
-            'org.freedesktop.DBus','GetConnectionUnixProcessID',GLib.Variant('(s)',(sender,)),
-            None,Gio.DBusCallFlags.NONE,1000,None).unpack()[0]
         if args.unpack()[0] == "sleep":
+            owner=bus.call_sync('org.freedesktop.DBus','/org/freedesktop/DBus',
+                'org.freedesktop.DBus','GetConnectionUnixProcessID',GLib.Variant('(s)',(sender,)),
+                None,Gio.DBusCallFlags.NONE,1000,None).unpack()[0]
             owners.append(owner)
             pipes.append(r)
+        elif args.unpack()[0] == "shutdown":
+            assert args.unpack()[3] == "delay"
+            shutdown_pipes.append(r)
         fds=Gio.UnixFDList.new()
         fds.append(w)
         os.close(w)

@@ -11,6 +11,8 @@ assert home.parent == Path('/tmp') and home.name.startswith('dam-native-test-')
 assert os.environ['DBUS_SYSTEM_BUS_ADDRESS'] == os.environ['DBUS_SESSION_BUS_ADDRESS']
 assert not Path('/run/dbus/system_bus_socket').exists()
 import login1 as mock
+# Optional console cleanup must never be a prerequisite for the real locker.
+mock.deny_shutdown_delay=True
 
 log = home/'session.log'
 def wait(condition, seconds=6):

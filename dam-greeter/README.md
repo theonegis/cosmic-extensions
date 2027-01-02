@@ -33,7 +33,9 @@ sudo /usr/bin/install -o root -g root -m 755 "$PWD/start" /usr/local/lib/dam-gre
 
 在终端里执行 `sudo reboot` 或 `sudo poweroff` 时，系统的关机广播可能写到图形会话下方的虚拟终端，在 Plymouth 动画前后短暂露出。可用 `sudo reboot --no-wall` 或 `sudo poweroff --no-wall` 做单次对照，这也会取消本次给其他终端的广播。
 
-启用会话锁屏后，DAM 复用登录管理器的 `PrepareForShutdown(true)` 通知，只在本地 Wayland 会话的控制终端、前台进程组、活动虚拟终端和图形模式都匹配时清除该终端的当前文字页。保留终端滚动历史和系统日志，不切换终端、不延迟关机、不修改 Plymouth 或内核设置。无法确认时跳过。桌面先退出或之后才出现的内核、固件和恢复提示不受控制。隔离测试不触发物理关机。
+启用会话锁屏后，DAM 复用登录管理器的 `PrepareForShutdown(true)` 通知，只在本地 Wayland 会话的控制终端、前台进程组、活动虚拟终端和图形模式都匹配时清除该终端的当前文字页。通过 [logind 的关机延迟接口](https://systemd.io/INHIBITOR_LOCKS/) 让清屏先于会话退出，尝试后立即释放，不设固定等待时间。系统拒绝时仍尝试响应通知。保留终端滚动历史和系统日志，不切换终端，不修改 Plymouth 或内核设置。无法确认时跳过。桌面先退出或之后才出现的内核、固件和恢复提示不受控制。隔离测试不触发物理关机。
+
+升级只替换磁盘文件。要用 `sudo reboot` 检查新版本，请先注销并重新登录 COSMIC。使用 `journalctl -b -1 --grep="DAM shutdown VT handoff"` 可核对上次交接结果。`cleared` 表示已写入清屏指令，`skipped` 表示前台或终端条件不匹配，`unavailable` 表示无法打开或写入终端。这些状态不记录屏幕内容，也无法判定动画结束后是否又有文字写入。
 
 ## 跟随桌面配色
 

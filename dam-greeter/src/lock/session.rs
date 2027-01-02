@@ -15,13 +15,14 @@ use zbus::{
 };
 pub type Reports = UnboundedSender<bool>;
 const NAME: &str = "org.freedesktop.login1";
-async fn delay(manager: &Proxy<'_>) -> zbus::Result<OwnedFd> {
+async fn delay(manager: &Proxy<'_>, what: &str, why: &str) -> zbus::Result<OwnedFd> {
     manager
-        .call(
-            "Inhibit",
-            &("sleep", "DAM Locker", "等待合成器确认锁定", "delay"),
-        )
+        .call("Inhibit", &(what, "DAM Locker", why, "delay"))
         .await
+}
+
+async fn sleep_delay(manager: &Proxy<'_>) -> zbus::Result<OwnedFd> {
+    delay(manager, "sleep", "等待合成器确认锁定").await
 }
 // COSMIC puts shell helpers into user-manager scopes. Their PID may no
 // longer have a login1 session, even though XDG_SESSION_ID is correct.
@@ -59,7 +60,7 @@ async fn listen(mut out: Sender<Msg>) -> zbus::Result<()> {
     let (mgr, session) = current().await?;
     let mut lock = session.receive_signal("Lock").await?;
     let mut sleep = mgr.receive_signal("PrepareForSleep").await?;
-    let mut inhibitor = Some(delay(&mgr).await?);
+    let mut inhibitor = Some(sleep_delay(&mgr).await?);
     // Registration and VT discovery must not hold up the lock or sleep inhibitor.
     let mut handoff = std::pin::pin!(console::watch(&mgr, &session).fuse());
     let (tx, mut rx) = unbounded_channel();
@@ -86,7 +87,7 @@ async fn listen(mut out: Sender<Msg>) -> zbus::Result<()> {
             value=rx.recv()=>{
                 let Some(locked)=value else{break};
                 if locked {inhibitor.take();}
-                else if inhibitor.is_none(){inhibitor=Some(delay(&mgr).await?)}
+                else if inhibitor.is_none(){inhibitor=Some(sleep_delay(&mgr).await?)}
                 session.call::<_,_,()>("SetLockedHint",&(locked,)).await?;
             }
         }

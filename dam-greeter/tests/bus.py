@@ -23,7 +23,7 @@ def type_keys(*keys):
     x.XSync(display,0)
 
 import power
-from login1 import bus, name, mgr, session, hints, pipes, held
+from login1 import bus, name, mgr, session, hints, pipes, shutdown_pipes, held
 def wait(seconds,until=None):
     deadline=time.monotonic()+seconds
     while time.monotonic()<deadline:
@@ -42,7 +42,8 @@ trace=home/'trace'
 with trace.open('w') as log:
     p=subprocess.Popen([home/'nested','--nested'],start_new_session=True,stderr=log,env=dict(os.environ,WAYLAND_DEBUG='client'))
 try:
-    wait(6,lambda: pipes)
+    wait(6,lambda: pipes and shutdown_pipes)
+    assert held(shutdown_pipes[0])
     wait(.35)
     assert held(pipes[-1])
     wait(.65)
@@ -121,11 +122,18 @@ try:
     wait(.45)
     assert hints==[True,False,True,False,True]
     # A shutdown notification and its cancellation must never unlock or exit.
+    # The rejected second client may already have acquired and dropped its own fd.
+    assert [fd for fd in shutdown_pipes if held(fd)]==[shutdown_pipes[0]]
+    prior=len(shutdown_pipes)
     for preparing in (True, False):
         bus.emit_signal(None,mgr,name+'.Manager','PrepareForShutdown',GLib.Variant('(b)',(preparing,)))
-        wait(.15)
+        if preparing:
+            wait(1,lambda:not held(shutdown_pipes[0]))
+        else:
+            wait(1,lambda:len(shutdown_pipes)==prior+1 and held(shutdown_pipes[-1]))
         assert hints==[True,False,True,False,True] and not held(pipes[-1])
-    print("PASS shutdown and cancellation leave the nested session locked")
+    assert trace.read_text().count("DAM shutdown VT handoff: unavailable")==1
+    print("PASS shutdown delay released and rearmed on cancellation without unlocking")
     # Kill only the nested test client. No client-side unlock may be sent.
     p.kill()
     p.wait(timeout=3)

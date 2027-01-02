@@ -2,7 +2,7 @@
 //! A wall broadcast can leave text under the compositor until Plymouth takes over.
 use std::{
     fs::OpenOptions,
-    io::Write,
+    io::{self, IsTerminal, Write},
     os::{fd::AsRawFd, unix::fs::OpenOptionsExt},
 };
 
@@ -26,22 +26,39 @@ pub(super) async fn watch(manager: &zbus::Proxy<'_>, session: &zbus::Proxy<'_>) 
     let Ok(mut shutdown) = manager.receive_signal("PrepareForShutdown").await else {
         return;
     };
+    // Subscribe before taking the delay so even an immediate reboot is observed.
+    // A denied inhibitor leaves the best-effort signal handler in place.
+    let acquire = || super::delay(manager, "shutdown", "清理图形终端的关机广播");
+    let mut guard = acquire().await.ok();
     while let Some(event) = shutdown.next().await {
-        if matches!(event.body().deserialize::<bool>(), Ok(true)) {
-            clear_graphics_text(vt);
+        match event.body().deserialize::<bool>() {
+            Ok(true) => {
+                let result = clear_graphics_text(vt);
+                // Never wait for logging, the UI, or another bus reply before releasing.
+                drop(guard.take());
+                let outcome = match result {
+                    Ok(true) => "cleared",
+                    Ok(false) => "skipped",
+                    Err(_) => "unavailable",
+                };
+                // Do not send diagnostics to the console we just cleared.
+                let mut log = io::stderr();
+                if !log.is_terminal() {
+                    let _ = writeln!(log, "DAM shutdown VT handoff: {outcome}");
+                }
+            }
+            Ok(false) if guard.is_none() => guard = acquire().await.ok(),
+            _ => {}
         }
     }
 }
 
-fn clear_graphics_text(vt: u32) {
+fn clear_graphics_text(vt: u32) -> io::Result<bool> {
     // Only our controlling terminal. No fallback to /dev/console or another seat.
-    let Ok(mut tty) = OpenOptions::new()
+    let mut tty = OpenOptions::new()
         .write(true)
         .custom_flags(libc::O_NOCTTY | libc::O_NONBLOCK | libc::O_NOFOLLOW)
-        .open("/dev/tty")
-    else {
-        return;
-    };
+        .open("/dev/tty")?;
     let fd = tty.as_raw_fd();
     let mut device = 0_u32;
     let mut state = [0_u16; 3]; // struct vt_stat: active, signal, state
@@ -55,8 +72,10 @@ fn clear_graphics_text(vt: u32) {
     };
     if foreground && matches_vt(vt, device, state[0], mode) {
         // Erase the visible text page and home the cursor. Preserve scrollback.
-        let _ = tty.write_all(b"\x1b[2J\x1b[H");
+        tty.write_all(b"\x1b[2J\x1b[H")?;
+        return Ok(true);
     }
+    Ok(false)
 }
 
 #[test]
