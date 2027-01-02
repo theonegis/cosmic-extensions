@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! COSMIC theme values shared by the GTK clients. Never write preferences.
-use gtk::glib;
+//! COSMIC theme values shared by the login and desktop clients. Never write preferences.
+use super::glib;
 use std::{fs, path::PathBuf};
 
 pub fn directory(group: &str) -> PathBuf {

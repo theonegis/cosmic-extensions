@@ -8,9 +8,9 @@
 
 搜索「DAM」或运行 `dam gui` 打开[桌面外观管理器](cosmic-dam/)。同仓库提供 [DAM 配置与命令行](cosmic-dam/backend/) 和 [Kvantum 启动修复](cosmic-kvantum/)。
 
-[DAM Greeter](dam-greeter/) 是可选的独立 Rust + GTK 4 登录前端。沿用 greetd 和系统认证，保留磨砂壁纸，跟随默认用户的明暗模式、强调色和背景色，显示时间和系统账户头像，切换用户时同步更新头像，右下角选择 Wayland 桌面。锁屏保留原版。
+[DAM Greeter](dam-greeter/) 是可选的独立 Rust + libcosmic 登录前端。沿用 greetd 和系统认证，保留磨砂壁纸，跟随默认用户的明暗模式、强调色和背景色，显示时间和系统账户头像，切换用户时同步更新头像，右下角选择 Wayland 桌面。锁屏保留原版。
 
-[DAM Locker](dam-locker/) 是使用 Rust 和 libcosmic 开发的独立会话锁屏原型。当前仅供隔离测试，保留系统锁屏、休眠行为和 `Super+L`。
+[DAM Locker](dam-greeter/#会话锁屏) 已合入同一程序。当前仅供隔离测试，保留系统锁屏、休眠行为和 `Super+L`。
 
 DAM 通过 input-remapper 将 `Super+C`、`Super+V` 分别映射为 `Ctrl+Shift+C`、`Ctrl+Shift+V`，具体操作取决于当前应用。
 

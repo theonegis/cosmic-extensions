@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Separate test executable. No real account or PAM transaction.
-#[path = "../src/locker.rs"]
+#[path = "../src/lock/locker.rs"]
 mod locker;
-#[path = "../src/session.rs"]
+#[path = "../src/lock/session.rs"]
 mod session;
-#[path = "../src/view.rs"]
-mod view;
-use locker::{Locker, Msg};
+
+use locker::Msg;
 mod auth {
     use std::ffi::CString;
     pub struct User {
@@ -22,7 +21,7 @@ fn main() {
         return;
     }
     let home = std::env::var("HOME").unwrap();
-    assert!(home.starts_with("/tmp/dam-locker-test-"));
+    assert!(home.starts_with("/tmp/dam-native-test-"));
     let rt = std::env::var("XDG_RUNTIME_DIR").unwrap();
     assert_eq!(rt, format!("{home}/run"));
     assert!(
@@ -42,7 +41,7 @@ fn main() {
         .unwrap();
     locker::run(auth::User {
         login: c"dam-example".into(),
-        name: "本地用户".into(),
+        name: "Luna".into(),
     })
     .unwrap()
 }

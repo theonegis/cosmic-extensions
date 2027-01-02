@@ -15,7 +15,7 @@ if [ "${1:-}" = client ]; then
     if [ -r /usr/local/lib/dam-greeter-fonts/select.sh ]; then
         . /usr/local/lib/dam-greeter-fonts/select.sh
     fi
-    GDK_BACKEND=wayland GTK_A11Y=none GIO_USE_VFS=local "$base/dam-greeter" && exit 0
+    "$base/dam-greeter" && exit 0
     exec /usr/bin/cosmic-greeter
 fi
 if [ -f "$base/user" ] && [ -f "$base/wallpaper.jpg" ] && "$base/dam-greeter" --check; then

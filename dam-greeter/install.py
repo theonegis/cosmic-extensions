@@ -40,6 +40,52 @@ def write(path,data,mode):
     os.replace(f.name,path)
 
 
+def verify_owned(path):
+    meta=path.lstat()
+    if not stat.S_ISREG(meta.st_mode) or meta.st_uid!=os.geteuid() or meta.st_mode&0o022:
+        raise ValueError('拒绝使用链接、非管理员所有或可被其他用户修改的程序')
+
+
+def preflight(exe):
+    # Run only the no-display self-check as the dedicated greeter account.
+    sp.run(['/usr/sbin/runuser','-u','cosmic-greeter','--','/usr/bin/env','-i',
+            'HOME='+pwd.getpwnam('cosmic-greeter').pw_dir,'PATH=/usr/bin:/bin',exe,'--check'],
+           cwd='/',check=True,timeout=10)
+
+
+def replace_binary(candidate):
+    current=BASE/'dam-greeter'
+    previous=BASE/'dam-greeter.previous'
+    verify_owned(candidate)
+    preflight(candidate)
+    if current.exists() or current.is_symlink():
+        verify_owned(current)
+        if current.read_bytes()==candidate.read_bytes():
+            return
+        # Keep the original, working frontend until explicit rollback.
+        if previous.exists() or previous.is_symlink():
+            verify_owned(previous)
+        else:
+            os.link(current,previous)
+    os.replace(candidate,current)
+
+
+def rollback():
+    previous=BASE/'dam-greeter.previous'
+    verify_owned(previous)
+    preflight(previous)
+    os.replace(previous,BASE/'dam-greeter')
+
+
+def upgrade(binary):
+    with tempfile.TemporaryDirectory(dir=BASE) as tmp:
+        stage=Path(tmp)
+        stage.chmod(0o711)
+        exe=stage/'dam-greeter'
+        write(exe,binary,0o755)
+        replace_binary(exe)
+
+
 def install_frontend(binary, user):
     # Only the palette can be updated by the desktop account. The directory
     # and executable stay root-owned. Never run a candidate frontend as root.
@@ -57,11 +103,10 @@ def install_frontend(binary, user):
                     'HOME='+account.pw_dir,'PATH=/usr/bin:/bin',exe,flag],
                    cwd='/',check=True,timeout=10)
         run(user,'--sync-theme')
-        run(greeter,'--check')
         if colors.stat().st_size != 7:
             raise ValueError('配色不完整，未更新')
-        for path in (colors,exe):
-            os.replace(path,BASE/path.name)
+        replace_binary(exe)
+        os.replace(colors,BASE/'palette')
 
 
 def main():
@@ -69,9 +114,11 @@ def main():
     action=cli.add_mutually_exclusive_group()
     action.add_argument('--apply',action='store_true')
     action.add_argument('--update-theme',action='store_true')
+    action.add_argument('--upgrade',action='store_true')
+    action.add_argument('--rollback',action='store_true')
     action.add_argument('--restore',action='store_true')
     args=cli.parse_args()
-    if args.apply or args.restore or args.update_theme:
+    if any(vars(args).values()):
         if os.geteuid()!=0:
             raise SystemExit('需要管理员权限')
     if CONF.is_symlink() or BASE.is_symlink():
@@ -83,6 +130,21 @@ def main():
         if command!=STOCK:
             write(CONF,rewrite(text,ENTRY,STOCK).encode(),stat.S_IMODE(CONF.stat().st_mode))
         print('已恢复原版登录命令，当前会话保持运行')
+        return
+    if args.upgrade or args.rollback:
+        if (command!=ENTRY or tomllib.loads(text)['default_session'].get('user')!='cosmic-greeter'
+                or BASE.stat().st_uid or BASE.stat().st_mode & 0o022):
+            raise ValueError('仅支持已启用的 DAM 登录入口')
+        if args.rollback:
+            rollback()
+            print('已恢复之前的 DAM 登录程序，当前会话保持运行。')
+        else:
+            verify_owned(BASE/'dam-greeter')
+            binary=(ROOT/'build/dam-greeter').read_bytes()
+            if not binary.startswith(b'\x7fELF'):
+                raise ValueError('缺少有效程序')
+            upgrade(binary)
+            print('已更新登录程序，保留壁纸、默认用户、配色和登录命令。')
         return
     if not all(os.access('/usr/bin/'+name,os.X_OK) for name in
                ['start-cosmic','cosmic-comp','cosmic-greeter','cosmic-greeter-start']):

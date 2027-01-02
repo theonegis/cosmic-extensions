@@ -5,7 +5,7 @@ from gi.repository import Gio, GLib
 from PIL import ImageGrab
 
 home = Path.home()
-assert home.parent == Path('/tmp') and home.name.startswith('dam-locker-test-')
+assert home.parent == Path('/tmp') and home.name.startswith('dam-native-test-')
 assert os.environ['DISPLAY'].startswith(':') and Path(os.environ['WAYLAND_DISPLAY']).parent == home/'run'
 assert os.environ['DBUS_SYSTEM_BUS_ADDRESS'] == os.environ['DBUS_SESSION_BUS_ADDRESS']
 x = ctypes.CDLL('libX11.so.6')
@@ -44,6 +44,7 @@ def method(bus,sender,path,iface,member,args,call):
         hints.append(args.unpack()[0])
         call.return_value(None)
 def prop(bus,sender,path,iface,prop_name):
+    if prop_name=="LockedHint":return GLib.Variant("b",bool(hints and hints[-1]))
     if prop_name=="Id":return GLib.Variant("s","test")
     if prop_name=="Type":return GLib.Variant("s","wayland")
     if prop_name=="User":return GLib.Variant("(uo)",(os.getuid(),"/user"))
@@ -82,7 +83,7 @@ def held(fd):
 
 trace=home/'trace'
 with trace.open('w') as log:
-    p=subprocess.Popen(['build/nested','--nested'],stderr=log,env=dict(os.environ,WAYLAND_DEBUG='client'))
+    p=subprocess.Popen([home/'nested','--nested'],stderr=log,env=dict(os.environ,WAYLAND_DEBUG='client'))
 try:
     wait(6,lambda: pipes)
     wait(.35)
@@ -91,15 +92,25 @@ try:
     bus.emit_signal(None,session,name+'.Session','Lock',None)
     wait(5,lambda:hints==[True])
     assert not held(pipes[0])
+    # A second client sees LockedHint on the same private bus.
+    with (home/'second').open('w') as other:
+        second=subprocess.Popen([home/'nested','--nested'],stderr=other,env=dict(os.environ,WAYLAND_DEBUG='client'))
+        try:
+            wait(6,lambda:second.poll() is not None)
+            assert second.returncode==5 and '.finished()' in (home/'second').read_text()
+            assert hints==[True]
+        finally:
+            second.terminate()
+            second.wait(timeout=3)
     im=snap('locker')
     assert sum(min(im.getpixel((x,y)))>225 for y in range(35,280) for x in range(440,840))>1600
-    xt.XTestFakeMotionEvent(display,0,621,681,1)
+    xt.XTestFakeMotionEvent(display,0,621,508,1)
     for down in [1,0]: xt.XTestFakeButtonEvent(display,1,down,40)
     x.XSync(display,0);wait(.3)
     type_keys(38,36)
     wait(1.4)
     failed=snap("failed")
-    assert failed.crop((540,715,740,755)).tobytes()!=im.crop((540,715,740,755)).tobytes()
+    assert failed.crop((520,535,760,566)).tobytes()!=im.crop((520,535,760,566)).tobytes()
     assert hints==[True]
     type_keys(53,29,52,36)
     wait(4,lambda:hints==[True,False])
@@ -111,7 +122,7 @@ try:
     bus.emit_signal(None,mgr,name+'.Manager','PrepareForSleep',GLib.Variant('(b)',(False,)))
     wait(.7)
     snap("again")
-    xt.XTestFakeMotionEvent(display,0,641,681,1)
+    xt.XTestFakeMotionEvent(display,0,641,508,1)
     for down in [1,0]: xt.XTestFakeButtonEvent(display,1,down,55)
     x.XSync(display,0);wait(.35)
     type_keys(53,29,52,36)

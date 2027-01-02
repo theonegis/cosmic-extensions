@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-use crate::{auth, session, view};
+use super::{auth, session};
 use cosmic::{
     Element,
     app::{Core, Settings, Task},
@@ -14,6 +14,7 @@ use cosmic::{
         window::Id,
     },
 };
+use dam_greeter::view;
 use std::{collections::HashMap, time::Duration};
 use wayland_client::protocol::wl_output::WlOutput;
 use zeroize::{Zeroize, Zeroizing};
@@ -54,12 +55,13 @@ pub(crate) struct Locker {
     phase: Phase,
     sleeping: bool,
     relock: bool,
-    pub(crate) busy: bool,
-    pub(crate) secret: Zeroizing<String>,
-    pub(crate) error: bool,
-    pub(crate) show: bool,
+    busy: bool,
+    secret: Zeroizing<String>,
+    error: bool,
+    show: bool,
     activity: u64,
     epoch: u64,
+    name: String,
     visuals: view::Visuals,
 }
 
@@ -73,14 +75,6 @@ pub(crate) fn run(user: auth::User) -> iced::Result {
         user,
     )
 }
-fn minutes() -> impl iced::futures::Stream<Item = Msg> {
-    iced::futures::stream::unfold((), |_| async {
-        let ms = 60_000 - chrono::Local::now().timestamp_millis().rem_euclid(60_000);
-        tokio::time::sleep(Duration::from_millis(ms as u64)).await;
-        Some((Msg::Tick, ()))
-    })
-}
-
 fn events(evt: iced::Event, _: iced::event::Status, _: Id) -> Option<Msg> {
     match evt {
         iced::Event::PlatformSpecific(PlatformSpecific::Wayland(
@@ -175,7 +169,11 @@ impl cosmic::Application for Locker {
                 show: false,
                 activity: 0,
                 epoch: 0,
-                visuals: view::Visuals::new(user),
+                name: user.name,
+                visuals: view::Visuals::new(
+                    std::env::current_exe().unwrap().parent().unwrap(),
+                    user.login.to_str().unwrap_or(""),
+                ),
             },
             Task::none(),
         )
@@ -186,7 +184,7 @@ impl cosmic::Application for Locker {
             iced::event::listen_raw(events),
         ];
         if self.phase == Phase::Locked {
-            subs.push(Subscription::run(minutes))
+            subs.push(Subscription::run(view::minutes).map(|_| Msg::Tick))
         }
         Subscription::batch(subs)
     }
@@ -195,7 +193,31 @@ impl cosmic::Application for Locker {
     }
     fn view_window(&self, id: Id) -> Element<'_, Msg> {
         if self.phase == Phase::Locked && self.outputs.values().any(|v| *v == id) {
-            self.visuals.render(self)
+            let field = self.show.then(|| {
+                let value = if self.busy {
+                    "正在验证…".to_string()
+                } else if self.secret.is_empty() {
+                    "输入密码".to_string()
+                } else {
+                    "•".repeat(self.secret.chars().count().min(14))
+                };
+                let entry =
+                    cosmic::widget::container(view::text(value, 15., self.visuals.colors.ink))
+                        .width(iced::Length::Fill)
+                        .into();
+                self.visuals
+                    .field(entry, (!self.busy && !self.sleeping).then_some(Msg::Submit))
+            });
+            self.visuals.scene(
+                &self.name,
+                field,
+                if self.error {
+                    "验证失败，请重试"
+                } else {
+                    ""
+                },
+                None,
+            )
         } else {
             self.view()
         }

@@ -43,6 +43,7 @@ class TestLogin(unittest.TestCase):
             base=Path(tmp)
             for name in ('wallpaper.jpg','start','user','dam-greeter'):
                 (base/name).write_bytes(b'original')
+                (base/name).chmod(0o755)
             def launch(cmd,**kwargs):
                 self.assertEqual(cmd[2], 'owner' if cmd[-1]=='--sync-theme' else 'cosmic-greeter')
                 self.assertEqual(cmd[-2].read_bytes(),b'candidate')
@@ -59,3 +60,52 @@ class TestLogin(unittest.TestCase):
             self.assertEqual((base/'palette').stat().st_mode & 0o777,0o640)
             for name in ('wallpaper.jpg','start','user'):
                 self.assertEqual((base/name).read_bytes(),b'original')
+
+    def test_upgrade_rollback(self):
+        upgrade=module['upgrade']
+        rollback=module['rollback']
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp)
+            current=base/'dam-greeter'
+            previous=base/'dam-greeter.previous'
+            current.write_bytes(b'gtk')
+            current.chmod(0o755)
+            for n in ('wallpaper.jpg','user','palette','start'):
+                (base/n).write_bytes(b'unchanged')
+            def check(path):
+                if path.read_bytes()==b'invalid':
+                    raise ValueError('failed')
+            with patch.dict(upgrade.__globals__,BASE=base,preflight=check):
+                with self.assertRaises(ValueError):
+                    upgrade(b'invalid')
+                self.assertFalse(previous.exists())
+                self.assertEqual(current.read_bytes(),b'gtk')
+                for binary in (b'cosmic',b'cosmic',b'newer'):
+                    upgrade(binary)
+                    self.assertEqual(current.read_bytes(),binary)
+                    self.assertEqual(previous.read_bytes(),b'gtk')
+                rollback()
+                self.assertEqual(current.read_bytes(),b'gtk')
+                self.assertFalse(previous.exists())
+                previous.symlink_to(current)
+                with self.assertRaises(ValueError):
+                    rollback()
+                for n in ('wallpaper.jpg','user','palette','start'):
+                    self.assertEqual((base/n).read_bytes(),b'unchanged')
+
+    def test_stock_fallback(self):
+        import subprocess
+        script=(Path(__file__).resolve().parents[1]/'start').read_text()
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            script=script.replace('/usr/local/lib/dam-greeter',tmp).replace('/usr/bin/cosmic-comp','/bin/false')
+            script=script.replace('/usr/bin/cosmic-greeter-start',tmp+'/stock-start').replace('/usr/bin/cosmic-greeter',tmp+'/stock')
+            for name in ('stock-start','stock','dam-greeter','start'):
+                path=root/name
+                path.write_text(script if name=='start' else '#!/bin/sh\n'+('exit 1' if name=='dam-greeter' else 'echo '+name))
+                path.chmod(0o755)
+            (root/'user').touch()
+            (root/'wallpaper.jpg').touch()
+            for args,expected in [([],b'stock-start'),(['client'],b'stock')]:
+                output=subprocess.check_output([root/'start',*args],stderr=subprocess.PIPE)
+                self.assertEqual(output.strip(),expected)

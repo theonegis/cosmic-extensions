@@ -14,6 +14,11 @@ def snap(name):
     image=ImageGrab.grab(xdisplay=os.environ["DISPLAY"])
     image.save("build/"+name+".png")
     mode=os.getenv('TEST_THEME','light')
+    if name=='greeter':
+        image.save(f"build/greeter-{mode}.png")
+        assert sum(min(image.getpixel((x,y)))>228 for y in range(44,155) for x in range(500,780))>900
+        assert max(image.getpixel((653,366)))>210
+
     if name=='greeter' and mode in ('light','dark'):
         # Inspect the arrow button and empty space in the field in the 1280x800 fixture.
         accent=(25,148,101) if mode=='light' else (246,221,106)

@@ -313,7 +313,7 @@ DAM 维护页的 `switcher` 管理已有的 `cosmic-switcher.service`，`window`
 
 ## 登录界面启动优化
 
-[DAM Greeter](../../dam-greeter/) 是独立的 Rust + GTK 4 登录前端。DAM 的性能维护任务检查已部署的前端资源和 COSMIC 会话，保留其他登录命令。旧 US 标签补丁和编译任务已退役。登录专用字体继续可用。系统自带登录器启动记录分析见 `system/login-tools/boot-times.py`。
+[DAM Greeter](../../dam-greeter/) 是独立的 Rust + libcosmic 登录前端。DAM 的性能维护任务检查已部署的前端资源和 COSMIC 会话，保留其他登录命令。旧 US 标签补丁和编译任务已退役。登录专用字体继续可用。系统自带登录器启动记录分析见 `system/login-tools/boot-times.py`。
 
 ## 后台效率与性能巡检
 
