@@ -21,25 +21,31 @@ struct HitBox {
     top: u32,
     w: u32,
     h: u32,
+    start: u32,
 }
 impl HitBox {
-    fn new(g: Layout, size: Size, scale: u32) -> Self {
+    fn new(g: Layout, display: Layout, size: Size, scale: u32) -> Self {
         let s = scale.max(1) as f64;
-        let left = ((size.w as f64 - g.right - 2.5 * g.pitch) / s).round() as u32;
-        let top = ((g.center - 0.55 * g.pitch) / s).round().max(0.) as u32;
+        let left_edge = |p: Layout| ((size.w as f64 - p.right - 2.5 * p.pitch) / s).round() as u32;
+        let start = left_edge(display);
+        let left = left_edge(g).min(start);
+        let radius = (g.pitch * 0.55).min(g.center);
+        let top = ((g.center - radius) / s).round() as u32;
         let end = ((size.w as f64 - g.right + g.pitch * 0.5).min(size.w as f64) / s).round() as u32;
         Self {
             left,
             top,
-            w: end - left,
-            h: ((g.center + g.pitch * 0.55) / s).round() as u32 - top,
+            w: end.max(start + 96) - left,
+            h: ((g.center + radius) / s).round() as u32 - top,
+            start: start - left,
         }
     }
     fn at(self, x: i32, y: i32) -> Option<u32> {
         if x < 0 || y < 0 || x >= self.w as i32 || y >= self.h as i32 {
             return None;
         }
-        Some(x as u32 * 3 / self.w)
+        let slot = (x as u32).checked_sub(self.start)? / 32;
+        (slot < 3).then_some(slot)
     }
 }
 
@@ -284,9 +290,13 @@ impl Relay {
         else {
             return Ok(false);
         };
+        let Some(display) = paint::compact(g, scale) else {
+            c.warn("标题栏空间不足或缩放比例不兼容");
+            return Ok(false);
+        };
         let mut data = previous.map(|f| f.data).unwrap_or_default();
-        if !c.icons.as_ref().is_some_and(|icons| icons.matches(g)) {
-            c.icons = Icons::load(g.pitch.round() as u32);
+        if !c.icons.as_ref().is_some_and(|icons| icons.matches(display)) {
+            c.icons = Icons::load(display.pitch.round() as u32);
             if c.icons.is_none() {
                 c.warn("未找到完整的 Colloid-Tabler 窗口图标");
                 return Ok(false);
@@ -297,11 +307,12 @@ impl Relay {
         src.file
             .read_exact_at(&mut data[n..], src.offset + n as u64)?;
         let maximized = w.max;
-        let rect = HitBox::new(g, size, scale);
+        let rect = HitBox::new(g, display, size, scale);
         self.position_tile(s, rect)?;
         self.buttons.tile.frame = Some(Frame {
             size,
             layout: g,
+            display,
             data,
             maximized,
         });
@@ -504,8 +515,33 @@ mod tests {
         }
     }
     #[test]
+    fn widened_source_has_no_invisible_actions() {
+        let g = Layout {
+            right: 23.,
+            center: 17.,
+            pitch: 44.,
+        };
+        let rect = HitBox::new(
+            g,
+            paint::compact(g, 1).unwrap(),
+            Size::from_shm(620, 350, 2480, 0).unwrap(),
+            1,
+        );
+        assert_eq!((rect.left, rect.start, rect.w), (487, 36, 132));
+        assert_eq!(rect.at(22, 17), None);
+        for i in 0..3 {
+            assert_eq!(rect.at(52 + i * 32, 17), Some(i as u32));
+        }
+    }
+
+    #[test]
     fn geometry_and_cancel() {
         let rect = HitBox::new(
+            Layout {
+                right: 32.,
+                center: 36.,
+                pitch: 64.,
+            },
             Layout {
                 right: 32.,
                 center: 36.,
@@ -543,6 +579,7 @@ mod tests {
             left: 0,
             top: 0,
             w: 96,
+            start: 0,
             h: 35,
         };
         r.up.bytes.clear();

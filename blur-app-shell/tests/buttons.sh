@@ -19,7 +19,7 @@ fi
 export GDK_BACKEND=wayland GIO_USE_VFS=local
 dir="$HOME/.config/blur-app-shell"
 mkdir -p "$dir"
-echo '{"org.example.Foreground":{"enabled":true,"opacity":82,"buttons":{"app_id":"org.example.Foreground","layout":{"pitch":64,"right":32,"center":36}}}}' >"$dir/rules.json"
+echo '{"org.example.Foreground":{"enabled":true,"opacity":82,"buttons":{"app_id":"org.example.Foreground","layout":{"pitch":88,"right":44,"center":36}}}}' >"$dir/rules.json"
 /usr/bin/cosmic-comp --no-xwayland >"$HOME/comp.log" 2>&1 & comp=$!
 trap 'kill ${fg:-} ${bg:-} "$comp" 2>/dev/null || true' EXIT
 sleep 2
@@ -28,7 +28,7 @@ export WAYLAND_DISPLAY=$(find "$XDG_RUNTIME_DIR" -type s -name 'wayland-*' -prin
 python3 tests/window.py Backdrop & bg=$!
 sleep .7
 "$HOME/shot" --titlebar org.example.Foreground && exit 1 || [[ $? = 3 ]]
-DAM_BLUR_TRACE=1 build/native/release/cosmic-native-blur --app org.example.Foreground -- python3 tests/window.py Foreground --buttons 2>"$HOME/trace" & fg=$!
+DAM_BLUR_TRACE=1 build/native/release/cosmic-native-blur --app org.example.Foreground -- python3 tests/window.py Foreground --buttons --wide 2>"$HOME/trace" & fg=$!
 sleep 1.2
 cat "$HOME/trace"
 kill -0 "$fg"

@@ -30,6 +30,12 @@ pts=[(x,y) for y in range(800) for x in range(1280)
 right=max(x for x,y in pts)-2
 top=min(y for x,y in pts)+3
 print('edge',right,top)
+# The original 44 px slot leaves a 36 px strip with no button action.
+point(right-110,top+18)
+old=snap()
+assert all(old.getpixel((u,v))==im.getpixel((u,v))
+           for u in range(right-128,right-2) for v in range(top+2,top+34))
+assert im.getpixel((right-110,top+21))[0]>150
 for offset in (80,48,16):
     x,y=right-offset,top+18
     point(x,y)
@@ -44,5 +50,7 @@ assert header.startswith(b'org.example.Foreground\n512 144\n') and len(header.sp
 path=home/'.config/blur-app-shell/rules.json'
 path.write_text('{"org.example.Foreground":{"enabled":true,"opacity":82}}')
 time.sleep(.3)
-assert snap().getpixel((right-80,top+10))[0]>im.getpixel((right-80,top+10))[0]+4
+restored=snap()
+assert restored.getpixel((right-80,top+10))[0]>im.getpixel((right-80,top+10))[0]+4
+assert restored.getpixel((right-110,top+21))[0]<140
 print('Passed: capture, three independent hover regions and live disable')

@@ -56,6 +56,20 @@ impl Size {
     }
 }
 
+// A logical 32 px slot with a 22 px disc. Only compact into space already
+// owned by the three buttons. Never grow left into an adjacent pin or menu.
+pub(super) fn compact(g: Layout, scale: u32) -> Option<Layout> {
+    let pitch = 32. * scale as f64;
+    if g.pitch + 1. < pitch || g.pitch > pitch * 1.75 || g.center < pitch * 0.36 {
+        return None;
+    }
+    Some(Layout {
+        pitch,
+        right: pitch * 0.5 + (g.right - g.pitch * 0.5).max(0.).round(),
+        center: g.center,
+    })
+}
+
 pub(super) struct Icons {
     pitch: u32,
     masks: Vec<tiny_skia::Pixmap>,
@@ -102,13 +116,40 @@ pub(super) struct Frame {
     pub size: Size,
     pub data: Vec<u8>,
     pub layout: Layout,
+    pub display: Layout,
     pub maximized: bool,
 }
 impl Frame {
-    pub fn paint(&self, icons: &Icons, hover: Option<u32>, pressed: Option<u32>) -> Vec<u8> {
+    // Remove only the old glyphs. Interpolate between untouched pixels
+    // on each scanline so gradients and the alpha channel stay continuous.
+    fn clear_originals(&self, out: &mut [u8]) {
         let g = self.layout;
-        let r = g.pitch * 0.375;
-        let mut out = self.data[..self.size.stride * (g.center + r + 1.).ceil() as usize].to_vec();
+        let half = (0.27 * g.pitch).ceil();
+        for i in 0..3 {
+            let cx = self.size.w as f64 - g.right - i as f64 * g.pitch;
+            let l = (cx - half).floor() as usize;
+            let r = (cx + half).ceil() as usize;
+            for row in out
+                .chunks_exact_mut(self.size.stride)
+                .take((g.center + half).ceil() as usize)
+                .skip((g.center - half).floor() as usize)
+            {
+                for x in l + 1..r {
+                    for k in 0..4 {
+                        let (a, b) = (row[l * 4 + k] as usize, row[r * 4 + k] as usize);
+                        row[x * 4 + k] =
+                            ((a * (r - x) + b * (x - l) + (r - l) / 2) / (r - l)) as u8;
+                    }
+                }
+            }
+        }
+    }
+    pub fn paint(&self, icons: &Icons, hover: Option<u32>, pressed: Option<u32>) -> Vec<u8> {
+        let g = self.display;
+        let r = g.pitch * (11. / 32.);
+        let bottom = g.center + r.max((0.27 * self.layout.pitch).ceil()) + 1.;
+        let mut out = self.data[..self.size.stride * bottom.ceil() as usize].to_vec();
+        self.clear_originals(&mut out);
         for i in 0..3u32 {
             let cx = self.size.w as f64 - g.right - (2 - i) as f64 * g.pitch;
             let mask = &icons.masks[match i {
@@ -131,7 +172,7 @@ impl Frame {
                     let mut line = [0; 5];
                     for (u, v) in line.iter_mut().enumerate() {
                         let x = (cx - g.pitch * (0.46 - u as f64 * 0.017)) as usize;
-                        *v = self.data[offset(x) + k];
+                        *v = out[offset(x) + k];
                     }
                     line.sort_unstable();
                     bg[k] = line[2] as f64;
@@ -158,13 +199,69 @@ impl Frame {
                     for k in 0..3 {
                         let fill = bg[k] + (ink - bg[k]) * amt;
                         let color = fill + (ink - fill) * glyph;
-                        out[base + k] =
-                            ((1. - a) * self.data[base + k] as f64 + a * color).round() as u8;
+                        out[base + k] = ((1. - a) * out[base + k] as f64 + a * color).round() as u8;
                     }
                     out[base + 3] = 255;
                 }
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn uniform_spacing_and_gradient_repair() {
+        let size = Size::from_shm(420, 120, 1680, 0).unwrap();
+        for scale in [1, 2] {
+            for pitch in [32., 44., 46.] {
+                let s = scale as f64;
+                let g = Layout {
+                    pitch: pitch * s,
+                    right: pitch * s * 0.5,
+                    center: 17. * s,
+                };
+                let display = compact(g, scale).unwrap();
+                assert_eq!(display.pitch, 32. * s);
+                assert_eq!(display.right, 16. * s);
+                let mut base = vec![255; size.stride * size.h];
+                for row in base.chunks_exact_mut(size.stride) {
+                    for x in (size.w - 255)..size.w {
+                        row[x * 4] = (size.w - x) as u8;
+                    }
+                }
+                let mut data = base.clone();
+                for i in 0..3 {
+                    let x = size.w - (g.right + i as f64 * g.pitch) as usize;
+                    for y in 12 * scale..22 * scale {
+                        let mid = y as usize * size.stride + x * 4;
+                        data[mid - 20 * scale as usize..mid + 20 * scale as usize].fill(0);
+                    }
+                }
+                let frame = Frame {
+                    size,
+                    data: data.clone(),
+                    layout: g,
+                    display,
+                    maximized: false,
+                };
+                frame.clear_originals(&mut data);
+                assert!(data == base, "pitch={pitch} scale={scale}");
+            }
+        }
+        assert!(
+            compact(
+                Layout {
+                    pitch: 24.,
+                    right: 12.,
+                    center: 14.
+                },
+                1
+            )
+            .is_none()
+        );
     }
 }

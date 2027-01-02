@@ -22,7 +22,7 @@ impl Layout {
     pub fn valid(self) -> bool {
         (18.0..=140.0).contains(&self.pitch)
             && (0.39..=1.1).contains(&(self.right / self.pitch))
-            && (0.39..=1.2).contains(&(self.center / self.pitch))
+            && (0.34..=1.2).contains(&(self.center / self.pitch))
     }
 }
 #[derive(Clone, Copy, Debug)]
@@ -43,7 +43,7 @@ pub fn detect(b: &[u8], w: usize, maximized: bool) -> Option<Layout> {
     for light in [true, false] {
         let mut mask: Vec<bool> = b
             .iter()
-            .map(|&v| if light { v < 108 } else { v > 152 })
+            .map(|&v| if light { v < 160 } else { v > 95 })
             .collect();
         let mut candidates = [vec![], vec![], vec![]];
         for first in 0..mask.len() {
@@ -184,7 +184,7 @@ mod tests {
                 for x in 0..18 {
                     if match i {
                         0 => y > 15,
-                        1 => x < 2 || x > 15 || y < 2 || y > 15,
+                        1 => !(2..=15).contains(&x) || !(2..=15).contains(&y),
                         _ => x == y || x + y == 17,
                     } {
                         b[(y + 26) * 240 + 71 + i * 64 + x] = ink;
@@ -193,6 +193,29 @@ mod tests {
             }
         }
         b
+    }
+    #[test]
+    fn low_contrast_and_wide_spacing() {
+        for (pitch, right, center) in [(32, 17, 12), (44, 23, 17)] {
+            let mut pixels = vec![240; 240 * 60];
+            for i in 0..3 {
+                for y in 0..9 {
+                    for x in 0..9 {
+                        if match i {
+                            0 => y == 4,
+                            1 => x == 0 || y == 0 || x == 8 || y == 8,
+                            _ => x == y || x + y == 8,
+                        } {
+                            pixels
+                                [(center + y - 4) * 240 + 240 - right - (2 - i) * pitch + x - 5] =
+                                128;
+                        }
+                    }
+                }
+            }
+            let g = detect(&pixels, 240, false).unwrap();
+            assert_eq!(g.pitch, pitch as f64);
+        }
     }
     #[test]
     fn three_or_none() {
