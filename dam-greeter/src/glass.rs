@@ -16,7 +16,7 @@ use std::cell::{OnceCell, RefCell};
 pub(crate) struct Frost {
     small: DynamicImage,
     blurred: OnceCell<DynamicImage>,
-    last: RefCell<Option<(Rectangle<u32>, texture::Handle)>>,
+    tiles: RefCell<Vec<(Rectangle<u32>, texture::Handle)>>,
 }
 
 impl Frost {
@@ -24,7 +24,7 @@ impl Frost {
         Self {
             small: wallpaper.thumbnail(320, 320),
             blurred: OnceCell::new(),
-            last: RefCell::new(None),
+            tiles: RefCell::default(),
         }
     }
     fn tile(&self, screen: Rectangle, panel: Rectangle) -> texture::Handle {
@@ -47,15 +47,17 @@ impl Frost {
             width,
             height,
         };
-        let mut last = self.last.borrow_mut();
-        if let Some((prev, handle)) = &*last
-            && *prev == region
-        {
+        let mut tiles = self.tiles.borrow_mut();
+        if let Some((_, handle)) = tiles.iter().find(|(prev, _)| *prev == region) {
             return handle.clone();
         }
         let tile = img.crop_imm(x, y, width, height);
         let handle = avatar::handle(tile.resize(256, 256, image::imageops::FilterType::Triangle));
-        *last = Some((region, handle.clone()));
+        // Keep the status strip and its menu cached together, even on two outputs.
+        if tiles.len() >= 4 {
+            tiles.remove(0);
+        }
+        tiles.push((region, handle.clone()));
         handle
     }
 }

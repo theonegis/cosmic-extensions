@@ -79,9 +79,9 @@ pub fn option<'a, M: Clone + 'a>(
             };
             iw::button::Style {
                 background: Some(colors.ink.scale_alpha(alpha).into()),
-                border_radius: 12.into(),
+                border_radius: 19.into(),
                 border: Border {
-                    radius: 12.into(),
+                    radius: 19.into(),
                     ..Default::default()
                 },
                 text_color: colors.ink,

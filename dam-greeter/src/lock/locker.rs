@@ -32,6 +32,7 @@ pub(crate) enum Msg {
     Reveal,
     Submit,
     Power(power::Event),
+    Status(dam_greeter::status::Indicators),
     Tick,
     Hide(u64),
     Verified(u64, bool),
@@ -61,7 +62,7 @@ pub(crate) struct Locker {
     relock: bool,
     busy: bool,
     secret: Zeroizing<String>,
-    error: bool,
+    notice: &'static str,
     show: bool,
     activity: u64,
     epoch: u64,
@@ -97,7 +98,7 @@ impl Locker {
     fn clear(&mut self) {
         self.power.close();
         self.secret.zeroize();
-        self.error = false;
+        self.notice = "";
         self.show = false;
         self.epoch = self.epoch.wrapping_add(1);
     }
@@ -128,7 +129,12 @@ impl Locker {
         )
     }
     fn submit(&mut self) -> Task<Msg> {
-        if self.busy || self.sleeping || self.secret.is_empty() || self.phase != Phase::Locked {
+        if self.busy
+            || self.sleeping
+            || self.secret.is_empty()
+            || self.phase != Phase::Locked
+            || self.notice == dam_greeter::INPUT_HINT
+        {
             return Task::none();
         }
         self.busy = true;
@@ -172,7 +178,7 @@ impl cosmic::Application for Locker {
                 relock: false,
                 busy: false,
                 secret: Zeroizing::new(String::with_capacity(512)),
-                error: false,
+                notice: "",
                 show: false,
                 activity: 0,
                 epoch: 0,
@@ -192,6 +198,7 @@ impl cosmic::Application for Locker {
             iced::event::listen_raw(events),
         ];
         if self.phase == Phase::Locked {
+            subs.push(Subscription::run(dam_greeter::status::watch).map(Msg::Status));
             subs.push(Subscription::run(view::minutes).map(|_| Msg::Tick))
         }
         Subscription::batch(subs)
@@ -218,16 +225,7 @@ impl cosmic::Application for Locker {
                 self.visuals
                     .field(entry, (!self.busy && !self.sleeping).then_some(Msg::Submit))
             });
-            let scene = self.visuals.scene(
-                &self.name,
-                field,
-                if self.error {
-                    "验证失败，请重试"
-                } else {
-                    ""
-                },
-                None,
-            );
+            let scene = self.visuals.scene(&self.name, field, self.notice, None);
             if self.show && !self.busy && !self.sleeping {
                 self.power.overlay(scene, &self.visuals, Msg::Power)
             } else {
@@ -324,11 +322,12 @@ impl cosmic::Application for Locker {
                 eprintln!("合成器拒绝或结束会话锁。");
                 std::process::exit(5)
             }
+            Msg::Status(reading) => self.power.status = reading,
             Msg::Power(event)
                 if self.phase == Phase::Locked && self.show && !self.busy && !self.sleeping =>
             {
                 self.secret.zeroize();
-                self.error = false;
+                self.notice = "";
                 let task = self.power.update(event).map(|e| Msg::Power(e).into());
                 return Task::batch([task, self.reveal()]);
             }
@@ -347,12 +346,12 @@ impl cosmic::Application for Locker {
                 repeat,
                 ..
             }) if self.phase == Phase::Locked && !self.busy && !self.sleeping => {
-                self.error = false;
                 match key {
                     Key::Named(Named::Enter) if !repeat && !self.secret.is_empty() => {
                         return self.submit();
                     }
                     Key::Named(Named::Backspace) => {
+                        self.notice = "";
                         self.secret.pop();
                     }
                     Key::Named(Named::Escape) => {
@@ -366,7 +365,12 @@ impl cosmic::Application for Locker {
                             && !chars.chars().any(char::is_control)
                             && self.secret.len() + chars.len() < 512
                         {
-                            self.secret.push_str(&chars)
+                            if dam_greeter::password_text(&chars) {
+                                self.notice = "";
+                                self.secret.push_str(&chars);
+                            } else {
+                                self.notice = dam_greeter::INPUT_HINT;
+                            }
                         }
                     }
                     _ => (),
@@ -390,7 +394,7 @@ impl cosmic::Application for Locker {
                                     .map(|id| protocol::destroy_lock_surface(*id)),
                             ));
                     }
-                    self.error = true;
+                    self.notice = "验证失败，请重试";
                     return self.reveal();
                 }
             }

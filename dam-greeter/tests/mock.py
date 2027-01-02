@@ -37,6 +37,7 @@ def snap(name):
         assert max(abs(a-b) for a,b in zip(pixel,accent))<=2, pixel
         field=image.getpixel((680,510))
         assert min(field)>180 if mode=='light' else max(field)<70, field
+    return image
 def send():
     for k in [38,56,54,36]:
         for down in (1,0):
@@ -65,7 +66,7 @@ prompt('create_session')
 w=int(subprocess.check_output(["xwininfo","-name","Smithay"]).decode().split("Window id: ")[1].split()[0],16)
 x.XSetInputFocus(d,w,2,0)
 x.XSync(d,0)
-time.sleep(1.5)
+wait(1.5)
 snap('greeter')
 def click(px,py):
     t.XTestFakeMotionEvent(d,0,px,py,1)
@@ -74,15 +75,15 @@ def click(px,py):
     wait(.4)
 
 mode=os.getenv("TEST_THEME","light")
-click(1135,757)
+click(1180,757)
 snap("sessions-"+mode)
-click(1135,757)
+click(1180,757)
 if mode=="light":
     power.exercise(t,x,d,wait,snap,"login")
 else:
-    click(1233,757)
+    click(1233,43)
     snap("power-"+mode)
-    click(1160,656)
+    click(1160,144)
     snap("confirm-"+mode)
     click(640,453)
     assert not power.calls

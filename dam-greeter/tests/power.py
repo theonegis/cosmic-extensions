@@ -18,6 +18,20 @@ def register():
     result = bus.call_sync('org.freedesktop.DBus','/org/freedesktop/DBus','org.freedesktop.DBus','RequestName',
         GLib.Variant('(su)',(name,4)),None,Gio.DBusCallFlags.NONE,1000,None)
     assert result.unpack() == (1,)
+    # Synthetic indicators. No access to the host's Wi-Fi or battery.
+    for service, path, interface, props in [
+        ("org.freedesktop.NetworkManager","/org/freedesktop/NetworkManager","org.freedesktop.NetworkManager",
+         {"State":("u",70),"PrimaryConnectionType":("s","802-11-wireless")}),
+        ("org.freedesktop.UPower","/org/freedesktop/UPower/devices/DisplayDevice","org.freedesktop.UPower.Device",
+         {"IsPresent":("b",True),"Percentage":("d",68.),"State":("u",2)})]:
+        reply=bus.call_sync('org.freedesktop.DBus','/org/freedesktop/DBus','org.freedesktop.DBus','RequestName',
+            GLib.Variant('(su)',(service,4)),None,Gio.DBusCallFlags.NONE,1000,None)
+        assert reply.unpack()==(1,)
+        properties=''.join(f'<property name="{k}" type="{v[0]}" access="read"/>' for k,v in props.items())
+        info=Gio.DBusNodeInfo.new_for_xml(f'<node><interface name="{interface}">{properties}</interface></node>')
+        def get_property(bus,sender,path,iface,key,props=props):
+            return GLib.Variant(*props[key])
+        bus.register_object(path,info.interfaces[0],None,get_property,None)
     return bus
 
 
@@ -37,36 +51,45 @@ def exercise(xt, x, display, wait, snap, mode):
             xt.XTestFakeButtonEvent(display,1,down,50)
         x.XSync(display,0)
         wait(.4)
-    toggle=(1233,757)
+    # All four icons must be visible over the light glass.
+    shot=snap("status-"+mode)
+    for cx in (1107,1149,1191,1233):
+        assert sum(max(shot.getpixel((i,j)))<120 for i in range(cx-11,cx+12)
+                   for j in range(32,55))>12, (mode,cx)
+    # A click on an indicator must not open a menu or request an action.
+    for x_pos in (1107,1149,1191):
+        click(x_pos,43)
+        assert not calls
+    toggle=(1233,43)
     click(*toggle)
     snap("power-"+mode)
-    click(1160,656)
+    click(1160,144)
     snap("confirm-"+mode)
     assert not calls
     click(640,453)  # cancel
     assert not calls
     click(*toggle)
-    click(1160,698)
+    click(1160,186)
     assert not calls
     click(640,411)
     assert calls==["PowerOff"],calls
     click(*toggle)
-    click(1160,656)
+    click(1160,144)
     assert calls==["PowerOff"]
     click(640,411)
     assert calls==["PowerOff","Reboot"],calls
     click(*toggle)
-    click(1160,614)
+    click(1160,102)
     assert calls==["PowerOff","Reboot","Suspend"],calls
     # Recheck if policy changed after opening the menu.
     click(*toggle)
     permissions["Suspend"]="challenge"
-    click(1160,614)
+    click(1160,102)
     assert len(calls)==3
     click(300,300)
     permissions.update(Reboot="no",PowerOff="inhibited")
     click(*toggle)
-    click(1160,698)
+    click(1160,186)
     assert len(calls)==3
     click(300,300)
     click(300,300)  # blank background must not prevent subsequent keyboard entry
@@ -77,7 +100,7 @@ def exercise(xt, x, display, wait, snap, mode):
 def check_popup(image, name, dark=False):
     """Check rendered label contrast, including backend quad/image ordering."""
     if name.startswith('power-'):
-        rows = [(1171, y, 60) for y in (614, 656, 698)]
+        rows = [(1171, y, 60) for y in (102, 144, 186)]
     elif name.startswith('confirm-'):
         rows = [(640, y, 78) for y in (339, 367, 453)]
     else:

@@ -29,6 +29,7 @@ enum Msg {
     Select(usize),
     Reply(Option<Outcome>),
     Power(power::Event),
+    Status(dam_greeter::status::Indicators),
     Tick,
     Refocus,
     Open(window::Id),
@@ -190,7 +191,7 @@ impl Login {
             .push(w::Space::new().width(Fill))
             .push(choices);
         w::container(row)
-            .padding([0, 76, 24, 24])
+            .padding([0, 28, 24, 24])
             .width(Fill)
             .height(Fill)
             .align_y(Alignment::End)
@@ -239,6 +240,7 @@ impl cosmic::Application for Login {
     }
     fn subscription(&self) -> Subscription<Msg> {
         Subscription::batch([
+            Subscription::run(dam_greeter::status::watch).map(Msg::Status),
             window::open_events().map(Msg::Open),
             Subscription::run(view::minutes).map(|_| Msg::Tick),
         ])
@@ -293,6 +295,7 @@ impl cosmic::Application for Login {
                 }
                 return w::text_input::focus("login".into());
             }
+            Msg::Status(reading) => self.power.status = reading,
             _ if self.step == Step::Busy => (),
             Msg::Power(e) => {
                 self.menu = false;
@@ -307,7 +310,17 @@ impl cosmic::Application for Login {
             }
             _ if self.power.open() => (),
             Msg::Refocus if !self.menu => return w::text_input::focus("login".into()),
-            Msg::Input(s) => self.entry = s,
+            Msg::Input(s) => {
+                if self.step == Step::Secret && !dam_greeter::password_text(&s) {
+                    self.notice = dam_greeter::INPUT_HINT.into();
+                } else {
+                    if self.notice == dam_greeter::INPUT_HINT {
+                        self.notice.clear();
+                    }
+                    self.entry = s;
+                }
+            }
+            Msg::Submit if self.notice == dam_greeter::INPUT_HINT => return Task::none(),
             Msg::Submit => {
                 let req = if self.step == Step::User {
                     let name = self.entry.trim().to_owned();

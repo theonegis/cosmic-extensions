@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //! Shared controls. Ask login1 as the current account, without elevation or
 //! inhibitor overrides. Never cache permissions between menu openings.
-use crate::view::{Visuals, button, text};
+use crate::view::{Visuals, text};
 use cosmic::{
     Element,
     iced::{Alignment, Color, Length::Fill, Task, widget as iw},
@@ -82,6 +82,7 @@ enum State {
 }
 #[derive(Default)]
 pub struct Menu {
+    pub status: crate::status::Indicators,
     state: State,
     generation: u64,
 }
@@ -169,19 +170,75 @@ impl Menu {
             .on_release(map(Event::Dismiss));
             layers = layers.push(area);
         }
-        let icon = w::icon(w::icon::from_svg_bytes(if c.ink == Color::BLACK {
-            DARK
+        let icon = |paths: &str| {
+            let ink = if c.ink == Color::BLACK {
+                "black"
+            } else {
+                "white"
+            };
+            let svg = format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g stroke="{ink}" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{paths}</g></svg>"#
+            );
+            w::icon(w::icon::from_svg_bytes(svg.into_bytes())).size(19)
+        };
+        let square = |item: Element<'a, M>| w::container(item).center_x(38).center_y(38);
+        let wifi = icon(if self.status.wired {
+            r#"<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/>"#
+        } else if self.status.online {
+            r#"<path d="M2 8a16 16 0 0 1 20 0M5.5 12a11 11 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 20v-.3"/>"#
         } else {
-            LIGHT
-        }))
-        .size(18);
-        let toggle = button(
-            w::container(icon).center_x(38).center_y(38).into(),
-            Some(map(Event::Toggle)),
-            c,
-            false,
-        );
-        let mut column = w::column([]).align_x(Alignment::End).spacing(10);
+            r#"<path d="M3 3l18 18M2 8l2-1M9 5a16 16 0 0 1 13 3M5.5 12l2-1m6-1 5 2M9 16a5 5 0 0 1 6 0M12 20v-.3"/>"#
+        });
+        let battery = if let Some(level) = self.status.percent {
+            let fill = if self.status.charging {
+                r#"<path d="M12 8l-3 4h4l-3 4"/>"#.to_owned()
+            } else {
+                format!(
+                    r#"<rect x="4" y="8.5" width="{}" height="7" rx="1" stroke-width="0" fill="{}"/>"#,
+                    level as f32 * 0.13,
+                    if c.ink == Color::BLACK {
+                        "black"
+                    } else {
+                        "white"
+                    }
+                )
+            };
+            icon(&format!(
+                r#"<rect x="1.5" y="6" width="18" height="12" rx="3"/><path d="M22 10v4"/>{fill}"#
+            ))
+        } else {
+            icon(r#"<path d="M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0zM12 18v4"/>"#)
+        };
+        let shutdown = icon(r#"<path d="M12 2v9M6.5 5.5a9 9 0 1 0 11 0"/>"#);
+        let controls = w::row([])
+            .spacing(4)
+            .align_y(Alignment::Center)
+            .push(square(
+                w::container(text("US", 11., c.ink))
+                    .center_x(21)
+                    .center_y(19)
+                    .class(theme::Container::custom(move |_| iw::container::Style {
+                        border: cosmic::iced::Border {
+                            color: c.ink,
+                            width: 1.5,
+                            radius: 4.into(),
+                        },
+                        ..Default::default()
+                    }))
+                    .into(),
+            ))
+            .push(square(wifi.into()))
+            .push(square(battery.into()))
+            .push(crate::view::option(
+                square(shutdown.into()).into(),
+                Some(map(Event::Toggle)),
+                c,
+                false,
+            ));
+        let mut column = w::column([])
+            .align_x(Alignment::End)
+            .spacing(10)
+            .push(visuals.popup(controls.into()));
         if self.open() {
             let mut list = w::column([]).spacing(6).align_x(Alignment::Center);
             let option = |name: &str, e: Event, accent: bool| {
@@ -237,19 +294,16 @@ impl Menu {
         }
         layers
             .push(
-                w::container(column.push(toggle))
+                w::container(column)
                     .width(Fill)
                     .height(Fill)
-                    .padding([0, 28, 24, 24])
+                    .padding([24, 28, 0, 24])
                     .align_x(Alignment::End)
-                    .align_y(Alignment::End),
+                    .align_y(Alignment::Start),
             )
             .into()
     }
 }
-const DARK:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M10 2v8M6 4.8a7 7 0 1 0 8 0" stroke="black" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>"#;
-const LIGHT:&[u8]=br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M10 2v8M6 4.8a7 7 0 1 0 8 0" stroke="white" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>"#;
-
 #[cfg(test)]
 mod tests {
     use super::*;
